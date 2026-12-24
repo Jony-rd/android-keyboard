@@ -19,6 +19,12 @@ data class StudioSoundPackInfo(
  */
 object StudioSoundManager {
     val packs: List<StudioSoundPackInfo> = listOf(
+        StudioSoundPackInfo("rainy75_marble", "Rainy75 Marble", "Inspired by the viral aluminum 75% board — deep creamy-marbly pop"),
+        StudioSoundPackInfo("hhkb_topre", "HHKB Topre", "Inspired by the iconic Japanese rubber-dome — warm hollow thup-thock"),
+        StudioSoundPackInfo("holy_panda", "Holy Panda", "Inspired by the legendary tactile switch — bold woody rounded pop"),
+        StudioSoundPackInfo("cherry_blue", "Cherry MX Blue", "Inspired by the classic click-jacket switch — crisp double-click"),
+        StudioSoundPackInfo("model_m_spring", "IBM Model M", "Inspired by vintage buckling springs — bold clack + faint spring ping"),
+        StudioSoundPackInfo("apple_magic", "MacBook Scissor", "Inspired by sleek aluminum laptop keys — tight, clean short tap"),
         StudioSoundPackInfo("creamy_thock", "Creamy Thock", "Deep, warm, punchy mechanical tap — rich and bold"),
         StudioSoundPackInfo("water_drop", "Water Drop", "Clear glassy droplet pop matching crystal keys"),
         StudioSoundPackInfo("soft_marble", "Soft Marble", "Full, crisp ceramic pebble tap"),

@@ -392,6 +392,104 @@ object StudioMediaStore {
         return true
     }
 
+    // --- Live animated GIF / WebP / static photo keyboard background ---
+
+    private const val LIVE_BG_PREFIX = "studio_live_bg"
+    private const val MAX_LIVE_BG_BYTES = 25 * 1024 * 1024 // 25 MB safety cap
+
+    private fun detectImageExtension(bytes: ByteArray): String {
+        if (bytes.size >= 6) {
+            // GIF87a / GIF89a
+            if (bytes[0] == 'G'.code.toByte() && bytes[1] == 'I'.code.toByte() && bytes[2] == 'F'.code.toByte()) {
+                return "gif"
+            }
+        }
+        if (bytes.size >= 12) {
+            // RIFF....WEBP
+            if (bytes[0] == 'R'.code.toByte() && bytes[1] == 'I'.code.toByte() && bytes[2] == 'F'.code.toByte() && bytes[3] == 'F'.code.toByte() &&
+                bytes[8] == 'W'.code.toByte() && bytes[9] == 'E'.code.toByte() && bytes[10] == 'B'.code.toByte() && bytes[11] == 'P'.code.toByte()
+            ) {
+                return "webp"
+            }
+        }
+        if (bytes.size >= 4 &&
+            bytes[0] == 0x89.toByte() && bytes[1] == 0x50.toByte() && bytes[2] == 0x4E.toByte() && bytes[3] == 0x47.toByte()
+        ) {
+            return "png"
+        }
+        return "jpg"
+    }
+
+    private fun clearOldLiveBgFiles(dir: File) {
+        dir.listFiles()?.forEach { f ->
+            if (f.name.startsWith(LIVE_BG_PREFIX)) {
+                try { f.delete() } catch (_: Exception) {}
+            }
+        }
+    }
+
+    fun getLiveBackgroundFile(context: Context): File? {
+        val dir = mediaDir(context)
+        val candidates = arrayOf("gif", "webp", "png", "jpg")
+        for (ext in candidates) {
+            val f = File(dir, "$LIVE_BG_PREFIX.$ext")
+            if (f.exists() && f.length() > 0L) return f
+        }
+        return null
+    }
+
+    fun hasLiveBackground(context: Context): Boolean = getLiveBackgroundFile(context) != null
+
+    fun isLiveBackgroundAnimated(context: Context): Boolean {
+        val name = getLiveBackgroundFile(context)?.name?.lowercase() ?: return false
+        return name.endsWith(".gif") || name.endsWith(".webp")
+    }
+
+    fun saveLiveBackground(context: Context, uri: Uri): Pair<Boolean, String> {
+        val bytes = readUriBytes(context, uri)
+            ?: return false to "Could not read that file from your file manager. Try picking it from Gallery or Downloads."
+        if (bytes.isEmpty()) {
+            return false to "That file looks empty."
+        }
+        if (bytes.size > MAX_LIVE_BG_BYTES) {
+            val mb = bytes.size / (1024 * 1024)
+            return false to "That GIF/photo is ${mb} MB (max 25 MB). Try a slightly smaller GIF!"
+        }
+        val ext = detectImageExtension(bytes)
+        // Quick sanity check that Android can decode it
+        if (ext == "jpg" || ext == "png") {
+            val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+            if (opts.outWidth <= 0 || opts.outHeight <= 0) {
+                return false to "That doesn't look like a supported image or GIF."
+            }
+        }
+        val dir = mediaDir(context)
+        return try {
+            clearOldLiveBgFiles(dir)
+            val dest = File(dir, "$LIVE_BG_PREFIX.$ext")
+            FileOutputStream(dest).use { out ->
+                out.write(bytes)
+                out.flush()
+            }
+            bumpVersion()
+            if (ext == "gif") {
+                true to "Animated GIF background saved!"
+            } else if (ext == "webp") {
+                true to "WebP background saved!"
+            } else {
+                true to "Live background photo saved!"
+            }
+        } catch (e: Exception) {
+            false to "Could not save background: ${e.message ?: "storage error"}"
+        }
+    }
+
+    fun removeLiveBackground(context: Context) {
+        clearOldLiveBgFiles(mediaDir(context))
+        bumpVersion()
+    }
+
     fun computeCenterCropRect(srcW: Int, srcH: Int, dstW: Float, dstH: Float, out: Rect) {
         if (srcW <= 0 || srcH <= 0 || dstW <= 0f || dstH <= 0f) {
             out.set(0, 0, srcW.coerceAtLeast(1), srcH.coerceAtLeast(1))

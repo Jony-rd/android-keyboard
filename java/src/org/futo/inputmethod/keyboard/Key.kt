@@ -231,6 +231,7 @@ data class Key(
 
     /** The current pressed state of this key  */
     private var mPressed = false
+    val isCurrentlyPressed: Boolean get() = mPressed
 
     /** x position for drawing */
     val drawX: Int = x + horizontalGap / 2 // + visualInsetsLeft

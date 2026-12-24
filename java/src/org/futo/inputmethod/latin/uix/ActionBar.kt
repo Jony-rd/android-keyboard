@@ -126,6 +126,7 @@ import org.futo.inputmethod.latin.uix.actions.MoreActionsAction
 import androidx.compose.runtime.collectAsState
 import org.futo.inputmethod.latin.uix.actions.PinnedActions
 import org.futo.inputmethod.latin.uix.studio.StudioConfigStore
+import org.futo.inputmethod.latin.uix.studio.StudioMediaStore
 import org.futo.inputmethod.latin.uix.studio.StudioTopBarConsole
 import org.futo.inputmethod.latin.uix.actions.toActionList
 import org.futo.inputmethod.latin.uix.settings.useDataStore
@@ -230,16 +231,25 @@ val suggestionStyleCandidateDescription = TextStyle(
 
 
 @Composable
-fun actionBarColor(): Color =
-    if(LocalInspectionMode.current) {
-        LocalKeyboardScheme.current.keyboardSurface
-    } else if(LocalKeyboardScheme.current.extended.advancedThemeOptions.backgroundImage != null) {
+fun actionBarColor(): Color {
+    if (LocalInspectionMode.current) return LocalKeyboardScheme.current.keyboardSurface
+    val ctx = LocalContext.current
+    val studioCfg = StudioConfigStore.state.collectAsState().value
+    val mediaVer = StudioMediaStore.version.collectAsState().value
+    val hasLiveBg = remember(mediaVer, studioCfg.liveBgEnabled) {
+        studioCfg.liveBgEnabled && StudioMediaStore.hasLiveBackground(ctx)
+    }
+    if (hasLiveBg) {
+        return Color.Transparent
+    }
+    return if(LocalKeyboardScheme.current.extended.advancedThemeOptions.backgroundImage != null) {
         LocalKeyboardScheme.current.keyboardSurface.copy(alpha = LocalKeyboardScheme.current.extended.advancedThemeOptions.actionBarOpacity)
     } else if(LocalKeyboardScheme.current.keyboardBackgroundGradient != null) {
         Color.Transparent
     } else {
         LocalThemeProvider.current.actionBarColor
     }
+}
 
 
 // Automatically try to fit the given text to the available space in one line.

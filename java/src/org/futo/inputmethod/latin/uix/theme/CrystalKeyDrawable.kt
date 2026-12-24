@@ -195,16 +195,31 @@ class CrystalKeyDrawable(
             edgePx, top = false
         )
 
-        // Hairline rim so every key keeps a crisp visible edge over a busy photo
+        // Hairline rim (or vivid glowing double-neon border for arrow neon_rim mode)
         if (rimBrightness > 0.01f) {
             val rimColor = forcedRimColor ?: tint
             paint.shader = null
             paint.style = Paint.Style.STROKE
-            paint.strokeWidth = edgePx * 0.85f * rimWidthScale
-            paint.color = alphaColor(0xFFFFFFFF.toInt(), (if (pressed) 0.34f else 0.22f) * rimBrightness)
-            canvas.drawRoundRect(r, radius, radius, paint)
-            paint.color = alphaColor(rimColor, (if (pressed) 0.52f else 0.34f) * rimBrightness)
-            canvas.drawRoundRect(r, radius, radius, paint)
+            if (rimWidthScale >= 2.2f) {
+                // Soft outer neon halo
+                paint.strokeWidth = edgePx * rimWidthScale * 1.9f
+                paint.color = alphaColor(rimColor, (if (pressed) 0.42f else 0.28f) * rimBrightness)
+                canvas.drawRoundRect(r, radius, radius, paint)
+                // Vivid colored neon tube
+                paint.strokeWidth = edgePx * rimWidthScale * 0.92f
+                paint.color = alphaColor(rimColor, (if (pressed) 1.0f else 0.92f) * rimBrightness)
+                canvas.drawRoundRect(r, radius, radius, paint)
+                // Crisp bright inner core highlight
+                paint.strokeWidth = edgePx * 0.85f
+                paint.color = alphaColor(0xFFFFFFFF.toInt(), (if (pressed) 0.85f else 0.62f) * rimBrightness)
+                canvas.drawRoundRect(r, radius, radius, paint)
+            } else {
+                paint.strokeWidth = edgePx * 0.85f * rimWidthScale
+                paint.color = alphaColor(0xFFFFFFFF.toInt(), (if (pressed) 0.34f else 0.22f) * rimBrightness)
+                canvas.drawRoundRect(r, radius, radius, paint)
+                paint.color = alphaColor(rimColor, (if (pressed) 0.52f else 0.34f) * rimBrightness)
+                canvas.drawRoundRect(r, radius, radius, paint)
+            }
         }
     }
 

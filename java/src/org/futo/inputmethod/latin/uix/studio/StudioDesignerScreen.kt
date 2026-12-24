@@ -155,6 +155,22 @@ fun StudioDesignerScreen(navController: NavHostController = rememberNavControlle
         }
     }
 
+    val liveBgPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri == null) {
+            statusMessage = "Background selection cancelled"
+        } else {
+            val (ok, msg) = StudioMediaStore.saveLiveBackground(context, uri)
+            if (ok) {
+                val updated = config.copy(liveBgEnabled = true)
+                config = updated
+                scope.launch { StudioConfigStore.save(context, updated) }
+            }
+            statusMessage = msg
+        }
+    }
+
     fun update(newConfig: StudioDesignConfig) {
         val clean = newConfig.clamped()
         config = clean
@@ -320,6 +336,11 @@ fun StudioDesignerScreen(navController: NavHostController = rememberNavControlle
                     onRemoveKeyPhoto = { keyId ->
                         StudioMediaStore.removeKeyPhoto(context, keyId)
                         statusMessage = "Removed photo from ${StudioMediaStore.displayNameForKeyId(keyId)}"
+                    },
+                    onPickLiveBg = { liveBgPicker.launch(arrayOf("image/*")) },
+                    onRemoveLiveBg = {
+                        StudioMediaStore.removeLiveBackground(context)
+                        statusMessage = "Removed live GIF/photo background"
                     }
                 )
 
@@ -480,8 +501,11 @@ private fun StudioLivePreviewCard(
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current.density
-    // Re-read divider bitmap whenever media changes
+    // Re-read divider bitmap / live GIF whenever media changes
     val dividerKey = mediaVersion
+    val liveBgFile = remember(mediaVersion, config.liveBgEnabled) {
+        if (config.liveBgEnabled) StudioMediaStore.getLiveBackgroundFile(context) else null
+    }
 
     Box(
         modifier = modifier
@@ -498,14 +522,23 @@ private fun StudioLivePreviewCard(
                 )
             )
             .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(16.dp))
-            .padding(horizontal = 8.dp, vertical = 8.dp)
     ) {
-        // Subtle colorful bokeh backdrop blobs to show glass transparency clearly
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            drawCircle(Color(0xFF00F0FF).copy(alpha = 0.20f), radius = size.minDimension * 0.48f, center = androidx.compose.ui.geometry.Offset(size.width * 0.22f, size.height * 0.30f))
-            drawCircle(Color(0xFFFF2A85).copy(alpha = 0.20f), radius = size.minDimension * 0.44f, center = androidx.compose.ui.geometry.Offset(size.width * 0.78f, size.height * 0.65f))
-            drawCircle(Color(0xFF8B5CF6).copy(alpha = 0.18f), radius = size.minDimension * 0.40f, center = androidx.compose.ui.geometry.Offset(size.width * 0.52f, size.height * 0.20f))
+        if (liveBgFile != null) {
+            StudioLiveBackgroundView(
+                file = liveBgFile,
+                dimAlpha = config.liveBgDimAlpha,
+                reloadKey = mediaVersion,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            // Subtle colorful bokeh backdrop blobs to show glass transparency clearly
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                drawCircle(Color(0xFF00F0FF).copy(alpha = 0.20f), radius = size.minDimension * 0.48f, center = androidx.compose.ui.geometry.Offset(size.width * 0.22f, size.height * 0.30f))
+                drawCircle(Color(0xFFFF2A85).copy(alpha = 0.20f), radius = size.minDimension * 0.44f, center = androidx.compose.ui.geometry.Offset(size.width * 0.78f, size.height * 0.65f))
+                drawCircle(Color(0xFF8B5CF6).copy(alpha = 0.18f), radius = size.minDimension * 0.40f, center = androidx.compose.ui.geometry.Offset(size.width * 0.52f, size.height * 0.20f))
+            }
         }
+        Box(modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 8.dp)) {
 
         // Split divider live render right down the center gap
         if (config.splitDividerStyle != "none") {
@@ -600,6 +633,7 @@ private fun StudioLivePreviewCard(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -624,54 +658,10 @@ private fun PreviewKey(
     val arrowTint = if (config.arrowUseCustomColor) config.arrowAccentColor else config.glassTintColor
     val cornerDp = if (glassActive || isArrow) config.glassCornerRadiusDp.coerceAtMost(14f) else 6f
 
-    val drawable = remember(config, isArrow, isEnter, isSpacebar, isFunctional, cornerDp) {
+    val usesArrowStyle = isArrow || (config.arrowApplyToDelete && keyId == "delete")
+    val drawable = remember(config, usesArrowStyle, isEnter, isSpacebar, isFunctional, cornerDp) {
         when {
-            isArrow -> when (config.arrowVisibilityStyle) {
-                "crystal_bold" -> CrystalKeyDrawable(
-                    cornerRadiusPx = cornerDp * density,
-                    shadowPx = 2.6f * density,
-                    tint = arrowTint,
-                    pressed = false,
-                    tintAlpha = 0.24f,
-                    highlightStrength = (config.glassHighlightStrength * 1.2f).coerceAtMost(1f),
-                    rimBrightness = 1f,
-                    shadowScale = config.glassShadowDepth,
-                    rimWidthScale = 1.45f
-                )
-                "neon_rim" -> CrystalKeyDrawable(
-                    cornerRadiusPx = cornerDp * density,
-                    shadowPx = 2.6f * density,
-                    tint = arrowTint,
-                    pressed = false,
-                    tintAlpha = 0.16f,
-                    highlightStrength = config.glassHighlightStrength,
-                    rimBrightness = 1f,
-                    shadowScale = config.glassShadowDepth,
-                    rimWidthScale = 2.0f,
-                    forcedRimColor = arrowTint
-                )
-                "solid_accent" -> CrystalKeyDrawable(
-                    cornerRadiusPx = cornerDp * density,
-                    shadowPx = 2.6f * density,
-                    tint = arrowTint,
-                    pressed = false,
-                    tintAlpha = 0.12f,
-                    highlightStrength = 0.75f,
-                    rimBrightness = 0.85f,
-                    shadowScale = config.glassShadowDepth,
-                    solidFillAlpha = 0.76f
-                )
-                else -> CrystalKeyDrawable(
-                    cornerRadiusPx = cornerDp * density,
-                    shadowPx = 2.2f * density,
-                    tint = arrowTint,
-                    pressed = false,
-                    tintAlpha = config.glassTintStrength,
-                    highlightStrength = config.glassHighlightStrength,
-                    rimBrightness = config.glassRimBrightness.coerceAtLeast(0.35f),
-                    shadowScale = config.glassShadowDepth
-                )
-            }
+            usesArrowStyle -> StudioArrowKeyHelper.buildDrawable(config, density, 0xFF22D3EE.toInt(), pressed = false)
             isEnter && glassActive && config.glassEnter -> CrystalKeyDrawable(
                 cornerRadiusPx = cornerDp * density,
                 shadowPx = 2.2f * density,
@@ -698,15 +688,10 @@ private fun PreviewKey(
         }
     }
 
-    val fgColor = when {
-        isArrow && config.arrowVisibilityStyle == "solid_accent" -> Color(0xFF061018)
-        isArrow && config.arrowUseCustomColor -> Color(
-            red = (((arrowTint shr 16) and 0xFF) + 255) / 510f,
-            green = (((arrowTint shr 8) and 0xFF) + 255) / 510f,
-            blue = ((arrowTint and 0xFF) + 255) / 510f,
-            alpha = config.arrowIconBrightness.coerceIn(0.6f, 1f)
-        )
-        else -> Color.White
+    val fgColor = if (usesArrowStyle) {
+        Color(StudioArrowKeyHelper.resolveForegroundColor(config, 0xFF22D3EE.toInt(), 0xFFFFFFFF.toInt()))
+    } else {
+        Color.White
     }
 
     Box(
@@ -723,6 +708,15 @@ private fun PreviewKey(
                 alpha = config.keyPhotoOpacity,
                 modifier = Modifier.fillMaxSize()
             )
+        }
+        if (usesArrowStyle && photoBmp == null) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                drawIntoCanvas { canvas ->
+                    StudioArrowKeyHelper.drawBackdropIfNeeded(
+                        canvas.nativeCanvas, size.width, size.height, config, density, 0xFF22D3EE.toInt()
+                    )
+                }
+            }
         }
         if (drawable != null && (photoBmp == null || config.keyPhotoGlassOverlay)) {
             Canvas(modifier = Modifier.fillMaxSize()) {
@@ -1046,6 +1040,7 @@ private fun ArrowsTab(config: StudioDesignConfig, onUpdate: (StudioDesignConfig)
         "crystal" to "Clear Glass",
         "crystal_bold" to "Bold Crystal",
         "neon_rim" to "Neon Rim",
+        "glow_glass" to "Glow Glass",
         "solid_accent" to "Solid Pop"
     )
     Row(
@@ -1071,6 +1066,12 @@ private fun ArrowsTab(config: StudioDesignConfig, onUpdate: (StudioDesignConfig)
     StudioSlider("Arrow icon brightness", "${(config.arrowIconBrightness * 100).roundToInt()}%", config.arrowIconBrightness, 0.6f..1.0f) {
         onUpdate(config.copy(arrowIconBrightness = it))
     }
+    StudioSwitch(
+        title = "Match Delete key to arrow style",
+        subtitle = "Makes the Delete key glow in the same bright color & style as your bottom arrows.",
+        checked = config.arrowApplyToDelete,
+        onCheckedChange = { onUpdate(config.copy(arrowApplyToDelete = it)) }
+    )
 }
 
 @Composable
@@ -1155,10 +1156,70 @@ private fun PhotosTab(
     onCustomKeyInputChange: (String) -> Unit,
     onUpdate: (StudioDesignConfig) -> Unit,
     onPickKeyPhoto: (String) -> Unit,
-    onRemoveKeyPhoto: (String) -> Unit
+    onRemoveKeyPhoto: (String) -> Unit,
+    onPickLiveBg: () -> Unit,
+    onRemoveLiveBg: () -> Unit
 ) {
     val context = LocalContext.current
     val existingIds = remember(mediaVersion) { StudioMediaStore.listCustomKeyIds(context) }
+    val hasLiveBg = remember(mediaVersion) { StudioMediaStore.hasLiveBackground(context) }
+    val isLiveGif = remember(mediaVersion) { StudioMediaStore.isLiveBackgroundAnimated(context) }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+        shape = RoundedCornerShape(14.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                "Live Background (Animated GIF / Photo)",
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp
+            )
+            Text(
+                if (hasLiveBg) {
+                    if (isLiveGif) "Animated GIF active right behind your glass keys!"
+                    else "Custom live background photo active!"
+                } else {
+                    "Pick any animated GIF, WebP, or photo (up to 25 MB) to play live behind your glass keys — keeps your matte spacebar photo too!"
+                },
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onPickLiveBg, modifier = Modifier.weight(1f)) {
+                    Text(if (hasLiveBg) "Change GIF / Photo" else "Pick GIF / Photo", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (hasLiveBg) {
+                    OutlinedButton(onClick = onRemoveLiveBg) {
+                        Icon(Icons.Default.Delete, contentDescription = "Remove live background", modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+            if (hasLiveBg) {
+                StudioSwitch(
+                    title = "Show live GIF / photo background",
+                    subtitle = "Toggle off anytime to switch back to your theme background without deleting it.",
+                    checked = config.liveBgEnabled,
+                    onCheckedChange = { onUpdate(config.copy(liveBgEnabled = it)) }
+                )
+                StudioSlider(
+                    "Dark readability overlay",
+                    "${(config.liveBgDimAlpha * 100).roundToInt()}%",
+                    config.liveBgDimAlpha,
+                    0f..0.85f
+                ) {
+                    onUpdate(config.copy(liveBgDimAlpha = it))
+                }
+            }
+        }
+    }
+
+    Spacer(Modifier.height(2.dp))
+    Text("Key Cap Photos", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
 
     Text(
         "Put a custom photo on ANY key! Big photos are automatically resized small so typing stays buttery fast.",

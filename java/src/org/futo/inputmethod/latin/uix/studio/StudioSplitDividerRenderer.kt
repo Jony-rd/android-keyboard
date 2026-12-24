@@ -41,12 +41,19 @@ object StudioSplitDividerRenderer {
         // Collect per-row horizontal spans so we only inspect rows that genuinely have a center gap
         data class RowGap(val leftEdge: Float, val rightEdge: Float, val top: Float, val bottom: Float)
         val rowsMap = HashMap<Int, MutableList<org.futo.inputmethod.keyboard.Key>>()
+        val spaceRowBuckets = HashSet<Int>()
         for (i in keys.indices) {
             val k = keys[i]
-            // Skip bottom arrow row & wide unsplit spacebar keys
-            if (k.width > keyboard.mOccupiedWidth * 0.22f) continue
-            if (k.code == Constants.CODE_SPACE) continue
+            if (k.code == Constants.CODE_SPACE) {
+                spaceRowBuckets.add((k.y / 8) * 8)
+            }
+        }
+        for (i in keys.indices) {
+            val k = keys[i]
             val rowBucket = (k.y / 8) * 8
+            // Skip the entire spacebar row & bottom arrow row so the divider stops cleanly above the spacebar photo!
+            if (rowBucket in spaceRowBuckets) continue
+            if (k.width > keyboard.mOccupiedWidth * 0.22f) continue
             rowsMap.getOrPut(rowBucket) { mutableListOf() }.add(k)
         }
 
