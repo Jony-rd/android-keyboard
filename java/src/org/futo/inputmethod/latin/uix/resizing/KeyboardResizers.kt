@@ -15,7 +15,25 @@ import androidx.compose.ui.unit.dp
 import org.futo.inputmethod.latin.LatinIME
 import org.futo.inputmethod.latin.uix.keyboardBottomPadding
 import org.futo.inputmethod.latin.uix.navBarHeight
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import org.futo.inputmethod.latin.uix.safeKeyboardPadding
+import org.futo.inputmethod.latin.uix.studio.StudioConfigStore
 import org.futo.inputmethod.v2keyboard.ComputedKeyboardSize
 import org.futo.inputmethod.v2keyboard.FloatingKeyboardSize
 import org.futo.inputmethod.v2keyboard.KeyboardMode
@@ -447,6 +465,52 @@ class KeyboardResizers(val latinIME: LatinIME) {
                 .absolutePadding(bottom = navBarHeight())
         }
 
+        remember(latinIME) { StudioConfigStore.get(latinIME) }
+        val cfg = StudioConfigStore.state.collectAsState().value
+        if (cfg.sizeLocked) {
+            val scope = rememberCoroutineScope()
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(Color.Black.copy(alpha = 0.65f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    modifier = Modifier
+                        .padding(horizontal = 24.dp)
+                        .background(Color(0xF00B1220), RoundedCornerShape(16.dp))
+                        .padding(18.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "Keyboard Size is Locked",
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp
+                    )
+                    Text(
+                        text = "Your split width & height are protected for muscle memory.",
+                        color = Color.White.copy(alpha = 0.8f),
+                        fontSize = 12.sp,
+                        textAlign = TextAlign.Center
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { finishResizer() }) {
+                            Text("Keep Locked", color = Color.White)
+                        }
+                        Button(onClick = {
+                            scope.launch {
+                                StudioConfigStore.save(latinIME, cfg.copy(sizeLocked = false))
+                            }
+                        }) {
+                            Text("Unlock")
+                        }
+                    }
+                }
+            }
+            return
+        }
         Box(modifier) {
             when (size) {
                 is OneHandedKeyboardSize -> OneHandedResizer(size, shape)

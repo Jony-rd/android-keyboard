@@ -4,34 +4,38 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.ImageDecoder
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import android.net.Uri
+import android.os.Build
 import android.util.LruCache
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.futo.inputmethod.keyboard.Key
 import org.futo.inputmethod.latin.common.Constants
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 
 /**
  * Stores user-picked custom photos for individual keys and for the split keyboard divider.
- * Images are automatically downscaled on import so they take tiny storage and render smoothly
- * on every frame without lagging the keyboard.
+ * Uses ImageDecoder (API 28+) / single-read ByteArray fallback so one-shot File Manager
+ * content:// URIs, HEIC, WebP, PNG, and JPEG all work reliably on modern Android devices.
  */
 object StudioMediaStore {
     private const val DIR_NAME = "studio_media"
-    private const val DIVIDER_FILE = "divider.jpg"
+    private const val DIVIDER_FILE = "divider.png"
     private const val KEY_PREFIX = "key_"
     private const val MAX_KEY_IMAGE_PX = 256
     private const val MAX_DIVIDER_WIDTH_PX = 360
     private const val MAX_DIVIDER_HEIGHT_PX = 1200
+    private const val MAX_INPUT_BYTES = 20 * 1024 * 1024 // 20 MB safety guard
 
-    private val bitmapCache = object : LruCache<String, Bitmap>(8 * 1024 * 1024) {
+    private val bitmapCache = object : LruCache<String, Bitmap>(10 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
     }
 
@@ -134,42 +138,44 @@ object StudioMediaStore {
     }
 
     private fun keyFile(context: Context, keyId: String): File =
+        File(mediaDir(context), "${KEY_PREFIX}${sanitizeKeyId(keyId)}.png")
+
+    private fun keyFileLegacyJpg(context: Context, keyId: String): File =
         File(mediaDir(context), "${KEY_PREFIX}${sanitizeKeyId(keyId)}.jpg")
 
     private fun dividerFile(context: Context): File =
         File(mediaDir(context), DIVIDER_FILE)
 
+    private fun dividerFileLegacyJpg(context: Context): File =
+        File(mediaDir(context), "divider.jpg")
+
     private fun bumpVersion() {
         _version.value = _version.value + 1
     }
 
-    private fun decodeSampledBitmap(context: Context, uri: Uri, maxW: Int, maxH: Int): Bitmap? {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        context.contentResolver.openInputStream(uri)?.use { stream ->
-            BitmapFactory.decodeStream(stream, null, bounds)
-        } ?: return null
-
-        val origW = bounds.outWidth
-        val origH = bounds.outHeight
-        if (origW <= 0 || origH <= 0) return null
-
-        var sample = 1
-        while ((origW / sample) > maxW * 2 || (origH / sample) > maxH * 2) {
-            sample *= 2
+    private fun readUriBytes(context: Context, uri: Uri): ByteArray? {
+        return context.contentResolver.openInputStream(uri)?.use { input ->
+            val out = ByteArrayOutputStream()
+            val buf = ByteArray(16 * 1024)
+            var total = 0
+            while (true) {
+                val n = input.read(buf)
+                if (n <= 0) break
+                total += n
+                if (total > MAX_INPUT_BYTES) return null
+                out.write(buf, 0, n)
+            }
+            out.toByteArray()
         }
+    }
 
-        val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
-        val raw = context.contentResolver.openInputStream(uri)?.use { stream ->
-            BitmapFactory.decodeStream(stream, null, decodeOpts)
-        } ?: return null
-
+    private fun scaleDownIfNeeded(raw: Bitmap, maxW: Int, maxH: Int): Bitmap {
         val scale = minOf(
             maxW.toFloat() / raw.width.toFloat(),
             maxH.toFloat() / raw.height.toFloat(),
             1.0f
         )
         if (scale >= 0.999f) return raw
-
         val targetW = (raw.width * scale).toInt().coerceAtLeast(1)
         val targetH = (raw.height * scale).toInt().coerceAtLeast(1)
         val scaled = Bitmap.createScaledBitmap(raw, targetW, targetH, true)
@@ -177,10 +183,63 @@ object StudioMediaStore {
         return scaled
     }
 
-    private fun saveBitmapJpeg(bitmap: Bitmap, dest: File): Boolean {
+    private fun decodeUriBitmap(context: Context, uri: Uri, maxW: Int, maxH: Int): Pair<Bitmap?, String?> {
+        // Primary path: ImageDecoder handles PNG, JPEG, WebP, HEIC & transparency natively on API 28+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            try {
+                val source = ImageDecoder.createSource(context.contentResolver, uri)
+                val decoded = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                    decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                    decoder.isMutableRequired = false
+                    val ow = info.size.width
+                    val oh = info.size.height
+                    if (ow > 0 && oh > 0) {
+                        val s = minOf(maxW.toFloat() / ow, maxH.toFloat() / oh, 1.0f)
+                        if (s < 1.0f) {
+                            decoder.setTargetSize(
+                                (ow * s).toInt().coerceAtLeast(1),
+                                (oh * s).toInt().coerceAtLeast(1)
+                            )
+                        }
+                    }
+                }
+                return scaleDownIfNeeded(decoded, maxW, maxH) to null
+            } catch (_: Exception) {
+                // Fall through to single-read ByteArray decoder
+            }
+        }
+
+        // Single-read ByteArray fallback (never opens one-shot content:// URI twice!)
+        return try {
+            val bytes = readUriBytes(context, uri)
+                ?: return null to "Could not read that file from File Manager."
+            if (bytes.isEmpty()) return null to "Selected file was empty."
+
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            val origW = bounds.outWidth
+            val origH = bounds.outHeight
+            if (origW <= 0 || origH <= 0) {
+                return null to "Unsupported image format. Try PNG or JPG."
+            }
+
+            var sample = 1
+            while ((origW / sample) > maxW * 2 || (origH / sample) > maxH * 2) {
+                sample *= 2
+            }
+            val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
+            val raw = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts)
+                ?: return null to "Android could not decode that image."
+            scaleDownIfNeeded(raw, maxW, maxH) to null
+        } catch (e: Exception) {
+            null to (e.localizedMessage ?: "Failed to open image.")
+        }
+    }
+
+    private fun saveBitmapPng(bitmap: Bitmap, dest: File): Boolean {
         return try {
             FileOutputStream(dest).use { out ->
-                bitmap.compress(Bitmap.CompressFormat.JPEG, 88, out)
+                bitmap.compress(Bitmap.CompressFormat.PNG, 92, out)
             }
             true
         } catch (_: Exception) {
@@ -188,47 +247,56 @@ object StudioMediaStore {
         }
     }
 
-    fun saveKeyPhoto(context: Context, keyId: String, uri: Uri): Boolean {
+    fun saveKeyPhoto(context: Context, keyId: String, uri: Uri): Pair<Boolean, String> {
         val cleanId = sanitizeKeyId(keyId)
-        val bmp = decodeSampledBitmap(context, uri, MAX_KEY_IMAGE_PX, MAX_KEY_IMAGE_PX) ?: return false
-        val ok = saveBitmapJpeg(bmp, keyFile(context, cleanId))
-        if (ok) {
+        val (bmp, err) = decodeUriBitmap(context, uri, MAX_KEY_IMAGE_PX, MAX_KEY_IMAGE_PX)
+        if (bmp == null) return false to (err ?: "Could not load that image.")
+        val dest = keyFile(context, cleanId)
+        val legacy = keyFileLegacyJpg(context, cleanId)
+        if (legacy.exists()) legacy.delete()
+        val ok = saveBitmapPng(bmp, dest)
+        return if (ok) {
             val cacheKey = "${KEY_PREFIX}$cleanId"
             synchronized(missingKeys) { missingKeys.remove(cacheKey) }
             bitmapCache.put(cacheKey, bmp)
             bumpVersion()
+            true to "Added photo to ${displayNameForKeyId(cleanId)}!"
         } else {
             bmp.recycle()
+            false to "Could not save photo to app storage."
         }
-        return ok
     }
 
     fun removeKeyPhoto(context: Context, keyId: String) {
         val cleanId = sanitizeKeyId(keyId)
-        val file = keyFile(context, cleanId)
-        if (file.exists()) file.delete()
+        keyFile(context, cleanId).let { if (it.exists()) it.delete() }
+        keyFileLegacyJpg(context, cleanId).let { if (it.exists()) it.delete() }
         val cacheKey = "${KEY_PREFIX}$cleanId"
         bitmapCache.remove(cacheKey)
         synchronized(missingKeys) { missingKeys.add(cacheKey) }
         bumpVersion()
     }
 
-    fun saveDividerPhoto(context: Context, uri: Uri): Boolean {
-        val bmp = decodeSampledBitmap(context, uri, MAX_DIVIDER_WIDTH_PX, MAX_DIVIDER_HEIGHT_PX) ?: return false
-        val ok = saveBitmapJpeg(bmp, dividerFile(context))
-        if (ok) {
+    fun saveDividerPhoto(context: Context, uri: Uri): Pair<Boolean, String> {
+        val (bmp, err) = decodeUriBitmap(context, uri, MAX_DIVIDER_WIDTH_PX, MAX_DIVIDER_HEIGHT_PX)
+        if (bmp == null) return false to (err ?: "Could not load that graphic.")
+        val legacy = dividerFileLegacyJpg(context)
+        if (legacy.exists()) legacy.delete()
+        val ok = saveBitmapPng(bmp, dividerFile(context))
+        return if (ok) {
             synchronized(missingKeys) { missingKeys.remove(DIVIDER_FILE) }
             bitmapCache.put(DIVIDER_FILE, bmp)
             bumpVersion()
+            true to "Divider graphic applied!"
         } else {
             bmp.recycle()
+            false to "Could not save divider graphic."
         }
-        return ok
     }
 
     fun removeDividerPhoto(context: Context) {
-        val file = dividerFile(context)
-        if (file.exists()) file.delete()
+        dividerFile(context).let { if (it.exists()) it.delete() }
+        dividerFileLegacyJpg(context).let { if (it.exists()) it.delete() }
         bitmapCache.remove(DIVIDER_FILE)
         synchronized(missingKeys) { missingKeys.add(DIVIDER_FILE) }
         bumpVersion()
@@ -242,8 +310,9 @@ object StudioMediaStore {
         synchronized(missingKeys) {
             if (missingKeys.contains(cacheKey)) return null
         }
-        val file = keyFile(context, cleanId)
-        if (!file.exists()) {
+        val file = keyFile(context, cleanId).takeIf { it.exists() }
+            ?: keyFileLegacyJpg(context, cleanId).takeIf { it.exists() }
+        if (file == null) {
             synchronized(missingKeys) { missingKeys.add(cacheKey) }
             return null
         }
@@ -262,8 +331,9 @@ object StudioMediaStore {
         synchronized(missingKeys) {
             if (missingKeys.contains(DIVIDER_FILE)) return null
         }
-        val file = dividerFile(context)
-        if (!file.exists()) {
+        val file = dividerFile(context).takeIf { it.exists() }
+            ?: dividerFileLegacyJpg(context).takeIf { it.exists() }
+        if (file == null) {
             synchronized(missingKeys) { missingKeys.add(DIVIDER_FILE) }
             return null
         }
@@ -279,18 +349,16 @@ object StudioMediaStore {
     fun listCustomKeyIds(context: Context): List<String> {
         val dir = mediaDir(context)
         return dir.listFiles()
-            ?.filter { it.isFile && it.name.startsWith(KEY_PREFIX) && it.name.endsWith(".jpg") }
-            ?.map { it.name.removePrefix(KEY_PREFIX).removeSuffix(".jpg") }
+            ?.filter { it.isFile && it.name.startsWith(KEY_PREFIX) && (it.name.endsWith(".png") || it.name.endsWith(".jpg")) }
+            ?.map { it.name.removePrefix(KEY_PREFIX).removeSuffix(".png").removeSuffix(".jpg") }
+            ?.distinct()
             ?.sorted()
             ?: emptyList()
     }
 
-    fun hasDividerPhoto(context: Context): Boolean = dividerFile(context).exists()
+    fun hasDividerPhoto(context: Context): Boolean =
+        dividerFile(context).exists() || dividerFileLegacyJpg(context).exists()
 
-    /**
-     * Draws a key's custom photo (if any) center-cropped inside a rounded rectangle matching
-     * the key's visual bounds. Returns true if a photo was drawn.
-     */
     @JvmStatic
     fun drawKeyPhotoIfPresent(
         context: Context,
@@ -317,7 +385,7 @@ object StudioMediaStore {
         clipPath.addRoundRect(dstRect, radius, radius, Path.Direction.CW)
         canvas.clipPath(clipPath)
 
-        drawPaint.alpha = (cfg.keyPhotoOpacity * 255f).toInt().coerceIn(20, 255)
+        drawPaint.alpha = (cfg.keyPhotoOpacity * 255f).toInt().coerceIn(25, 255)
         canvas.drawBitmap(bmp, srcRect, dstRect, drawPaint)
         drawPaint.alpha = 255
         canvas.restore()

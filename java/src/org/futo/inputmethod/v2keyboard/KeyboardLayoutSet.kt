@@ -299,7 +299,7 @@ Layout: $layoutName
             params.bottomActionKey ?: -1,
             editorInfo.actionLabel?.toString() ?: "",
             false,
-            false,
+            params.computedSize is SplitKeyboardSize,
             isNumberRowActive,
             params.numberRowMode,
             params.useLocalNumbers,
