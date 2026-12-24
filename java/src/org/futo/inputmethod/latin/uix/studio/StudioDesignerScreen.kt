@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
@@ -50,6 +51,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,7 +73,12 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import kotlinx.coroutines.launch
 import org.futo.inputmethod.latin.uix.settings.ScreenTitle
+import org.futo.inputmethod.latin.uix.getSettingBlocking
+import org.futo.inputmethod.latin.uix.setSetting
 import org.futo.inputmethod.latin.uix.theme.CrystalKeyDrawable
+import org.futo.inputmethod.v2keyboard.KeyboardSettings
+import org.futo.inputmethod.v2keyboard.KeyboardSizeSettingKind
+import java.util.UUID
 import kotlin.math.roundToInt
 
 private enum class StudioTab(val label: String) {
@@ -80,6 +87,7 @@ private enum class StudioTab(val label: String) {
     Glass("Glass"),
     Arrows("Arrows"),
     Divider("Divider"),
+    TopBar("Top Bar"),
     Photos("Photos"),
     Sounds("Sounds")
 }
@@ -94,37 +102,55 @@ fun StudioDesignerScreen(navController: NavHostController = rememberNavControlle
     var activeTab by remember { mutableStateOf(StudioTab.Presets) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
 
-    // Track which key the user is picking a custom photo for
-    var pendingPhotoKeyId by remember { mutableStateOf<String?>(null) }
+    // Track which key the user is picking a custom photo for (survives activity recreation)
+    var pendingPhotoKeyId by rememberSaveable { mutableStateOf<String?>(null) }
     var customKeyInput by remember { mutableStateOf("") }
 
+    // Saved user presets & muscle-memory sizing snapshot
+    var customPresets by remember { mutableStateOf(StudioConfigStore.getCustomPresets(context)) }
+    var hasSavedSizing by remember {
+        mutableStateOf(StudioConfigStore.getSavedSizingSnapshot(context).isNotBlank())
+    }
+
+    // Confirmation dialogs so nothing ever resets by accident
+    var pendingPresetConfirm by remember { mutableStateOf<Triple<String, StudioDesignConfig, Boolean>?>(null) } // (name, cfg, isCustom)
+    var showSavePresetDialog by remember { mutableStateOf(false) }
+    var newPresetName by remember { mutableStateOf("") }
+    var showResetConfirm by remember { mutableStateOf(false) }
+
     val keyPhotoPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
+        contract = ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
         val targetId = pendingPhotoKeyId
-        if (uri != null && targetId != null) {
-            val ok = StudioMediaStore.saveKeyPhoto(context, targetId, uri)
+        if (uri == null) {
+            statusMessage = "Photo selection cancelled"
+        } else if (targetId == null) {
+            statusMessage = "Could not tell which key was chosen — please tap Pick again."
+        } else {
+            val (ok, msg) = StudioMediaStore.saveKeyPhoto(context, targetId, uri)
             statusMessage = if (ok) {
                 "Added photo to ${StudioMediaStore.displayNameForKeyId(targetId)}"
             } else {
-                "Could not load that image. Try another photo."
+                msg
             }
         }
         pendingPhotoKeyId = null
     }
 
     val dividerPhotoPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
+        contract = ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
-        if (uri != null) {
-            val ok = StudioMediaStore.saveDividerPhoto(context, uri)
+        if (uri == null) {
+            statusMessage = "Photo selection cancelled"
+        } else {
+            val (ok, msg) = StudioMediaStore.saveDividerPhoto(context, uri)
             if (ok) {
                 val updated = config.copy(splitDividerStyle = "photo")
                 config = updated
                 scope.launch { StudioConfigStore.save(context, updated) }
                 statusMessage = "Divider graphic applied!"
             } else {
-                statusMessage = "Could not load that image. Try another photo."
+                statusMessage = msg
             }
         }
     }
@@ -137,7 +163,7 @@ fun StudioDesignerScreen(navController: NavHostController = rememberNavControlle
 
     LaunchedEffect(statusMessage) {
         if (statusMessage != null) {
-            kotlinx.coroutines.delay(2600)
+            kotlinx.coroutines.delay(3800)
             statusMessage = null
         }
     }
@@ -145,6 +171,15 @@ fun StudioDesignerScreen(navController: NavHostController = rememberNavControlle
     Column(modifier = Modifier.fillMaxSize()) {
         ScreenTitle("Studio Designer", showBack = true, navController = navController)
 
+        // Sticky live spaceship/console top bar preview
+        StudioTopBarConsole.PreviewBar(
+            cfg = config,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp)
+                .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp))
+        )
+        Spacer(Modifier.height(3.dp))
         // Sticky live split-keyboard preview card
         StudioLivePreviewCard(
             config = config,
@@ -203,16 +238,59 @@ fun StudioDesignerScreen(navController: NavHostController = rememberNavControlle
             when (activeTab) {
                 StudioTab.Presets -> PresetsTab(
                     current = config,
-                    onApply = { preset ->
-                        update(preset.config)
-                        if (preset.config.soundPack != "off" && preset.config.soundPack != "system") {
-                            StudioSoundManager.preview(context, preset.config.soundPack, 'a'.code)
-                        }
-                        statusMessage = "Applied \"${preset.name}\""
+                    customPresets = customPresets,
+                    onToggleKeepSpacing = { keep ->
+                        update(config.copy(keepSpacingOnPreset = keep))
+                    },
+                    onRequestApplyBuiltIn = { preset ->
+                        pendingPresetConfirm = Triple(preset.name, preset.config, false)
+                    },
+                    onRequestApplyCustom = { saved ->
+                        pendingPresetConfirm = Triple(saved.name, saved.config, true)
+                    },
+                    onDeleteCustom = { saved ->
+                        val updated = customPresets.filterNot { it.id == saved.id }
+                        customPresets = updated
+                        scope.launch { StudioConfigStore.saveCustomPresets(context, updated) }
+                        statusMessage = "Deleted preset \"${saved.name}\""
+                    },
+                    onOpenSaveDialog = {
+                        newPresetName = "My Setup ${customPresets.size + 1}"
+                        showSavePresetDialog = true
                     }
                 )
 
-                StudioTab.Spacing -> SpacingTab(config, ::update)
+                StudioTab.Spacing -> SpacingTab(
+                    config = config,
+                    hasSavedSizing = hasSavedSizing,
+                    onUpdate = ::update,
+                    onSaveCurrentSize = {
+                        val portraitKey = KeyboardSettings[KeyboardSizeSettingKind.Portrait]
+                        val raw = portraitKey?.let { context.applicationContext.getSettingBlocking(it) } ?: ""
+                        if (raw.isBlank()) {
+                            statusMessage = "Open the keyboard once and resize it first, then save."
+                        } else {
+                            scope.launch {
+                                StudioConfigStore.saveSizingSnapshot(context, raw)
+                            }
+                            hasSavedSizing = true
+                            update(config.copy(sizeLocked = true))
+                            statusMessage = "Saved & locked your current keyboard size!"
+                        }
+                    },
+                    onRestoreSavedSize = {
+                        val snap = StudioConfigStore.getSavedSizingSnapshot(context)
+                        val portraitKey = KeyboardSettings[KeyboardSizeSettingKind.Portrait]
+                        if (snap.isBlank() || portraitKey == null) {
+                            statusMessage = "No saved keyboard size yet."
+                        } else {
+                            scope.launch {
+                                context.applicationContext.setSetting(portraitKey, snap)
+                            }
+                            statusMessage = "Restored saved size! Switch to keyboard to see it."
+                        }
+                    }
+                )
 
                 StudioTab.Glass -> GlassTab(config, ::update)
 
@@ -222,7 +300,7 @@ fun StudioDesignerScreen(navController: NavHostController = rememberNavControlle
                     config = config,
                     mediaVersion = mediaVersion,
                     onUpdate = ::update,
-                    onPickDividerPhoto = { dividerPhotoPicker.launch("image/*") },
+                    onPickDividerPhoto = { dividerPhotoPicker.launch(arrayOf("image/*")) },
                     onRemoveDividerPhoto = {
                         StudioMediaStore.removeDividerPhoto(context)
                         statusMessage = "Removed divider graphic"
@@ -237,13 +315,15 @@ fun StudioDesignerScreen(navController: NavHostController = rememberNavControlle
                     onUpdate = ::update,
                     onPickKeyPhoto = { keyId ->
                         pendingPhotoKeyId = keyId
-                        keyPhotoPicker.launch("image/*")
+                        keyPhotoPicker.launch(arrayOf("image/*"))
                     },
                     onRemoveKeyPhoto = { keyId ->
                         StudioMediaStore.removeKeyPhoto(context, keyId)
                         statusMessage = "Removed photo from ${StudioMediaStore.displayNameForKeyId(keyId)}"
                     }
                 )
+
+                StudioTab.TopBar -> TopBarTab(config, ::update)
 
                 StudioTab.Sounds -> SoundsTab(
                     config = config,
@@ -257,10 +337,7 @@ fun StudioDesignerScreen(navController: NavHostController = rememberNavControlle
             Spacer(Modifier.height(10.dp))
 
             OutlinedButton(
-                onClick = {
-                    update(StudioDesignConfig())
-                    statusMessage = "Reset Studio Designer to defaults"
-                },
+                onClick = { showResetConfirm = true },
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -278,6 +355,119 @@ fun StudioDesignerScreen(navController: NavHostController = rememberNavControlle
                     .padding(bottom = 20.dp)
             )
         }
+    }
+
+    // Confirmation dialog before applying any preset
+    pendingPresetConfirm?.let { (presetName, presetCfg, isCustom) ->
+        val keepSpacing = config.keepSpacingOnPreset && !isCustom
+        AlertDialog(
+            onDismissRequest = { pendingPresetConfirm = null },
+            title = { Text("Apply \"$presetName\"?") },
+            text = {
+                Text(
+                    if (keepSpacing) {
+                        "Your key spacing, gaps, size lock, and sound settings will STAY safe. Only the look (glass, divider, arrows, top bar) will change."
+                    } else if (isCustom) {
+                        "Load your full saved preset including its spacing and sounds?"
+                    } else {
+                        "\"Keep my spacing\" is OFF, so this will replace both your look AND your spacing/sound settings."
+                    }
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val next = if (isCustom) presetCfg else config.mergePreset(presetCfg, config.keepSpacingOnPreset)
+                    update(next)
+                    if (next.soundPack != "off" && next.soundPack != "system") {
+                        StudioSoundManager.preview(context, next.soundPack, 'a'.code)
+                    }
+                    statusMessage = if (keepSpacing) {
+                        "Applied \"$presetName\" (spacing kept!)"
+                    } else {
+                        "Applied \"$presetName\""
+                    }
+                    pendingPresetConfirm = null
+                }) {
+                    Text("Apply")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingPresetConfirm = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    // Save Current Setup as a Custom Preset dialog
+    if (showSavePresetDialog) {
+        AlertDialog(
+            onDismissRequest = { showSavePresetDialog = false },
+            title = { Text("Save Current Setup") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Saves your exact spacing, glass, divider, top bar, arrows & sound settings so you can jump back anytime.",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = newPresetName,
+                        onValueChange = { newPresetName = it },
+                        label = { Text("Preset name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val trimmed = newPresetName.trim().ifEmpty { "My Setup ${customPresets.size + 1}" }
+                    val item = CustomStudioPreset(
+                        id = UUID.randomUUID().toString(),
+                        name = trimmed,
+                        config = config.clamped()
+                    )
+                    val updated = listOf(item) + customPresets
+                    customPresets = updated
+                    scope.launch { StudioConfigStore.saveCustomPresets(context, updated) }
+                    statusMessage = "Saved preset \"$trimmed\""
+                    showSavePresetDialog = false
+                }) {
+                    Text("Save")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSavePresetDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    // Reset confirmation dialog
+    if (showResetConfirm) {
+        AlertDialog(
+            onDismissRequest = { showResetConfirm = false },
+            title = { Text("Reset all Studio settings?") },
+            text = {
+                Text("This resets your spacing, colors, divider, top bar, and sound back to defaults. Your saved custom presets and photos stay safe.")
+            },
+            confirmButton = {
+                Button(onClick = {
+                    update(StudioDesignConfig())
+                    statusMessage = "Reset Studio Designer to defaults"
+                    showResetConfirm = false
+                }) {
+                    Text("Reset")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetConfirm = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 }
 
@@ -566,22 +756,96 @@ private fun PreviewKey(
 }
 
 @Composable
-private fun PresetsTab(current: StudioDesignConfig, onApply: (StudioPreset) -> Unit) {
-    Text(
-        "Tap a preset to instantly restyle keys, spacing, split divider & sound — then fine-tune any tab!",
-        fontSize = 12.sp,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
+private fun PresetsTab(
+    current: StudioDesignConfig,
+    customPresets: List<CustomStudioPreset>,
+    onToggleKeepSpacing: (Boolean) -> Unit,
+    onRequestApplyBuiltIn: (StudioPreset) -> Unit,
+    onRequestApplyCustom: (CustomStudioPreset) -> Unit,
+    onDeleteCustom: (CustomStudioPreset) -> Unit,
+    onOpenSaveDialog: () -> Unit
+) {
+    StudioSwitch(
+        title = "Keep my spacing & key sizes",
+        subtitle = "When ON, tapping a built-in preset only changes colors, glass, divider & top bar — your layout stays untouched.",
+        checked = current.keepSpacingOnPreset,
+        onCheckedChange = onToggleKeepSpacing
     )
+
+    Button(
+        onClick = onOpenSaveDialog,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
+        Text("Save Current Setup as Preset")
+    }
+
+    if (customPresets.isNotEmpty()) {
+        Text(
+            "My Saved Presets",
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 14.sp,
+            color = MaterialTheme.colorScheme.primary
+        )
+        customPresets.forEach { saved ->
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable { onRequestApplyCustom(saved) },
+                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .background(
+                                Brush.linearGradient(
+                                    listOf(
+                                        Color(saved.config.splitDividerColor),
+                                        Color(saved.config.splitDividerSecondaryColor)
+                                    )
+                                )
+                            )
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(saved.name, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            "Full snapshot • Tap to restore (asks first)",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    IconButton(onClick = { onDeleteCustom(saved) }) {
+                        Icon(Icons.Default.Delete, contentDescription = "Delete preset")
+                    }
+                }
+            }
+        }
+    }
+
+    Text(
+        "Built-in Themes (asks before applying)",
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 14.sp
+    )
+
     StudioPresets.all.forEach { preset ->
         val isMatch = current.splitDividerStyle == preset.config.splitDividerStyle &&
-                current.soundPack == preset.config.soundPack &&
                 current.glassTintColor == preset.config.glassTintColor &&
                 current.glassAllLetters == preset.config.glassAllLetters
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
-                .clickable { onApply(preset) },
+                .clickable { onRequestApplyBuiltIn(preset) },
             color = if (isMatch) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
             else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
             shape = RoundedCornerShape(14.dp)
@@ -610,7 +874,19 @@ private fun PresetsTab(current: StudioDesignConfig, onApply: (StudioPreset) -> U
 }
 
 @Composable
-private fun SpacingTab(config: StudioDesignConfig, onUpdate: (StudioDesignConfig) -> Unit) {
+private fun SpacingTab(
+    config: StudioDesignConfig,
+    hasSavedSizing: Boolean,
+    onUpdate: (StudioDesignConfig) -> Unit,
+    onSaveCurrentSize: () -> Unit,
+    onRestoreSavedSize: () -> Unit
+) {
+    StudioSwitch(
+        title = "Never squish letters for Delete",
+        subtitle = "Keeps every letter key full width (v, b, n, m) and pushes only Delete rightward into outer screen margin.",
+        checked = config.neverSquishLettersForDelete,
+        onCheckedChange = { onUpdate(config.copy(neverSquishLettersForDelete = it)) }
+    )
     StudioSlider("Gap left of Delete key", "${config.deleteLeftGapDp.roundToInt()} dp", config.deleteLeftGapDp, 0f..28f) {
         onUpdate(config.copy(deleteLeftGapDp = it))
     }
@@ -628,6 +904,97 @@ private fun SpacingTab(config: StudioDesignConfig, onUpdate: (StudioDesignConfig
     }
     StudioSlider("Vertical gap between rows", "${(config.verticalGapScale * 100).roundToInt()}%", config.verticalGapScale, 0.5f..2.2f) {
         onUpdate(config.copy(verticalGapScale = it))
+    }
+
+    Spacer(Modifier.height(4.dp))
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+        shape = RoundedCornerShape(14.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text("Muscle-Memory Size Lock", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            StudioSwitch(
+                title = "Lock keyboard size & position",
+                subtitle = "Blocks accidental drag/resizing in the resize menu until you unlock it.",
+                checked = config.sizeLocked,
+                onCheckedChange = { onUpdate(config.copy(sizeLocked = it)) }
+            )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = onSaveCurrentSize,
+                    modifier = Modifier.weight(1f),
+                    contentPadding = ButtonDefaults.TextButtonContentPadding
+                ) {
+                    Text("Save Current Size", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                OutlinedButton(
+                    onClick = onRestoreSavedSize,
+                    enabled = hasSavedSizing,
+                    modifier = Modifier.weight(1f),
+                    contentPadding = ButtonDefaults.TextButtonContentPadding
+                ) {
+                    Text("Restore Size", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            if (hasSavedSizing) {
+                Text(
+                    "Saved portrait size snapshot is stored safely on your device.",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TopBarTab(config: StudioDesignConfig, onUpdate: (StudioDesignConfig) -> Unit) {
+    Text(
+        "Style the top control bar (undo, redo, floating, split, copy, paste, settings, globe) like a spaceship cockpit console.",
+        fontSize = 12.sp,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    StudioTopBarConsole.PreviewBar(
+        cfg = config,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+    )
+    StudioSwitch(
+        title = "Stretch full screen width",
+        subtitle = "Uses the full edge-to-edge screen even in split keyboard mode so buttons are big and easy to tap.",
+        checked = config.topBarFullWidth,
+        onCheckedChange = { onUpdate(config.copy(topBarFullWidth = it)) }
+    )
+    Text("Console Style", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        StudioTopBarConsole.styles.forEach { (id, label) ->
+            FilterChip(
+                selected = config.topBarStyle == id,
+                onClick = { onUpdate(config.copy(topBarStyle = id)) },
+                label = { Text(label, fontSize = 12.sp) }
+            )
+        }
+    }
+    if (config.topBarStyle != "plain") {
+        StudioSwitch(
+            title = "Match divider accent colors",
+            subtitle = "Automatically pairs your top console glow with your split divider colors.",
+            checked = config.topBarUseDividerColor,
+            onCheckedChange = { onUpdate(config.copy(topBarUseDividerColor = it)) }
+        )
+        if (!config.topBarUseDividerColor) {
+            ColorSwatchRow("Top bar accent color", config.topBarAccentColor) {
+                onUpdate(config.copy(topBarAccentColor = it))
+            }
+        }
     }
 }
 
@@ -898,7 +1265,7 @@ private fun SoundsTab(
     onTestPack: (String, Int) -> Unit
 ) {
     Text(
-        "Satisfying low-latency tap sounds with distinct tones for Space, Enter, and Delete. (Respects your phone's silent mode.)",
+        "Bold, rich tap sounds mastered specifically for phone speakers. This slider controls tap loudness directly (still obeys your phone's silent mode).",
         fontSize = 12.sp,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )

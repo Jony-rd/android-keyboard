@@ -168,17 +168,23 @@ data class LayoutEngine(
 
     private val isSplitLayout = layoutParams.size is SplitKeyboardSize
     private val isOneHandedLayout = layoutParams.size is OneHandedKeyboardSize
+    private val deleteRightExtraPx = when (val sz = layoutParams.size) {
+        is SplitKeyboardSize -> sz.deleteRightExtraPx.toFloat()
+        is RegularKeyboardSize -> sz.deleteRightExtraPx.toFloat()
+        else -> 0.0f
+    }
+    private val normalRightEdgePx = (params.mId.mWidth - deleteRightExtraPx).coerceAtLeast(100.0f)
 
     private val layoutWidth = if(isSplitLayout) {
         (layoutParams.size as SplitKeyboardSize).splitLayoutWidth
     } else if(isOneHandedLayout) {
         (layoutParams.size as OneHandedKeyboardSize).layoutWidth
     } else {
-        params.mId.mWidth
+        normalRightEdgePx.roundToInt()
     }
 
     private val unsplitLayoutWidth = if(isSplitLayout) {
-        params.mId.mWidth
+        normalRightEdgePx.roundToInt()
     } else {
         layoutWidth
     }
@@ -759,26 +765,47 @@ data class LayoutEngine(
     private fun addRowAlignLeft(idx: Int, row: List<LayoutEntry>, y: Int, height: Int)
             = addRow(idx, row, 0.0f, y, height)
 
-    private fun addRowAlignRight(idx: Int, row: List<LayoutEntry>, y: Int, height: Int) {
-        val startingOffset = params.mId.mWidth - row.sumOf { it.widthPx.toDouble() }.toFloat()
+    private fun addRowAlignRight(idx: Int, row: List<LayoutEntry>, y: Int, height: Int, allowOuterDeleteOverflow: Boolean = false) {
+        val totalW = row.sumOf { it.widthPx.toDouble() }.toFloat()
+        val rightEdge = if (allowOuterDeleteOverflow) params.mId.mWidth.toFloat() else normalRightEdgePx
+        val startingOffset = (rightEdge - totalW).coerceAtLeast(0.0f)
         addRow(idx, row, startingOffset, y, height)
     }
 
-    private fun applyDeleteLeftGap(entries: List<LayoutEntry>, isRightSplitHalf: Boolean): List<LayoutEntry> {
-        if (deleteLeftGapPx <= 0.5f) return entries
+    /**
+     * Pushes ONLY the Delete key rightward into the free outer screen margin (deleteRightExtraPx)
+     * so every single letter key stays 100% full width and never gets squished!
+     */
+    private fun applyDeletePushRight(entries: List<LayoutEntry>): Pair<List<LayoutEntry>, Boolean> {
+        if (deleteLeftGapPx <= 0.5f) return entries to false
         val delIdx = entries.indexOfFirst { it is LayoutEntry.Key && it.data.code == Constants.CODE_DELETE }
-        if (delIdx <= 0) return entries
+        if (delIdx <= 0) return entries to false
 
-        val spacer = LayoutEntry.Gap(deleteLeftGapPx, expandHitbox = false)
-        val out = entries.toMutableList()
-        if (isRightSplitHalf) {
-            out.add(delIdx, spacer)
-            return out
+        val pushPx = if (studioCfg.neverSquishLettersForDelete) {
+            deleteRightExtraPx.coerceIn(0.0f, deleteLeftGapPx)
+        } else {
+            deleteLeftGapPx
         }
+        if (pushPx <= 0.5f) return entries to false
+
+        val spacer = LayoutEntry.Gap(pushPx, expandHitbox = false)
+        if (studioCfg.neverSquishLettersForDelete) {
+            val out = entries.toMutableList()
+            out.add(delIdx, spacer)
+            return out to true
+        }
+
+        // Only if user explicitly turned off "never squish letters"
         val origWidth = entries.sumOf { it.widthPx.toDouble() }.toFloat()
-        if (origWidth <= deleteLeftGapPx * 2f) return entries
-        val scale = ((origWidth - deleteLeftGapPx) / origWidth).coerceIn(0.75f, 1.0f)
-        return buildList {
+        val extraFromOuter = deleteRightExtraPx.coerceIn(0.0f, pushPx)
+        val remainingToCompress = (pushPx - extraFromOuter).coerceAtLeast(0.0f)
+        if (remainingToCompress <= 0.5f) {
+            val out = entries.toMutableList()
+            out.add(delIdx, spacer)
+            return out to true
+        }
+        val scale = ((origWidth - remainingToCompress) / origWidth.coerceAtLeast(1f)).coerceIn(0.75f, 1.0f)
+        val scaled = buildList {
             for (i in entries.indices) {
                 if (i == delIdx) add(spacer)
                 val e = entries[i]
@@ -790,18 +817,17 @@ data class LayoutEngine(
                 )
             }
         }
+        return scaled to true
     }
     private fun addRow(idx: Int, row: LayoutRow, y: Int) {
         if(isSplitLayout && row.splittable) {
             val splitRows = row.entries.splitRow()
-            val leftW = splitRows.first.sumOf { it.widthPx.toDouble() }.toFloat()
-            val rightW = splitRows.second.sumOf { it.widthPx.toDouble() }.toFloat()
-            val maxSafeSplitGap = ((params.mId.mWidth - leftW - rightW) * 0.45f).coerceAtLeast(0.0f)
-            val useSafeScale = deleteLeftGapPx > maxSafeSplitGap
             addRowAlignLeft(idx, splitRows.first, y, row.height.toInt())
-            addRowAlignRight(idx, applyDeleteLeftGap(splitRows.second, isRightSplitHalf = !useSafeScale), y, row.height.toInt())
+            val (rightEntries, pushOuter) = applyDeletePushRight(splitRows.second)
+            addRowAlignRight(idx, rightEntries, y, row.height.toInt(), allowOuterDeleteOverflow = pushOuter)
         } else {
-            addRowAlignLeft(idx, applyDeleteLeftGap(row.entries, isRightSplitHalf = false), y, row.height.toInt())
+            val (fullEntries, _) = applyDeletePushRight(row.entries)
+            addRowAlignLeft(idx, fullEntries, y, row.height.toInt())
         }
     }
     private fun addKeys(rows: List<LayoutRow>): Int {

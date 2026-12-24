@@ -54,12 +54,14 @@ sealed class ComputedKeyboardSize(
 }
 
 class RegularKeyboardSize(
-    width: Int, height: Int, padding: Rect, singleRowHeight: Int = height / 4
+    width: Int, height: Int, padding: Rect, singleRowHeight: Int = height / 4,
+    val deleteRightExtraPx: Int = 0
 ) : ComputedKeyboardSize(width, height, padding, singleRowHeight)
 
 class SplitKeyboardSize(
     width: Int, height: Int, padding: Rect, singleRowHeight: Int = height / 4,
-    val splitLayoutWidth: Int
+    val splitLayoutWidth: Int,
+    val deleteRightExtraPx: Int = 0
 ) : ComputedKeyboardSize(width, height, padding, singleRowHeight)
 
 enum class OneHandedDirection {
@@ -97,8 +99,8 @@ fun ComputedKeyboardSize.dimensionsSameAs(other: ComputedKeyboardSize?): Boolean
     return when(this) {
         is FloatingKeyboardSize -> other is FloatingKeyboardSize && other.height == height && other.width == width && other.padding == padding && other.singleRowHeight == singleRowHeight && other.bottomOrigin == bottomOrigin
         is OneHandedKeyboardSize -> other is OneHandedKeyboardSize && other.layoutWidth == layoutWidth && other.width == width && other.padding == padding && other.direction == direction && other.singleRowHeight == singleRowHeight
-        is RegularKeyboardSize -> other is RegularKeyboardSize && other.width == width && other.padding == padding && other.height == height && other.singleRowHeight == singleRowHeight
-        is SplitKeyboardSize -> other is SplitKeyboardSize && other.height == height && other.padding == padding && other.singleRowHeight == singleRowHeight && other.splitLayoutWidth == splitLayoutWidth && other.width == width
+        is RegularKeyboardSize -> other is RegularKeyboardSize && other.width == width && other.padding == padding && other.height == height && other.singleRowHeight == singleRowHeight && other.deleteRightExtraPx == deleteRightExtraPx
+        is SplitKeyboardSize -> other is SplitKeyboardSize && other.height == height && other.padding == padding && other.singleRowHeight == singleRowHeight && other.splitLayoutWidth == splitLayoutWidth && other.width == width && other.deleteRightExtraPx == deleteRightExtraPx
     }
 }
 
@@ -341,6 +343,14 @@ class KeyboardSizingCalculator(val context: Context, val uixManager: UixManager)
     private fun dp(v: DpRect): Rect =
         Rect(dp(v.left), dp(v.top), dp(v.right), dp(v.bottom))
 
+    fun getSavedSettingsJson(): String = getSavedSettings().toJsonString()
+
+    fun restoreSavedSettingsJson(snapshotJson: String): Boolean {
+        val parsed = SavedKeyboardSizingSettings.fromJsonString(snapshotJson) ?: return false
+        editSavedSettings { parsed }
+        return true
+    }
+
     fun getSavedSettings(): SavedKeyboardSizingSettings =
         SavedKeyboardSizingSettings.fromJsonString(context.getSettingBlocking(
             KeyboardSettings[sizeStateProvider.currentSizeState]!!
@@ -545,23 +555,33 @@ class KeyboardSizingCalculator(val context: Context, val uixManager: UixManager)
                 )
             }
 
-            savedSettings.currentMode == KeyboardMode.Split && !layout.supportsSplit ->
+            savedSettings.currentMode == KeyboardMode.Split && !layout.supportsSplit -> {
+                val delExtra = (studioCfg.deleteLeftGapDp * displayMetrics.density).toInt()
+                    .coerceIn(0, padding.right.coerceAtLeast(0))
+                val adjPad = Rect(padding.left, padding.top, (padding.right - delExtra).coerceAtLeast(0), padding.bottom)
                 RegularKeyboardSize(
                     width = width,
                     height = recommendedHeight.roundToInt(),
                     singleRowHeight = singularRowHeight.roundToInt(),
-                    padding = padding
+                    padding = adjPad,
+                    deleteRightExtraPx = delExtra
                 )
+            }
 
-            savedSettings.currentMode == KeyboardMode.Split ->
+            savedSettings.currentMode == KeyboardMode.Split -> {
+                val delExtra = (studioCfg.deleteLeftGapDp * displayMetrics.density).toInt()
+                    .coerceIn(0, padding.right.coerceAtLeast(0))
+                val adjPad = Rect(padding.left, padding.top, (padding.right - delExtra).coerceAtLeast(0), padding.bottom)
                 SplitKeyboardSize(
                     width = width,
                     height = recommendedHeight.roundToInt(),
                     singleRowHeight = singularRowHeight.roundToInt(),
-                    padding = padding,
+                    padding = adjPad,
                     splitLayoutWidth = (displayWidth * savedSettings.splitWidthFraction).toInt()
-                        .coerceInLoosely(dp(48), displayWidth * 9 / 10)
+                        .coerceInLoosely(dp(48), displayWidth * 9 / 10),
+                    deleteRightExtraPx = delExtra
                 )
+            }
 
             savedSettings.currentMode == KeyboardMode.OneHanded ->
                 OneHandedKeyboardSize(
@@ -592,13 +612,18 @@ class KeyboardSizingCalculator(val context: Context, val uixManager: UixManager)
                 )
             }
 
-            else ->
+            else -> {
+                val delExtra = (studioCfg.deleteLeftGapDp * displayMetrics.density).toInt()
+                    .coerceIn(0, padding.right.coerceAtLeast(0))
+                val adjPad = Rect(padding.left, padding.top, (padding.right - delExtra).coerceAtLeast(0), padding.bottom)
                 RegularKeyboardSize(
                     width = width.coerceInLoosely(dp(48), displayWidth),
                     height = recommendedHeight.roundToInt(),
                     singleRowHeight = singularRowHeight.roundToInt(),
-                    padding = padding,
+                    padding = adjPad,
+                    deleteRightExtraPx = delExtra
                 )
+            }
         }
     }
 

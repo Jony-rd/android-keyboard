@@ -19,11 +19,11 @@ data class StudioSoundPackInfo(
  */
 object StudioSoundManager {
     val packs: List<StudioSoundPackInfo> = listOf(
-        StudioSoundPackInfo("creamy_thock", "Creamy Thock", "Deep, warm, buttery mechanical tap — zero harshness"),
-        StudioSoundPackInfo("water_drop", "Water Drop", "Soft glassy droplet plop matching crystal keys"),
-        StudioSoundPackInfo("soft_marble", "Soft Marble", "Clean, muted ceramic pebble tap"),
-        StudioSoundPackInfo("felt_whisper", "Felt Whisper", "Ultra-soft dampened tap for quiet rooms"),
-        StudioSoundPackInfo("crisp_tactile", "Crisp Tactile", "Snappy light modern switch click"),
+        StudioSoundPackInfo("creamy_thock", "Creamy Thock", "Deep, warm, punchy mechanical tap — rich and bold"),
+        StudioSoundPackInfo("water_drop", "Water Drop", "Clear glassy droplet pop matching crystal keys"),
+        StudioSoundPackInfo("soft_marble", "Soft Marble", "Full, crisp ceramic pebble tap"),
+        StudioSoundPackInfo("felt_whisper", "Felt Whisper", "Gentle cushioned tap for quiet rooms"),
+        StudioSoundPackInfo("crisp_tactile", "Crisp Tactile", "Bold snappy modern switch click"),
         StudioSoundPackInfo("system", "System Default", "Standard Android keyboard click"),
         StudioSoundPackInfo("off", "Silent", "No tap sound")
     )
@@ -40,7 +40,7 @@ object StudioSoundManager {
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build()
         val pool = SoundPool.Builder()
-            .setMaxStreams(8)
+            .setMaxStreams(10)
             .setAudioAttributes(attrs)
             .build()
         soundPool = pool
@@ -89,6 +89,19 @@ object StudioSoundManager {
     }
 
     /**
+     * Maps the Studio volume slider (0..1) directly to SoundPool gain (0..1) without multiplying
+     * by Android's often-tiny keypress sound volume setting, so 100% is genuinely loud and clear.
+     * Note: AudioAndHapticFeedbackManager still checks mSoundOn before calling us, so Android's
+     * silent/vibrate mode and sound-on-keypress toggle are still respected.
+     */
+    private fun effectiveVolume(rawVolume: Float): Float {
+        val v = rawVolume.coerceIn(0.0f, 1.0f)
+        if (v <= 0.005f) return 0f
+        // Gentle perceptual curve: even 50% feels present, 85-100% hits full clarity
+        return Math.pow(v.toDouble(), 0.72).toFloat().coerceIn(0.0f, 1.0f)
+    }
+
+    /**
      * Plays a custom sound for the given key code.
      * Returns:
      *  - true if handled (custom sound played, OR user chose "off")
@@ -100,23 +113,21 @@ object StudioSoundManager {
         val pack = cfg.soundPack
         if (pack == "off") return true
         if (pack == "system") return false
-
         if (!ensurePackLoaded(context, pack)) return false
+
         val slot = slotForCode(code)
         val id = soundIds[slot].takeIf { it != 0 } ?: soundIds[0]
         if (id == 0) return false
 
-        val baseVol = if (systemVolume > 0f) systemVolume.coerceIn(0f, 1f) else 1.0f
-        val vol = (cfg.soundVolume * baseVol).coerceIn(0.0f, 1.0f)
+        val vol = effectiveVolume(cfg.soundVolume)
         if (vol <= 0.005f) return true
 
         val jitter = if (cfg.soundPitchJitter) {
-            val spread = if (slot == 0) 0.035f else 0.015f
+            val spread = if (slot == 0) 0.032f else 0.015f
             1.0f + (random.nextFloat() * 2f - 1f) * spread
         } else {
             1.0f
         }
-
         soundPool?.play(id, vol, vol, 1, 0, jitter)
         return true
     }
@@ -133,10 +144,9 @@ object StudioSoundManager {
 
         val slot = slotForCode(code)
         val id = soundIds[slot].takeIf { it != 0 } ?: soundIds[0]
-        val vol = cfg.soundVolume.coerceIn(0.25f, 1.0f)
+        val vol = effectiveVolume(cfg.soundVolume).coerceAtLeast(0.45f)
 
         if (prevPack != packId) {
-            // Brief wait listener so first preview click on a freshly picked pack still plays
             pool.setOnLoadCompleteListener { p, sampleId, status ->
                 if (status == 0 && sampleId == id) {
                     p.play(sampleId, vol, vol, 1, 0, 1.0f)
@@ -144,7 +154,7 @@ object StudioSoundManager {
                 }
             }
         } else if (id != 0) {
-            val jitter = if (cfg.soundPitchJitter) 1.0f + (random.nextFloat() * 2f - 1f) * 0.03f else 1.0f
+            val jitter = if (cfg.soundPitchJitter) 1.0f + (random.nextFloat() * 2f - 1f) * 0.028f else 1.0f
             pool.play(id, vol, vol, 1, 0, jitter)
         }
     }

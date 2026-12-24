@@ -12,6 +12,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -122,7 +123,10 @@ import org.futo.inputmethod.latin.common.Constants
 import org.futo.inputmethod.latin.suggestions.SuggestionStripViewListener
 import org.futo.inputmethod.latin.uix.actions.FavoriteActions
 import org.futo.inputmethod.latin.uix.actions.MoreActionsAction
+import androidx.compose.runtime.collectAsState
 import org.futo.inputmethod.latin.uix.actions.PinnedActions
+import org.futo.inputmethod.latin.uix.studio.StudioConfigStore
+import org.futo.inputmethod.latin.uix.studio.StudioTopBarConsole
 import org.futo.inputmethod.latin.uix.actions.toActionList
 import org.futo.inputmethod.latin.uix.settings.useDataStore
 import org.futo.inputmethod.latin.uix.settings.useDataStoreValue
@@ -616,6 +620,7 @@ fun ActionItemSmall(action: Action, onSelect: (Action) -> Unit, onLongSelect: (A
 }
 
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ActionItems(onSelect: (Action) -> Unit, onLongSelect: (Action) -> Unit) {
     val context = LocalContext.current
@@ -660,21 +665,104 @@ fun ActionItems(onSelect: (Action) -> Unit, onLongSelect: (Action) -> Unit) {
                 && (lazyListState.layoutInfo.visibleItemsInfo.lastOrNull()?.key != actionItems.lastOrNull()?.name)
     } }
 
-    Box(Modifier.safeKeyboardPadding()) {
-        LazyRow(state = lazyListState) {
-            item {
+    if (!LocalInspectionMode.current) {
+        remember(context) { StudioConfigStore.get(context) }
+    }
+    val studioCfg = StudioConfigStore.state.collectAsState().value
+    val barModifier = if (studioCfg.topBarFullWidth) {
+        Modifier.fillMaxWidth().fillMaxHeight()
+    } else {
+        Modifier.safeKeyboardPadding().fillMaxHeight()
+    }
+    val allRowActions = remember(actionItems) { listOf(MoreActionsAction) + actionItems }
+    val useEvenSpread = studioCfg.topBarFullWidth && allRowActions.size in 1..10
+    Box(barModifier) {
+        if (studioCfg.topBarStyle != "plain") {
+            StudioTopBarConsole.Container(
+                cfg = studioCfg,
+                modifier = Modifier.fillMaxSize()
+            ) {
+                if (useEvenSpread) {
+                    Row(
+                        modifier = Modifier.fillMaxSize(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        allRowActions.forEachIndexed { idx, act ->
+                            StudioTopBarConsole.ConsoleButton(
+                                cfg = studioCfg,
+                                action = act,
+                                onSelect = onSelect,
+                                onLongSelect = onLongSelect,
+                                modifier = Modifier.weight(1f),
+                                isMoreButton = (idx == 0)
+                            )
+                        }
+                    }
+                } else {
+                    LazyRow(
+                        state = lazyListState,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        items(allRowActions.size, key = { allRowActions[it].name }) { idx ->
+                            StudioTopBarConsole.ConsoleButton(
+                                cfg = studioCfg,
+                                action = allRowActions[idx],
+                                onSelect = onSelect,
+                                onLongSelect = onLongSelect,
+                                modifier = Modifier.width(48.dp),
+                                isMoreButton = (idx == 0)
+                            )
+                        }
+                    }
+                }
+            }
+        } else if (useEvenSpread) {
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 ActionItemSmall(action = MoreActionsAction, onSelect = {
                     onSelect(MoreActionsAction)
                 }, onLongSelect = { })
-
+                actionItems.forEach { act ->
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(CircleShape)
+                            .combinedClickable(
+                                onLongClick = act.altPressImpl?.let { { onLongSelect(act) } },
+                                onClick = { onSelect(act) }
+                            ),
+                        contentAlignment = Center
+                    ) {
+                        Icon(
+                            painter = painterResource(id = act.icon),
+                            contentDescription = stringResource(act.name),
+                            tint = LocalKeyboardScheme.current.onBackground,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
             }
-            items(actionItems.size, key = { actionItems[it].name }) {
-                ActionItem(it, actionItems[it], onSelect, onLongSelect)
+        } else {
+            LazyRow(state = lazyListState) {
+                item {
+                    ActionItemSmall(action = MoreActionsAction, onSelect = {
+                        onSelect(MoreActionsAction)
+                    }, onLongSelect = { })
+                }
+                items(actionItems.size, key = { actionItems[it].name }) {
+                    ActionItem(it, actionItems[it], onSelect, onLongSelect)
+                }
             }
         }
 
 
-        if(drawLeftGradient.value) {
+        if(!useEvenSpread && drawLeftGradient.value) {
             Canvas(modifier = Modifier
                 .fillMaxHeight()
                 .width(72.dp)
@@ -692,7 +780,7 @@ fun ActionItems(onSelect: (Action) -> Unit, onLongSelect: (Action) -> Unit) {
             }
         }
 
-        if(drawRightGradient.value) {
+        if(!useEvenSpread && drawRightGradient.value) {
             Canvas(modifier = Modifier
                 .fillMaxHeight()
                 .width(72.dp)
@@ -863,12 +951,13 @@ fun ActionBar(
         }) {
         if(isActionsExpanded && !oldActionBar.value) {
             ActionSep()
-
+            val topCtx = LocalContext.current
+            val topStyle = StudioConfigStore.state.collectAsState().value.let { StudioConfigStore.get(topCtx).topBarStyle }
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1.0f),
-                color = LocalKeyboardScheme.current.keyboardSurfaceDim//actionBarColor()
+                color = if (topStyle == "plain") LocalKeyboardScheme.current.keyboardSurfaceDim else Color.Transparent
             ) {
                 ActionItems(onActionActivated, onActionAltActivated)
             }

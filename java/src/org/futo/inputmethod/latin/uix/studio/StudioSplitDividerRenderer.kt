@@ -18,6 +18,9 @@ import org.futo.inputmethod.latin.common.Constants
  * - "neon_rail": parallel glowing energy rails + subtle scanlines + center diamond reticle
  * - "minimal": crisp hairline seam with small end dots
  * - "photo": user's custom colorful vertical graphic clipped to the center strip (+ optional neon frame)
+ *
+ * Detects the split gap directly from the letter rows so it works reliably even when the gap is
+ * narrow or when the bottom spacebar / arrow rows span full width.
  */
 object StudioSplitDividerRenderer {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -30,75 +33,110 @@ object StudioSplitDividerRenderer {
         return (color and 0x00FFFFFF) or (a shl 24)
     }
 
-    /**
-     * Finds the horizontal bounds of the split gap in keyboard coordinates.
-     * Ignores full-width non-splittable rows (like the bottom arrow row).
-     */
-    private fun findSplitGapBounds(keyboard: Keyboard): RectF? {
+    private fun findSplitGapBounds(keyboard: Keyboard, density: Float): RectF? {
         val midX = keyboard.mOccupiedWidth * 0.5f
         if (midX <= 0f) return null
 
-        var leftEdge = 0f
-        var rightEdge = keyboard.mOccupiedWidth.toFloat()
-        var topY = Float.MAX_VALUE
-        var bottomY = 0f
-        var foundLeft = false
-        var foundRight = false
-
         val keys = keyboard.sortedKeys
+        // Collect per-row horizontal spans so we only inspect rows that genuinely have a center gap
+        data class RowGap(val leftEdge: Float, val rightEdge: Float, val top: Float, val bottom: Float)
+        val rowsMap = HashMap<Int, MutableList<org.futo.inputmethod.keyboard.Key>>()
         for (i in keys.indices) {
             val k = keys[i]
-            // Skip keys that cross the center (non-split rows like arrow row)
-            val keyLeft = k.x.toFloat()
-            val keyRight = (k.x + k.width).toFloat()
-            if (keyLeft < midX && keyRight > midX) continue
-            // Also ignore tiny space keys or arrow icons spanning wide
-            if (k.width > keyboard.mOccupiedWidth * 0.38f && k.code != Constants.CODE_SPACE) continue
+            // Skip bottom arrow row & wide unsplit spacebar keys
+            if (k.width > keyboard.mOccupiedWidth * 0.22f) continue
+            if (k.code == Constants.CODE_SPACE) continue
+            val rowBucket = (k.y / 8) * 8
+            rowsMap.getOrPut(rowBucket) { mutableListOf() }.add(k)
+        }
 
-            if (keyRight <= midX) {
-                if (!foundLeft || keyRight > leftEdge) leftEdge = keyRight
-                foundLeft = true
-                if (k.y < topY) topY = k.y.toFloat()
-                if (k.y + k.height > bottomY) bottomY = (k.y + k.height).toFloat()
-            } else if (keyLeft >= midX) {
-                if (!foundRight || keyLeft < rightEdge) rightEdge = keyLeft
-                foundRight = true
-                if (k.y < topY) topY = k.y.toFloat()
-                if (k.y + k.height > bottomY) bottomY = (k.y + k.height).toFloat()
+        val gaps = mutableListOf<RowGap>()
+        val tolerance = 4f * density
+        for ((_, rowKeys) in rowsMap) {
+            if (rowKeys.size < 4) continue
+            var crossesCenter = false
+            var leftEdge = 0f
+            var rightEdge = keyboard.mOccupiedWidth.toFloat()
+            var hasLeft = false
+            var hasRight = false
+            var top = Float.MAX_VALUE
+            var bottom = 0f
+            for (k in rowKeys) {
+                val kl = k.x.toFloat()
+                val kr = (k.x + k.width).toFloat()
+                if (kl < midX - tolerance && kr > midX + tolerance) {
+                    crossesCenter = true
+                    break
+                }
+                if (kr <= midX + tolerance) {
+                    if (!hasLeft || kr > leftEdge) leftEdge = kr
+                    hasLeft = true
+                } else if (kl >= midX - tolerance) {
+                    if (!hasRight || kl < rightEdge) rightEdge = kl
+                    hasRight = true
+                }
+                if (k.y < top) top = k.y.toFloat()
+                if (k.y + k.height > bottom) bottom = (k.y + k.height).toFloat()
+            }
+            if (!crossesCenter && hasLeft && hasRight) {
+                val w = rightEdge - leftEdge
+                // Must be a real split gap (at least ~6dp)
+                if (w >= 6f * density) {
+                    gaps.add(RowGap(leftEdge, rightEdge, top, bottom))
+                }
             }
         }
 
-        if (!foundLeft || !foundRight) return null
-        val gapWidth = rightEdge - leftEdge
-        if (gapWidth < 18f || bottomY <= topY) return null
+        // Fallback for very tight split keyboards whose mIsSplitLayout flag is true
+        if (gaps.isEmpty()) {
+            if (!keyboard.mId.mIsSplitLayout) return null
+            var top = Float.MAX_VALUE
+            var bottom = 0f
+            for (k in keys) {
+                if (k.code == Constants.CODE_SPACE || k.width > keyboard.mOccupiedWidth * 0.22f) continue
+                if (k.y < top) top = k.y.toFloat()
+                if (k.y + k.height > bottom) bottom = (k.y + k.height).toFloat()
+            }
+            if (bottom <= top) return null
+            val fallbackHalf = 8f * density
+            rect.set(midX - fallbackHalf, top, midX + fallbackHalf, bottom)
+            return rect
+        }
 
-        rect.set(leftEdge, topY, rightEdge, bottomY)
+        // Need at least 2 split rows if not explicitly flagged split
+        if (!keyboard.mId.mIsSplitLayout && gaps.size < 2) return null
+
+        val minLeft = gaps.maxOf { it.leftEdge }
+        val minRight = gaps.minOf { it.rightEdge }
+        val topY = gaps.minOf { it.top }
+        val bottomY = gaps.maxOf { it.bottom }
+        val center = if (minRight > minLeft) (minLeft + minRight) * 0.5f else midX
+        val gapW = (minRight - minLeft).coerceAtLeast(10f * density)
+
+        rect.set(center - gapW * 0.5f, topY, center + gapW * 0.5f, bottomY)
         return rect
     }
 
     @JvmStatic
     fun draw(canvas: Canvas, keyboard: Keyboard?, paddingLeft: Int, paddingTop: Int, context: Context) {
-        if (keyboard == null || !keyboard.mId.mIsSplitLayout) return
+        if (keyboard == null) return
         val cfg = StudioConfigStore.get(context)
         if (cfg.splitDividerStyle == "none") return
 
-        val gap = findSplitGapBounds(keyboard) ?: return
         val density = context.resources.displayMetrics.density
+        val gap = findSplitGapBounds(keyboard, density) ?: return
 
-        val drawW = (gap.width() * cfg.splitDividerWidthFraction).coerceAtLeast(6f * density)
+        val drawW = (gap.width() * cfg.splitDividerWidthFraction).coerceAtLeast(10f * density)
         val cx = gap.centerX() + paddingLeft
         val left = cx - drawW * 0.5f
         val right = cx + drawW * 0.5f
-        val top = gap.top + paddingTop + 3f * density
-        val bottom = gap.bottom + paddingTop - 3f * density
+        val top = gap.top + paddingTop + 2f * density
+        val bottom = gap.bottom + paddingTop - 2f * density
         if (bottom <= top + 12f * density) return
 
         drawStyledDivider(canvas, context, cfg, left, top, right, bottom, density)
     }
 
-    /**
-     * Also used by the live Studio Designer preview card so the preview matches the real keyboard.
-     */
     fun drawStyledDivider(
         canvas: Canvas,
         context: Context,
@@ -132,9 +170,8 @@ object StudioSplitDividerRenderer {
         cx: Float, cy: Float, w: Float, h: Float,
         primary: Int, secondary: Int, glow: Float, density: Float
     ) {
-        val chamfer = (w * 0.24f).coerceIn(4f * density, 14f * density)
+        val chamfer = (w * 0.24f).coerceIn(3f * density, 14f * density)
 
-        // Beveled cyberdeck chassis polygon
         path.reset()
         path.moveTo(left + chamfer, top)
         path.lineTo(right - chamfer, top)
@@ -146,58 +183,53 @@ object StudioSplitDividerRenderer {
         path.lineTo(left, top + chamfer)
         path.close()
 
-        // Dark translucent body so the seam feels like exposed hardware
         paint.shader = null
         paint.style = Paint.Style.FILL
-        paint.color = withAlpha(0xFF060A14.toInt(), 0.55f + 0.15f * glow)
+        paint.color = withAlpha(0xFF060A14.toInt(), 0.62f + 0.16f * glow)
         canvas.drawPath(path, paint)
 
-        // Subtle inner vertical gradient wash
         paint.shader = LinearGradient(
             left, top, right, bottom,
-            withAlpha(primary, 0.14f * glow),
-            withAlpha(secondary, 0.14f * glow),
+            withAlpha(primary, 0.20f * glow),
+            withAlpha(secondary, 0.20f * glow),
             Shader.TileMode.CLAMP
         )
         canvas.drawPath(path, paint)
         paint.shader = null
 
-        // Outer neon bloom around chassis
         if (glow > 0.05f) {
             paint.style = Paint.Style.STROKE
-            paint.strokeWidth = 3.6f * density
+            paint.strokeWidth = 4.0f * density
             paint.shader = LinearGradient(
                 left, top, left, bottom,
-                withAlpha(primary, 0.22f * glow),
-                withAlpha(secondary, 0.22f * glow),
+                withAlpha(primary, 0.28f * glow),
+                withAlpha(secondary, 0.28f * glow),
                 Shader.TileMode.CLAMP
             )
             canvas.drawPath(path, paint)
             paint.shader = null
         }
 
-        // Crisp bevel frame outline
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 1.1f * density
+        paint.strokeWidth = 1.25f * density
         paint.shader = LinearGradient(
             left, top, left, bottom,
-            withAlpha(primary, 0.85f),
-            withAlpha(secondary, 0.85f),
+            withAlpha(primary, 0.92f),
+            withAlpha(secondary, 0.92f),
             Shader.TileMode.CLAMP
         )
         canvas.drawPath(path, paint)
         paint.shader = null
 
-        // Center glowing spine line
-        paint.strokeWidth = 1.6f * density
+        paint.strokeWidth = 1.7f * density
         paint.shader = LinearGradient(
             cx, top, cx, bottom,
             intArrayOf(
-                withAlpha(primary, 0.0f),
-                withAlpha(primary, 0.90f),
-                withAlpha(0xFFFFFFFF.toInt(), 0.95f),
-                withAlpha(secondary, 0.90f),
-                withAlpha(secondary, 0.0f)
+                withAlpha(primary, 0.1f),
+                withAlpha(primary, 0.95f),
+                withAlpha(0xFFFFFFFF.toInt(), 1.0f),
+                withAlpha(secondary, 0.95f),
+                withAlpha(secondary, 0.1f)
             ),
             floatArrayOf(0f, 0.18f, 0.5f, 0.82f, 1f),
             Shader.TileMode.CLAMP
@@ -205,44 +237,21 @@ object StudioSplitDividerRenderer {
         canvas.drawLine(cx, top + chamfer, cx, bottom - chamfer, paint)
         paint.shader = null
 
-        // Precision micro tick marks down both edges
-        val tickStep = 10f * density
-        val tickLen = (w * 0.14f).coerceIn(2f * density, 6f * density)
-        paint.strokeWidth = 0.8f * density
+        val tickStep = 9f * density
+        val tickLen = (w * 0.16f).coerceIn(2f * density, 6f * density)
+        paint.strokeWidth = 0.9f * density
         var y = top + chamfer + tickStep
         var idx = 0
         while (y < bottom - chamfer - tickStep * 0.5f) {
-            val col = if (idx % 3 == 0) withAlpha(primary, 0.72f) else withAlpha(0xFFFFFFFF.toInt(), 0.25f)
-            paint.color = col
+            paint.color = if (idx % 3 == 0) withAlpha(primary, 0.80f) else withAlpha(0xFFFFFFFF.toInt(), 0.28f)
             val len = if (idx % 3 == 0) tickLen * 1.4f else tickLen * 0.8f
-            canvas.drawLine(left + 2f * density, y, left + 2f * density + len, y, paint)
-            canvas.drawLine(right - 2f * density - len, y, right - 2f * density, y, paint)
+            canvas.drawLine(left + 1.5f * density, y, left + 1.5f * density + len, y, paint)
+            canvas.drawLine(right - 1.5f * density - len, y, right - 1.5f * density, y, paint)
             y += tickStep
             idx++
         }
 
-        // Angled PCB circuit traces + node dots
-        paint.strokeWidth = 1.0f * density
-        val traceOffset = (w * 0.22f).coerceAtLeast(3f * density)
-        val dotR = 1.8f * density
-
-        val t1y = top + h * 0.24f
-        val t2y = top + h * 0.76f
-        paint.color = withAlpha(primary, 0.8f)
-        canvas.drawLine(cx, t1y, cx - traceOffset, t1y - traceOffset, paint)
-        canvas.drawLine(cx - traceOffset, t1y - traceOffset, cx - traceOffset, top + chamfer * 1.5f, paint)
-        paint.style = Paint.Style.FILL
-        canvas.drawCircle(cx - traceOffset, top + chamfer * 1.5f, dotR, paint)
-
-        paint.style = Paint.Style.STROKE
-        paint.color = withAlpha(secondary, 0.85f)
-        canvas.drawLine(cx, t2y, cx + traceOffset, t2y + traceOffset, paint)
-        canvas.drawLine(cx + traceOffset, t2y + traceOffset, cx + traceOffset, bottom - chamfer * 1.5f, paint)
-        paint.style = Paint.Style.FILL
-        canvas.drawCircle(cx + traceOffset, bottom - chamfer * 1.5f, dotR, paint)
-
-        // Center diamond core emblem
-        val d = (w * 0.22f).coerceIn(4f * density, 10f * density)
+        val d = (w * 0.25f).coerceIn(4f * density, 10f * density)
         path.reset()
         path.moveTo(cx, cy - d)
         path.lineTo(cx + d, cy)
@@ -250,15 +259,15 @@ object StudioSplitDividerRenderer {
         path.lineTo(cx - d, cy)
         path.close()
         paint.style = Paint.Style.FILL
-        paint.color = withAlpha(0xFF0A0F1E.toInt(), 0.92f)
+        paint.color = withAlpha(0xFF0A0F1E.toInt(), 0.95f)
         canvas.drawPath(path, paint)
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 1.3f * density
-        paint.color = withAlpha(0xFFFFFFFF.toInt(), 0.90f)
+        paint.strokeWidth = 1.4f * density
+        paint.color = withAlpha(0xFFFFFFFF.toInt(), 0.95f)
         canvas.drawPath(path, paint)
         paint.style = Paint.Style.FILL
-        paint.color = withAlpha(primary, 0.95f)
-        canvas.drawCircle(cx, cy, d * 0.34f, paint)
+        paint.color = withAlpha(primary, 1.0f)
+        canvas.drawCircle(cx, cy, d * 0.36f, paint)
     }
 
     private fun drawFractured(
@@ -267,17 +276,17 @@ object StudioSplitDividerRenderer {
         cx: Float, w: Float, h: Float,
         primary: Int, secondary: Int, glow: Float, density: Float
     ) {
-        val amp = (w * 0.36f).coerceIn(4f * density, 16f * density)
+        val amp = (w * 0.42f).coerceIn(5f * density, 16f * density)
         val pts = floatArrayOf(
             0.00f,  0.00f,
-            0.12f, -0.55f,
-            0.23f,  0.42f,
-            0.35f, -0.20f,
-            0.46f,  0.70f,
-            0.55f, -0.62f,
-            0.67f,  0.35f,
-            0.78f, -0.45f,
-            0.90f,  0.28f,
+            0.10f, -0.58f,
+            0.21f,  0.48f,
+            0.33f, -0.26f,
+            0.45f,  0.76f,
+            0.55f, -0.68f,
+            0.67f,  0.42f,
+            0.78f, -0.50f,
+            0.90f,  0.34f,
             1.00f,  0.00f
         )
 
@@ -289,53 +298,50 @@ object StudioSplitDividerRenderer {
             i += 2
         }
 
-        // Soft glowing crack aura
         paint.style = Paint.Style.STROKE
         paint.strokeJoin = Paint.Join.BEVEL
         paint.strokeCap = Paint.Cap.ROUND
         if (glow > 0.05f) {
-            paint.strokeWidth = 5.5f * density
+            paint.strokeWidth = 7.0f * density
             paint.shader = LinearGradient(
                 cx, top, cx, bottom,
-                withAlpha(primary, 0.25f * glow),
-                withAlpha(secondary, 0.25f * glow),
+                withAlpha(primary, 0.28f * glow),
+                withAlpha(secondary, 0.28f * glow),
                 Shader.TileMode.CLAMP
             )
             canvas.drawPath(path, paint)
         }
 
-        // Secondary tinted crack edge
-        paint.strokeWidth = 2.4f * density
+        paint.strokeWidth = 2.8f * density
         paint.shader = LinearGradient(
             cx, top, cx, bottom,
-            withAlpha(primary, 0.85f),
-            withAlpha(secondary, 0.85f),
+            withAlpha(primary, 0.94f),
+            withAlpha(secondary, 0.94f),
             Shader.TileMode.CLAMP
         )
         canvas.drawPath(path, paint)
 
-        // Bright white lightning core
         paint.shader = null
-        paint.strokeWidth = 1.0f * density
-        paint.color = withAlpha(0xFFFFFFFF.toInt(), 0.90f)
+        paint.strokeWidth = 1.25f * density
+        paint.color = withAlpha(0xFFFFFFFF.toInt(), 0.96f)
         canvas.drawPath(path, paint)
 
-        // Small branching side fractures
-        paint.strokeWidth = 0.85f * density
-        paint.color = withAlpha(primary, 0.65f)
+        // Sharp secondary glass-crack branches
+        paint.strokeWidth = 1.0f * density
+        paint.color = withAlpha(primary, 0.78f)
         val b1x = cx + pts[5] * amp
         val b1y = top + pts[4] * h
-        canvas.drawLine(b1x, b1y, left + w * 0.10f, b1y - 8f * density, paint)
+        canvas.drawLine(b1x, b1y, left - 2f * density, b1y - 9f * density, paint)
 
-        paint.color = withAlpha(secondary, 0.65f)
+        paint.color = withAlpha(secondary, 0.78f)
         val b2x = cx + pts[11] * amp
         val b2y = top + pts[10] * h
-        canvas.drawLine(b2x, b2y, right - w * 0.10f, b2y + 9f * density, paint)
+        canvas.drawLine(b2x, b2y, right + 2f * density, b2y + 10f * density, paint)
 
-        paint.color = withAlpha(primary, 0.55f)
+        paint.color = withAlpha(primary, 0.65f)
         val b3x = cx + pts[15] * amp
         val b3y = top + pts[14] * h
-        canvas.drawLine(b3x, b3y, left + w * 0.15f, b3y + 7f * density, paint)
+        canvas.drawLine(b3x, b3y, left, b3y + 7f * density, paint)
     }
 
     private fun drawNeonRail(
@@ -346,34 +352,30 @@ object StudioSplitDividerRenderer {
     ) {
         val railOffset = (w * 0.28f).coerceAtLeast(3f * density)
 
-        // Subtle horizontal scanlines between the two rails
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 0.7f * density
-        paint.color = withAlpha(primary, 0.16f + 0.12f * glow)
+        paint.strokeWidth = 0.8f * density
+        paint.color = withAlpha(primary, 0.20f + 0.14f * glow)
         var y = top + 6f * density
         while (y < bottom - 6f * density) {
-            canvas.drawLine(cx - railOffset + 2f * density, y, cx + railOffset - 2f * density, y, paint)
+            canvas.drawLine(cx - railOffset + 1.5f * density, y, cx + railOffset - 1.5f * density, y, paint)
             y += 5f * density
         }
 
-        // Glow halos
         if (glow > 0.05f) {
-            paint.strokeWidth = 4.6f * density
-            paint.color = withAlpha(primary, 0.22f * glow)
+            paint.strokeWidth = 5.0f * density
+            paint.color = withAlpha(primary, 0.25f * glow)
             canvas.drawLine(cx - railOffset, top, cx - railOffset, bottom, paint)
-            paint.color = withAlpha(secondary, 0.22f * glow)
+            paint.color = withAlpha(secondary, 0.25f * glow)
             canvas.drawLine(cx + railOffset, top, cx + railOffset, bottom, paint)
         }
 
-        // Crisp rails
-        paint.strokeWidth = 1.6f * density
-        paint.color = withAlpha(primary, 0.92f)
+        paint.strokeWidth = 1.8f * density
+        paint.color = withAlpha(primary, 0.96f)
         canvas.drawLine(cx - railOffset, top, cx - railOffset, bottom, paint)
-        paint.color = withAlpha(secondary, 0.92f)
+        paint.color = withAlpha(secondary, 0.96f)
         canvas.drawLine(cx + railOffset, top, cx + railOffset, bottom, paint)
 
-        // Center diamond reticle
-        val r = (w * 0.18f).coerceIn(3f * density, 7f * density)
+        val r = (w * 0.20f).coerceIn(3.5f * density, 7.5f * density)
         path.reset()
         path.moveTo(cx, cy - r)
         path.lineTo(cx + r, cy)
@@ -381,7 +383,7 @@ object StudioSplitDividerRenderer {
         path.lineTo(cx - r, cy)
         path.close()
         paint.style = Paint.Style.FILL
-        paint.color = withAlpha(0xFFFFFFFF.toInt(), 0.85f)
+        paint.color = withAlpha(0xFFFFFFFF.toInt(), 0.92f)
         canvas.drawPath(path, paint)
     }
 
@@ -391,12 +393,12 @@ object StudioSplitDividerRenderer {
         primary: Int, glow: Float, density: Float
     ) {
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 1.2f * density
+        paint.strokeWidth = 1.4f * density
         paint.shader = LinearGradient(
             cx, top, cx, bottom,
             intArrayOf(
                 withAlpha(primary, 0f),
-                withAlpha(primary, 0.45f + 0.35f * glow),
+                withAlpha(primary, 0.55f + 0.4f * glow),
                 withAlpha(primary, 0f)
             ),
             floatArrayOf(0f, 0.5f, 1f),
@@ -406,9 +408,9 @@ object StudioSplitDividerRenderer {
         paint.shader = null
 
         paint.style = Paint.Style.FILL
-        paint.color = withAlpha(primary, 0.70f)
-        canvas.drawCircle(cx, top + 6f * density, 1.8f * density, paint)
-        canvas.drawCircle(cx, bottom - 6f * density, 1.8f * density, paint)
+        paint.color = withAlpha(primary, 0.85f)
+        canvas.drawCircle(cx, top + 6f * density, 2.0f * density, paint)
+        canvas.drawCircle(cx, bottom - 6f * density, 2.0f * density, paint)
     }
 
     private fun drawPhoto(
@@ -420,8 +422,7 @@ object StudioSplitDividerRenderer {
     ) {
         val bmp = StudioMediaStore.getDividerBitmap(context)
         if (bmp == null) {
-            // Friendly fallback so user immediately sees where the photo will sit
-            drawCyberdeck(canvas, left, top, right, bottom, (left + right) * 0.5f, (top + bottom) * 0.5f, right - left, bottom - top, primary, secondary, glow, density)
+            drawFractured(canvas, left, top, right, bottom, (left + right) * 0.5f, right - left, bottom - top, primary, secondary, glow, density)
             return
         }
 
@@ -444,21 +445,21 @@ object StudioSplitDividerRenderer {
         if (cfg.splitDividerPhotoFrame) {
             if (glow > 0.05f) {
                 paint.style = Paint.Style.STROKE
-                paint.strokeWidth = 3.2f * density
+                paint.strokeWidth = 3.6f * density
                 paint.shader = LinearGradient(
                     left, top, left, bottom,
-                    withAlpha(primary, 0.25f * glow),
-                    withAlpha(secondary, 0.25f * glow),
+                    withAlpha(primary, 0.28f * glow),
+                    withAlpha(secondary, 0.28f * glow),
                     Shader.TileMode.CLAMP
                 )
                 canvas.drawRoundRect(rect, radius, radius, paint)
             }
             paint.style = Paint.Style.STROKE
-            paint.strokeWidth = 1.2f * density
+            paint.strokeWidth = 1.3f * density
             paint.shader = LinearGradient(
                 left, top, left, bottom,
-                withAlpha(primary, 0.90f),
-                withAlpha(secondary, 0.90f),
+                withAlpha(primary, 0.94f),
+                withAlpha(secondary, 0.94f),
                 Shader.TileMode.CLAMP
             )
             canvas.drawRoundRect(rect, radius, radius, paint)
