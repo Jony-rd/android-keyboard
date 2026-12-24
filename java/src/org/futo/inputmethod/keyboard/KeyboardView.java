@@ -44,6 +44,7 @@ import org.futo.inputmethod.latin.uix.studio.StudioConfigStore;
 import org.futo.inputmethod.latin.uix.studio.StudioDesignConfig;
 import org.futo.inputmethod.latin.uix.studio.StudioMediaStore;
 import org.futo.inputmethod.latin.uix.studio.StudioSplitDividerRenderer;
+import org.futo.inputmethod.latin.uix.studio.StudioTapRippleController;
 import org.futo.inputmethod.latin.uix.theme.KeyOutline;
 import org.futo.inputmethod.latin.utils.TypefaceUtils;
 
@@ -267,6 +268,7 @@ public class KeyboardView extends View {
 
         if (canvas.isHardwareAccelerated()) {
             onDrawKeyboard(canvas);
+            StudioTapRippleController.draw(this, canvas, getResources().getDisplayMetrics().density);
             return;
         }
 
@@ -280,6 +282,7 @@ public class KeyboardView extends View {
             onDrawKeyboard(mOffscreenCanvas);
         }
         canvas.drawBitmap(mOffscreenBuffer, 0.0f, 0.0f, null);
+        StudioTapRippleController.draw(this, canvas, getResources().getDisplayMetrics().density);
     }
 
     private boolean maybeAllocateOffscreenBuffer() {

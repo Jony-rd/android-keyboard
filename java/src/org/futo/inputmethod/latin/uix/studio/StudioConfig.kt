@@ -71,14 +71,43 @@ data class StudioDesignConfig(
     val topBarUseDividerColor: Boolean = true,
     val topBarAccentColor: Int = 0xFF00F0FF.toInt(),
 
+    // Key-tap ripple glow & upgraded key popup
+    val tapEffectEnabled: Boolean = true,
+    // "water_ripple", "neon_ring", "energy_splash", "glass_pulse", "off"
+    val tapEffectStyle: String = "water_ripple",
+    val tapEffectUseAccent: Boolean = true,
+    val tapEffectColor: Int = 0xFF00F0FF.toInt(),
+    val tapEffectSize: Float = 1.2f,
+    val tapEffectAlpha: Float = 0.85f,
+    val tapEffectDurationMs: Float = 360f,
+    // "glass_bubble", "neon_chip", "minimal_float", "classic", "hidden"
+    val popupStyle: String = "glass_bubble",
+
     // Live animated GIF / photo keyboard background
     val liveBgEnabled: Boolean = true,
     val liveBgDimAlpha: Float = 0.28f,
 
-    // Custom photo on individual keys
+    // Separate left / right split half photos
+    val splitHalfBgEnabled: Boolean = true,
+    val splitHalfBgOpacity: Float = 0.95f,
+    val splitHalfBgDimAlpha: Float = 0.22f,
+    val splitHalfBgBlur: Float = 0f,
+
+    // Custom photo on individual keys (with frosted/matte blur slider!)
     val keyPhotoOpacity: Float = 0.90f,
+    val keyPhotoBlur: Float = 0f,
     val keyPhotoShowLabel: Boolean = true,
     val keyPhotoGlassOverlay: Boolean = true,
+
+    // Smart auto-pair programming brackets/quotes + auto return to ABC
+    val smartAutoPairEnabled: Boolean = true,
+    val smartAutoPairQuotes: Boolean = true,
+    val smartAutoPairBrackets: Boolean = true,
+    val smartAutoPairAngles: Boolean = false,
+    val smartAutoPairBacktick: Boolean = true,
+    val smartAutoPairSwitchToAbc: Boolean = true,
+    val smartAutoPairSkipCloser: Boolean = true,
+    val smartAutoPairDeleteBoth: Boolean = true,
 
     // Satisfying tap sound packs
     // "creamy_thock", "water_drop", "soft_marble", "felt_whisper", "crisp_tactile", "system", "off"
@@ -99,7 +128,14 @@ data class StudioDesignConfig(
         glassShadowDepth = glassShadowDepth.coerceIn(0f, 1.6f),
         glassCornerRadiusDp = glassCornerRadiusDp.coerceIn(2f, 24f),
         arrowIconBrightness = arrowIconBrightness.coerceIn(0.6f, 1.0f),
+        tapEffectSize = tapEffectSize.coerceIn(0.6f, 2.2f),
+        tapEffectAlpha = tapEffectAlpha.coerceIn(0.15f, 1.0f),
+        tapEffectDurationMs = tapEffectDurationMs.coerceIn(180f, 700f),
         liveBgDimAlpha = liveBgDimAlpha.coerceIn(0f, 0.85f),
+        splitHalfBgOpacity = splitHalfBgOpacity.coerceIn(0.15f, 1.0f),
+        splitHalfBgDimAlpha = splitHalfBgDimAlpha.coerceIn(0f, 0.85f),
+        splitHalfBgBlur = splitHalfBgBlur.coerceIn(0f, 18f),
+        keyPhotoBlur = keyPhotoBlur.coerceIn(0f, 18f),
         splitDividerGlow = splitDividerGlow.coerceIn(0f, 1.0f),
         splitDividerWidthFraction = splitDividerWidthFraction.coerceIn(0.25f, 1.2f),
         splitDividerPhotoOpacity = splitDividerPhotoOpacity.coerceIn(0.1f, 1.0f),
@@ -122,6 +158,19 @@ data class StudioDesignConfig(
                 keepSpacingOnPreset = this.keepSpacingOnPreset,
                 liveBgEnabled = this.liveBgEnabled,
                 liveBgDimAlpha = this.liveBgDimAlpha,
+                splitHalfBgEnabled = this.splitHalfBgEnabled,
+                splitHalfBgOpacity = this.splitHalfBgOpacity,
+                splitHalfBgDimAlpha = this.splitHalfBgDimAlpha,
+                splitHalfBgBlur = this.splitHalfBgBlur,
+                keyPhotoBlur = this.keyPhotoBlur,
+                smartAutoPairEnabled = this.smartAutoPairEnabled,
+                smartAutoPairQuotes = this.smartAutoPairQuotes,
+                smartAutoPairBrackets = this.smartAutoPairBrackets,
+                smartAutoPairAngles = this.smartAutoPairAngles,
+                smartAutoPairBacktick = this.smartAutoPairBacktick,
+                smartAutoPairSwitchToAbc = this.smartAutoPairSwitchToAbc,
+                smartAutoPairSkipCloser = this.smartAutoPairSkipCloser,
+                smartAutoPairDeleteBoth = this.smartAutoPairDeleteBoth,
                 soundPack = this.soundPack,
                 soundVolume = this.soundVolume,
                 soundPitchJitter = this.soundPitchJitter
