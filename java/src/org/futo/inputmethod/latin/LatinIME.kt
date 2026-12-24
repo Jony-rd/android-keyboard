@@ -70,6 +70,9 @@ import org.futo.inputmethod.latin.uix.EmojiTracker.useEmoji
 import org.futo.inputmethod.latin.uix.HiddenKeysSetting
 import org.futo.inputmethod.latin.uix.KeyBordersSetting
 import org.futo.inputmethod.latin.uix.KeyHintsSetting
+import org.futo.inputmethod.latin.uix.studio.StudioConfigStore
+import org.futo.inputmethod.latin.uix.studio.StudioDesignSetting
+import org.futo.inputmethod.latin.uix.studio.StudioMediaStore
 import org.futo.inputmethod.latin.uix.KeyboardColorScheme
 import org.futo.inputmethod.latin.uix.SUGGESTION_BLACKLIST
 import org.futo.inputmethod.latin.uix.SettingsKey
@@ -432,8 +435,11 @@ class LatinIME : InputMethodServiceCompose(), LatinIMELegacy.SuggestionStripCont
             combine(
                 getSettingFlow(HiddenKeysSetting),
                 getSettingFlow(KeyBordersSetting),
-                getSettingFlow(KeyHintsSetting)
-            ) { _, _, _ -> Unit }.collect {
+                getSettingFlow(KeyHintsSetting),
+                getSettingFlow(StudioDesignSetting),
+                StudioMediaStore.version
+            ) { _, _, _, rawStudio, _ -> rawStudio }.collect { rawStudio ->
+                    StudioConfigStore.updateCacheFromRaw(rawStudio)
                     drawableProvider?.let { provider ->
                         if(provider is BasicThemeProvider) {
                             activeThemeOption?.obtainColors?.let { f ->

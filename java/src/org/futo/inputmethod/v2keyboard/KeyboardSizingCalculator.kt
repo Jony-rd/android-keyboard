@@ -31,6 +31,7 @@ import org.futo.inputmethod.latin.uix.UixManager
 import org.futo.inputmethod.latin.uix.getSetting
 import org.futo.inputmethod.latin.uix.getSettingBlocking
 import org.futo.inputmethod.latin.uix.setSettingBlocking
+import org.futo.inputmethod.latin.uix.studio.StudioConfigStore
 import org.futo.inputmethod.latin.utils.ResourceUtils
 import kotlin.math.roundToInt
 
@@ -488,8 +489,10 @@ class KeyboardSizingCalculator(val context: Context, val uixManager: UixManager)
             KeyboardMode.Floating -> dp(Rect(8,8,8,8))
         }
 
+        val studioCfg = StudioConfigStore.get(context)
         val singularRowHeight = ((ResourceUtils.getDefaultKeyboardHeight(context.resources) + heightAddition - padding.bottom) / 4.0) *
-                savedSettings.heightMultiplier.guardNaN(1.0f)
+                savedSettings.heightMultiplier.guardNaN(1.0f) *
+                studioCfg.rowHeightScale
 
         val numRows = 4.0 +
                 ((effectiveRowCount - 5) / 2.0).coerceAtLeast(0.0) +
@@ -509,11 +512,11 @@ class KeyboardSizingCalculator(val context: Context, val uixManager: UixManager)
                     else -> 0.0
                 } +
                 when { // Arrow row height
-                    settings.mIsArrowRowEnabled -> 1.5
+                    settings.mIsArrowRowEnabled -> 1.5 * studioCfg.arrowRowHeightScale
                     else -> 0.0
                 }
-
-        val recommendedHeight = numRows * singularRowHeight + padding.bottom
+        val spacebarExtraPx = (studioCfg.spacebarTopGapDp * displayMetrics.density)
+        val recommendedHeight = numRows * singularRowHeight + spacebarExtraPx + padding.bottom
 
         val foldState = foldStateProvider.foldState.feature
 

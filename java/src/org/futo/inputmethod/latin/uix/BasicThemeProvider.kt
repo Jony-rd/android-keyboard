@@ -31,6 +31,7 @@ import org.futo.inputmethod.latin.R
 import org.futo.inputmethod.latin.uix.actions.AllActions
 import org.futo.inputmethod.latin.uix.actions.AllActionsMap
 import org.futo.inputmethod.latin.uix.theme.AdvancedThemeMatcher
+import org.futo.inputmethod.latin.uix.studio.StudioConfigStore
 import org.futo.inputmethod.latin.uix.theme.CrystalKeyDrawable
 import org.futo.inputmethod.latin.uix.theme.KeyBackground
 import org.futo.inputmethod.v2keyboard.Direction
@@ -305,7 +306,14 @@ class BasicThemeProvider(val context: Context, val colorScheme: KeyboardColorSch
         foreground: Int,
         foregroundPressed: Int,
         accent: Int? = null,
-        extraShadowDp: Float = 0.0f
+        extraShadowDp: Float = 0.0f,
+        tintAlpha: Float = 0.08f,
+        highlightStrength: Float = 1.0f,
+        rimBrightness: Float = 1.0f,
+        shadowScale: Float = 1.0f,
+        rimWidthScale: Float = 1.0f,
+        solidFillAlpha: Float = 0.0f,
+        forcedRimColor: Int? = null
     ): VisualStyleDescriptor {
         val tint = accent ?: 0xFFFFFFFF.toInt()
 
@@ -313,7 +321,14 @@ class BasicThemeProvider(val context: Context, val colorScheme: KeyboardColorSch
             cornerRadiusPx = dp(cornerRadius),
             shadowPx = dp((1.6f + extraShadowDp).dp),
             tint = tint,
-            pressed = isPressed
+            pressed = isPressed,
+            tintAlpha = tintAlpha,
+            highlightStrength = highlightStrength,
+            rimBrightness = rimBrightness,
+            shadowScale = shadowScale,
+            rimWidthScale = rimWidthScale,
+            solidFillAlpha = solidFillAlpha,
+            forcedRimColor = forcedRimColor
         )
 
         return VisualStyleDescriptor(
@@ -392,7 +407,8 @@ class BasicThemeProvider(val context: Context, val colorScheme: KeyboardColorSch
         colors[R.styleable.Keyboard_Key_keyTextColor] = onKeyColor
         colors[R.styleable.Keyboard_Key_keyTextInactivatedColor] = onKeyColorHalf
         colors[R.styleable.Keyboard_Key_keyPressedTextColor] = onPrimary
-        colors[R.styleable.Keyboard_Key_keyTextShadowColor] = 0
+        val studioCfg = StudioConfigStore.get(context)
+        colors[R.styleable.Keyboard_Key_keyTextShadowColor] = if (studioCfg.glassTextShadow && studioCfg.glassAllLetters) 0xB3000000.toInt() else 0
         colors[R.styleable.Keyboard_Key_actionKeyTextColor] = enterKeyForeground
         colors[R.styleable.Keyboard_Key_functionalTextColor] = onKeyColor
         colors[R.styleable.Keyboard_Key_keyHintLetterColor] = onKeyColorHalf
@@ -454,41 +470,123 @@ class BasicThemeProvider(val context: Context, val colorScheme: KeyboardColorSch
         keyboardBackground = coloredRectangle(0x00000000)
 
         val roundness = advanced.keyRoundness
-        val keyCornerRadius = 9.dp * roundness
-
-        // Spacebar and enter keys use the same corner shape as the letter keys instead of the old
-        // full pill, so nothing on the keyboard looks rounder than everything else
+        val glassActive = studioCfg.glassAllLetters && !expertMode
+        val glassTint = if (studioCfg.useThemeAccentForGlass) primary else studioCfg.glassTintColor
+        val keyCornerRadius = if (glassActive) studioCfg.glassCornerRadiusDp.dp else (9.dp * roundness)
         val spaceCornerRadius = keyCornerRadius
         val actionKeyRadius = keyCornerRadius
 
+        val arrowTint = if (studioCfg.arrowUseCustomColor) studioCfg.arrowAccentColor else primary
+        val arrowFg = when {
+            studioCfg.arrowVisibilityStyle == "solid_accent" -> 0xFF061018.toInt()
+            studioCfg.arrowUseCustomColor -> {
+                val r = (studioCfg.arrowAccentColor shr 16) and 0xFF
+                val g = (studioCfg.arrowAccentColor shr 8) and 0xFF
+                val b = studioCfg.arrowAccentColor and 0xFF
+                Color(
+                    red = ((r + 255) / 2f / 255f).coerceIn(0f, 1f),
+                    green = ((g + 255) / 2f / 255f).coerceIn(0f, 1f),
+                    blue = ((b + 255) / 2f / 255f).coerceIn(0f, 1f),
+                    alpha = studioCfg.arrowIconBrightness.coerceIn(0.6f, 1.0f)
+                ).toArgb()
+            }
+            else -> onPrimary
+        }
+        val arrowStyle = when (studioCfg.arrowVisibilityStyle) {
+            "crystal_bold" -> makeCrystalStyle(
+                cornerRadius = keyCornerRadius,
+                foreground = arrowFg,
+                foregroundPressed = 0xFFFFFFFF.toInt(),
+                accent = arrowTint,
+                extraShadowDp = 1.6f,
+                tintAlpha = 0.24f,
+                highlightStrength = (studioCfg.glassHighlightStrength * 1.25f).coerceAtMost(1.0f),
+                rimBrightness = 1.0f,
+                shadowScale = (studioCfg.glassShadowDepth * 1.2f).coerceAtMost(1.5f),
+                rimWidthScale = 1.45f
+            )
+            "neon_rim" -> makeCrystalStyle(
+                cornerRadius = keyCornerRadius,
+                foreground = arrowFg,
+                foregroundPressed = 0xFFFFFFFF.toInt(),
+                accent = arrowTint,
+                extraShadowDp = 1.8f,
+                tintAlpha = 0.16f,
+                highlightStrength = (studioCfg.glassHighlightStrength * 1.15f).coerceAtMost(1.0f),
+                rimBrightness = 1.0f,
+                shadowScale = (studioCfg.glassShadowDepth * 1.15f).coerceAtMost(1.5f),
+                rimWidthScale = 2.0f,
+                forcedRimColor = arrowTint
+            )
+            "solid_accent" -> makeCrystalStyle(
+                cornerRadius = keyCornerRadius,
+                foreground = arrowFg,
+                foregroundPressed = 0xFFFFFFFF.toInt(),
+                accent = arrowTint,
+                extraShadowDp = 1.6f,
+                tintAlpha = 0.12f,
+                highlightStrength = 0.75f,
+                rimBrightness = 0.85f,
+                shadowScale = 1.1f,
+                solidFillAlpha = 0.76f
+            )
+            else -> makeCrystalStyle(
+                cornerRadius = keyCornerRadius,
+                foreground = onPrimary,
+                foregroundPressed = onPrimary,
+                accent = arrowTint,
+                extraShadowDp = 1.2f,
+                tintAlpha = studioCfg.glassTintStrength,
+                highlightStrength = studioCfg.glassHighlightStrength,
+                rimBrightness = studioCfg.glassRimBrightness.coerceAtLeast(0.35f),
+                shadowScale = studioCfg.glassShadowDepth
+            )
+        }
+
+        val glassLetterFg = if (glassActive) 0xFFFFFFFF.toInt() else onKeyColor
+
         keyStyles = mapOf(
-            KeyVisualStyle.Action to if(expertMode) {
-                VisualStyleDescriptor(
+            KeyVisualStyle.Action to when {
+                expertMode -> VisualStyleDescriptor(
                     backgroundDrawable = coloredRoundedRectangle(colorScheme.outline.copy(alpha = 0.1f).toArgb(), dp(actionKeyRadius)),
                     foregroundColor    = colorScheme.onSurface.copy(alpha = 0.6f).toArgb(),
-
                     backgroundDrawablePressed = coloredRoundedRectangle(colorScheme.outline.copy(alpha = 0.6f).toArgb(), dp(actionKeyRadius)),
                     foregroundColorPressed    = colorScheme.onSurface.toArgb()
                 )
-            } else {
-                VisualStyleDescriptor(
+                glassActive && studioCfg.glassEnter -> makeCrystalStyle(
+                    cornerRadius = actionKeyRadius,
+                    foreground = 0xFFFFFFFF.toInt(),
+                    foregroundPressed = 0xFFFFFFFF.toInt(),
+                    accent = glassTint,
+                    extraShadowDp = 1.0f,
+                    tintAlpha = (studioCfg.glassTintStrength + 0.18f).coerceAtMost(0.55f),
+                    highlightStrength = (studioCfg.glassHighlightStrength * 1.1f).coerceAtMost(1.0f),
+                    rimBrightness = (studioCfg.glassRimBrightness + 0.35f).coerceAtMost(1.0f),
+                    shadowScale = studioCfg.glassShadowDepth,
+                    rimWidthScale = 1.5f,
+                    forcedRimColor = glassTint
+                )
+                else -> VisualStyleDescriptor(
                     backgroundDrawable = coloredRoundedRectangle(colorScheme.primary.toArgb(), dp(actionKeyRadius)),
                     foregroundColor    = colorScheme.onPrimary.toArgb(),
-
                     backgroundDrawablePressed = coloredRoundedRectangle(colorScheme.secondaryContainer.toArgb(), dp(actionKeyRadius)),
                     foregroundColorPressed    = colorScheme.onSecondaryContainer.toArgb()
                 )
             },
-
-            KeyVisualStyle.Raised to makeCrystalStyle(
-                cornerRadius = 12.dp * roundness,
-                foreground = onPrimary,
-                foregroundPressed = onPrimary,
-                accent = primary,
-                extraShadowDp = 1.2f
-            ),
-
-            KeyVisualStyle.Normal to if(keyBorders) {
+            KeyVisualStyle.Raised to arrowStyle,
+            KeyVisualStyle.Normal to if (glassActive) {
+                makeCrystalStyle(
+                    cornerRadius = keyCornerRadius,
+                    foreground = glassLetterFg,
+                    foregroundPressed = 0xFFFFFFFF.toInt(),
+                    accent = glassTint,
+                    extraShadowDp = 0.4f,
+                    tintAlpha = studioCfg.glassTintStrength,
+                    highlightStrength = studioCfg.glassHighlightStrength,
+                    rimBrightness = studioCfg.glassRimBrightness,
+                    shadowScale = studioCfg.glassShadowDepth
+                )
+            } else if(keyBorders) {
                 makeVisualStyle(
                     keyColor,
                     if(expertMode) transparent else onKeyColor,
@@ -503,7 +601,6 @@ class BasicThemeProvider(val context: Context, val colorScheme: KeyboardColorSch
                     keyCornerRadius
                 )
             },
-
             KeyVisualStyle.MoreKey to VisualStyleDescriptor(
                 // was previously coloredRoundedRectangle(colorScheme.keyboardPress.toArgb(), dp(keyCornerRadius)),
                 // but it doesn't seem necessary anymore, because MoreKeysKeyboardView draws the same background
@@ -514,7 +611,19 @@ class BasicThemeProvider(val context: Context, val colorScheme: KeyboardColorSch
                 foregroundColorPressed = onPrimary
             ),
 
-            KeyVisualStyle.Functional to if(keyBorders) {
+            KeyVisualStyle.Functional to if (glassActive) {
+                makeCrystalStyle(
+                    cornerRadius = keyCornerRadius,
+                    foreground = glassLetterFg,
+                    foregroundPressed = 0xFFFFFFFF.toInt(),
+                    accent = glassTint,
+                    extraShadowDp = 0.6f,
+                    tintAlpha = (studioCfg.glassTintStrength + 0.06f).coerceAtMost(0.45f),
+                    highlightStrength = studioCfg.glassHighlightStrength,
+                    rimBrightness = (studioCfg.glassRimBrightness + 0.14f).coerceAtMost(1.0f),
+                    shadowScale = studioCfg.glassShadowDepth
+                )
+            } else if(keyBorders) {
                 makeVisualStyle(
                     functionalKeyColor,
                     if(expertMode) Color(onKeyColor).copy(alpha = 0.2f).toArgb() else onKeyColor,
@@ -529,8 +638,19 @@ class BasicThemeProvider(val context: Context, val colorScheme: KeyboardColorSch
                     keyCornerRadius
                 )
             },
-
-            KeyVisualStyle.StickyOff to if(keyBorders) {
+            KeyVisualStyle.StickyOff to if (glassActive) {
+                makeCrystalStyle(
+                    cornerRadius = keyCornerRadius,
+                    foreground = glassLetterFg,
+                    foregroundPressed = 0xFFFFFFFF.toInt(),
+                    accent = glassTint,
+                    extraShadowDp = 0.4f,
+                    tintAlpha = (studioCfg.glassTintStrength + 0.04f).coerceAtMost(0.45f),
+                    highlightStrength = studioCfg.glassHighlightStrength,
+                    rimBrightness = studioCfg.glassRimBrightness,
+                    shadowScale = studioCfg.glassShadowDepth
+                )
+            } else if(keyBorders) {
                 makeVisualStyle(
                     keyColor,
                     if(expertMode) Color(onKeyColor).copy(alpha = 0.2f).toArgb() else onKeyColor,
@@ -545,7 +665,6 @@ class BasicThemeProvider(val context: Context, val colorScheme: KeyboardColorSch
                     keyCornerRadius
                 )
             },
-
             KeyVisualStyle.NoBackground to makeVisualStyle(transparent, onBackground, highlight, highlightForeground, keyCornerRadius),
 
             KeyVisualStyle.StickyOn to makeVisualStyle(
@@ -556,6 +675,17 @@ class BasicThemeProvider(val context: Context, val colorScheme: KeyboardColorSch
             ),
 
             KeyVisualStyle.Spacebar to when {
+                glassActive && studioCfg.glassSpacebar -> makeCrystalStyle(
+                    cornerRadius = spaceCornerRadius,
+                    foreground = glassLetterFg,
+                    foregroundPressed = 0xFFFFFFFF.toInt(),
+                    accent = glassTint,
+                    extraShadowDp = 0.5f,
+                    tintAlpha = studioCfg.glassTintStrength,
+                    highlightStrength = studioCfg.glassHighlightStrength,
+                    rimBrightness = (studioCfg.glassRimBrightness + 0.08f).coerceAtMost(1.0f),
+                    shadowScale = studioCfg.glassShadowDepth
+                )
                 keyBorders -> makeVisualStyle(keyColor, onKeyColor, highlight, highlightForeground, spaceCornerRadius)
                 expertMode -> makeVisualStyle(
                     colorScheme.outline.copy(alpha = 0.1f).toArgb(),

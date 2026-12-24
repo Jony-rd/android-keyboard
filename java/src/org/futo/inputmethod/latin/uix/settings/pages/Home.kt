@@ -135,6 +135,12 @@ val HomeScreenLite = UserSettingsMenu(
             navigateTo = "themes",
             icon = R.drawable.themes
         ),
+        userSettingNavigationItem(
+            title = R.string.studio_designer_menu_title,
+            style = NavigationItemStyle.HomePrimary,
+            navigateTo = "studioDesigner",
+            icon = R.drawable.themes
+        ),
 
         //if(!isPaid) {
         userSettingNavigationItem(
