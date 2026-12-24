@@ -143,6 +143,7 @@ import org.futo.inputmethod.latin.uix.settings.useDataStore
 import org.futo.inputmethod.latin.uix.studio.StudioConfigStore
 import org.futo.inputmethod.latin.uix.studio.StudioLiveBackgroundView
 import org.futo.inputmethod.latin.uix.studio.StudioMediaStore
+import org.futo.inputmethod.latin.uix.studio.StudioSplitHalfBgView
 import org.futo.inputmethod.latin.uix.theme.KeyboardSurfaceShaderBackground
 import org.futo.inputmethod.latin.uix.theme.Typography
 import org.futo.inputmethod.latin.uix.theme.UixThemeAuto
@@ -227,13 +228,25 @@ fun BoxScope.KeyboardBackground(
     val liveBgFile = if (!useThumbnail && studioBgCfg.liveBgEnabled) {
         remember(studioMediaVer, studioBgCfg.liveBgEnabled) { StudioMediaStore.getLiveBackgroundFile(bgCtx) }
     } else null
-    if (liveBgFile != null) {
-        StudioLiveBackgroundView(
-            file = liveBgFile,
-            dimAlpha = studioBgCfg.liveBgDimAlpha,
-            reloadKey = studioMediaVer,
-            modifier = Modifier.matchParentSize()
-        )
+    val hasSplitBg = remember(studioMediaVer, studioBgCfg.splitHalfBgEnabled) {
+        !useThumbnail && studioBgCfg.splitHalfBgEnabled && StudioMediaStore.hasAnySplitHalfPhoto(bgCtx)
+    }
+    if (liveBgFile != null || hasSplitBg) {
+        if (liveBgFile != null) {
+            StudioLiveBackgroundView(
+                file = liveBgFile,
+                dimAlpha = studioBgCfg.liveBgDimAlpha,
+                reloadKey = studioMediaVer,
+                modifier = Modifier.matchParentSize()
+            )
+        }
+        if (hasSplitBg) {
+            StudioSplitHalfBgView(
+                cfg = studioBgCfg,
+                mediaVersion = studioMediaVer,
+                modifier = Modifier.matchParentSize()
+            )
+        }
         return
     }
     val backgroundBrush = colorScheme.keyboardBackgroundGradient ?: SolidColor(colorScheme.keyboardSurface)

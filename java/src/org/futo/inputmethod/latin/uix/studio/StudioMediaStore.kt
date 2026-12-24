@@ -369,8 +369,9 @@ object StudioMediaStore {
     ): Boolean {
         if (width <= 0 || height <= 0) return false
         val keyId = keyIdForKey(key) ?: return false
-        val bmp = getKeyBitmap(context, keyId) ?: return false
+        val rawBmp = getKeyBitmap(context, keyId) ?: return false
         val cfg = StudioConfigStore.get(context)
+        val bmp = getBlurredCached(context, "k_${keyId}", rawBmp, cfg.keyPhotoBlur)
         val density = context.resources.displayMetrics.density
         val radius = (cfg.glassCornerRadiusDp * density).coerceAtMost(minOf(width, height) / 2f)
 
@@ -488,6 +489,130 @@ object StudioMediaStore {
     fun removeLiveBackground(context: Context) {
         clearOldLiveBgFiles(mediaDir(context))
         bumpVersion()
+    }
+
+    // --- Separate Left & Right split half background photos + fast matte/frosted glass blur ---
+
+    private const val SPLIT_LEFT_FILE = "studio_split_left.png"
+    private const val SPLIT_RIGHT_FILE = "studio_split_right.png"
+
+    private fun splitHalfFile(context: Context, isLeft: Boolean): File =
+        File(mediaDir(context), if (isLeft) SPLIT_LEFT_FILE else SPLIT_RIGHT_FILE)
+
+    fun hasSplitHalfPhoto(context: Context, isLeft: Boolean): Boolean {
+        val f = splitHalfFile(context, isLeft)
+        return f.exists() && f.length() > 0L
+    }
+
+    fun hasAnySplitHalfPhoto(context: Context): Boolean =
+        hasSplitHalfPhoto(context, true) || hasSplitHalfPhoto(context, false)
+
+    fun saveSplitHalfPhoto(context: Context, isLeft: Boolean, uri: Uri): Pair<Boolean, String> {
+        val (bmp, err) = decodeUriBitmap(context, uri, 540, 720)
+        if (bmp == null) return false to (err ?: "Could not load that image.")
+        val dest = splitHalfFile(context, isLeft)
+        val ok = saveBitmapPng(bmp, dest)
+        return if (ok) {
+            bitmapCache.evictAll()
+            bumpVersion()
+            true to (if (isLeft) "Left split photo saved!" else "Right split photo saved!")
+        } else {
+            false to "Could not save split half photo."
+        }
+    }
+
+    fun removeSplitHalfPhoto(context: Context, isLeft: Boolean) {
+        val f = splitHalfFile(context, isLeft)
+        if (f.exists()) f.delete()
+        bitmapCache.evictAll()
+        bumpVersion()
+    }
+
+    fun getSplitHalfBitmap(context: Context, isLeft: Boolean, blurDp: Float = 0f): Bitmap? {
+        val key = if (isLeft) "__split_left__" else "__split_right__"
+        var raw = bitmapCache.get(key)
+        if (raw == null || raw.isRecycled) {
+            val f = splitHalfFile(context, isLeft)
+            if (!f.exists()) return null
+            raw = try { BitmapFactory.decodeFile(f.absolutePath) } catch (_: Exception) { null }
+            if (raw != null) bitmapCache.put(key, raw)
+        }
+        return raw?.let { getBlurredCached(context, if (isLeft) "sl" else "sr", it, blurDp) }
+    }
+
+    /**
+     * Silky 2-pass separable box blur on a downscaled copy so frosted/matte glass looks
+     * velvety on ALL Android versions with <2ms cost when cached.
+     */
+    fun getBlurredCached(context: Context, tag: String, src: Bitmap, blurAmount: Float): Bitmap {
+        val rBucket = blurAmount.toInt().coerceIn(0, 18)
+        if (rBucket <= 0) return src
+        val cacheKey = "__blur_${tag}_${src.generationId}_$rBucket"
+        bitmapCache.get(cacheKey)?.let { if (!it.isRecycled) return it }
+        val blurred = try {
+            val scale = if (maxOf(src.width, src.height) > 220) 220f / maxOf(src.width, src.height) else 1f
+            val w = (src.width * scale).toInt().coerceAtLeast(8)
+            val h = (src.height * scale).toInt().coerceAtLeast(8)
+            val small = if (scale < 1f) Bitmap.createScaledBitmap(src, w, h, true) else src.copy(Bitmap.Config.ARGB_8888, true)
+            val radius = (rBucket * 0.65f).toInt().coerceIn(1, 12)
+            boxBlurInPlace(small, radius, passes = 2)
+            small
+        } catch (_: Throwable) {
+            src
+        }
+        bitmapCache.put(cacheKey, blurred)
+        return blurred
+    }
+
+    private fun boxBlurInPlace(bmp: Bitmap, radius: Int, passes: Int) {
+        val w = bmp.width
+        val h = bmp.height
+        val pixels = IntArray(w * h)
+        val tmp = IntArray(w * h)
+        bmp.getPixels(pixels, 0, w, 0, 0, w, h)
+        val div = 2 * radius + 1
+        repeat(passes) {
+            for (y in 0 until h) {
+                var aSum = 0; var rSum = 0; var gSum = 0; var bSum = 0
+                val rowOff = y * w
+                for (i in -radius..radius) {
+                    val c = pixels[rowOff + i.coerceIn(0, w - 1)]
+                    aSum += (c ushr 24) and 0xFF
+                    rSum += (c ushr 16) and 0xFF
+                    gSum += (c ushr 8) and 0xFF
+                    bSum += c and 0xFF
+                }
+                for (x in 0 until w) {
+                    tmp[rowOff + x] = ((aSum / div) shl 24) or ((rSum / div) shl 16) or ((gSum / div) shl 8) or (bSum / div)
+                    val rem = pixels[rowOff + (x - radius).coerceIn(0, w - 1)]
+                    val add = pixels[rowOff + (x + radius + 1).coerceIn(0, w - 1)]
+                    aSum += ((add ushr 24) and 0xFF) - ((rem ushr 24) and 0xFF)
+                    rSum += ((add ushr 16) and 0xFF) - ((rem ushr 16) and 0xFF)
+                    gSum += ((add ushr 8) and 0xFF) - ((rem ushr 8) and 0xFF)
+                    bSum += (add and 0xFF) - (rem and 0xFF)
+                }
+            }
+            for (x in 0 until w) {
+                var aSum = 0; var rSum = 0; var gSum = 0; var bSum = 0
+                for (i in -radius..radius) {
+                    val c = tmp[i.coerceIn(0, h - 1) * w + x]
+                    aSum += (c ushr 24) and 0xFF
+                    rSum += (c ushr 16) and 0xFF
+                    gSum += (c ushr 8) and 0xFF
+                    bSum += c and 0xFF
+                }
+                for (y in 0 until h) {
+                    pixels[y * w + x] = ((aSum / div) shl 24) or ((rSum / div) shl 16) or ((gSum / div) shl 8) or (bSum / div)
+                    val rem = tmp[(y - radius).coerceIn(0, h - 1) * w + x]
+                    val add = tmp[(y + radius + 1).coerceIn(0, h - 1) * w + x]
+                    aSum += ((add ushr 24) and 0xFF) - ((rem ushr 24) and 0xFF)
+                    rSum += ((add ushr 16) and 0xFF) - ((rem ushr 16) and 0xFF)
+                    gSum += ((add ushr 8) and 0xFF) - ((rem ushr 8) and 0xFF)
+                    bSum += (add and 0xFF) - (rem and 0xFF)
+                }
+            }
+        }
+        bmp.setPixels(pixels, 0, w, 0, 0, w, h)
     }
 
     fun computeCenterCropRect(srcW: Int, srcH: Int, dstW: Float, dstH: Float, out: Rect) {

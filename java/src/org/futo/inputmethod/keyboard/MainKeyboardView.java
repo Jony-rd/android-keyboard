@@ -54,6 +54,8 @@ import org.futo.inputmethod.keyboard.internal.TimerHandler;
 import org.futo.inputmethod.latin.AudioAndHapticFeedbackManager;
 import org.futo.inputmethod.latin.Subtypes;
 import org.futo.inputmethod.latin.uix.DynamicThemeProvider;
+import org.futo.inputmethod.latin.uix.studio.StudioKeyPopupHelper;
+import org.futo.inputmethod.latin.uix.studio.StudioTapRippleController;
 import org.futo.inputmethod.latin.R;
 import org.futo.inputmethod.latin.SuggestedWords;
 import org.futo.inputmethod.latin.common.Constants;
@@ -474,6 +476,7 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
     public void onKeyPressed(@Nonnull final Key key, final boolean withPreview) {
         key.onPressed();
         invalidateKey(key);
+        StudioTapRippleController.trigger(this, key, getPaddingLeft(), getPaddingTop());
         if (withPreview && !key.getNoKeyPreview()) {
             showKeyPreview(key);
         }
@@ -490,11 +493,14 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
             return;
         }
 
+        if (StudioKeyPopupHelper.shouldHidePopup(getContext())) {
+            return;
+        }
         locatePreviewPlacerView();
         getLocationInWindow(mOriginCoords);
         mKeyPreviewChoreographer.placeAndShowKeyPreview(key, keyboard.mIconsSet, getKeyDrawParams(),
                 getWidth(), mOriginCoords, mDrawingPreviewPlacerView, isHardwareAccelerated(),
-                mDrawableProvider.getPreviewBackground(keyboard, key));
+                StudioKeyPopupHelper.resolvePopupBackground(getContext(), mDrawableProvider.getPreviewBackground(keyboard, key)));
     }
 
     private void dismissKeyPreviewWithoutDelay(@Nonnull final Key key) {

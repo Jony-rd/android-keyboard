@@ -236,8 +236,8 @@ fun actionBarColor(): Color {
     val ctx = LocalContext.current
     val studioCfg = StudioConfigStore.state.collectAsState().value
     val mediaVer = StudioMediaStore.version.collectAsState().value
-    val hasLiveBg = remember(mediaVer, studioCfg.liveBgEnabled) {
-        studioCfg.liveBgEnabled && StudioMediaStore.hasLiveBackground(ctx)
+    val hasLiveBg = remember(mediaVer, studioCfg.liveBgEnabled, studioCfg.splitHalfBgEnabled) {
+        (studioCfg.liveBgEnabled && StudioMediaStore.hasLiveBackground(ctx)) || (studioCfg.splitHalfBgEnabled && StudioMediaStore.hasAnySplitHalfPhoto(ctx))
     }
     if (hasLiveBg) {
         return Color.Transparent

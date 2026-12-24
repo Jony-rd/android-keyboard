@@ -85,10 +85,12 @@ private enum class StudioTab(val label: String) {
     Presets("Presets"),
     Spacing("Spacing"),
     Glass("Glass"),
+    Effects("Effects"),
     Arrows("Arrows"),
     Divider("Divider"),
     TopBar("Top Bar"),
     Photos("Photos"),
+    Coding("Coding"),
     Sounds("Sounds")
 }
 
@@ -164,6 +166,38 @@ fun StudioDesignerScreen(navController: NavHostController = rememberNavControlle
             val (ok, msg) = StudioMediaStore.saveLiveBackground(context, uri)
             if (ok) {
                 val updated = config.copy(liveBgEnabled = true)
+                config = updated
+                scope.launch { StudioConfigStore.save(context, updated) }
+            }
+            statusMessage = msg
+        }
+    }
+
+    val splitLeftPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri == null) {
+            statusMessage = "Left split photo cancelled"
+        } else {
+            val (ok, msg) = StudioMediaStore.saveSplitHalfPhoto(context, isLeft = true, uri = uri)
+            if (ok) {
+                val updated = config.copy(splitHalfBgEnabled = true)
+                config = updated
+                scope.launch { StudioConfigStore.save(context, updated) }
+            }
+            statusMessage = msg
+        }
+    }
+
+    val splitRightPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri == null) {
+            statusMessage = "Right split photo cancelled"
+        } else {
+            val (ok, msg) = StudioMediaStore.saveSplitHalfPhoto(context, isLeft = false, uri = uri)
+            if (ok) {
+                val updated = config.copy(splitHalfBgEnabled = true)
                 config = updated
                 scope.launch { StudioConfigStore.save(context, updated) }
             }
@@ -310,6 +344,8 @@ fun StudioDesignerScreen(navController: NavHostController = rememberNavControlle
 
                 StudioTab.Glass -> GlassTab(config, ::update)
 
+                StudioTab.Effects -> EffectsTab(config, ::update)
+
                 StudioTab.Arrows -> ArrowsTab(config, ::update)
 
                 StudioTab.Divider -> DividerTab(
@@ -341,8 +377,20 @@ fun StudioDesignerScreen(navController: NavHostController = rememberNavControlle
                     onRemoveLiveBg = {
                         StudioMediaStore.removeLiveBackground(context)
                         statusMessage = "Removed live GIF/photo background"
+                    },
+                    onPickSplitLeft = { splitLeftPicker.launch(arrayOf("image/*")) },
+                    onRemoveSplitLeft = {
+                        StudioMediaStore.removeSplitHalfPhoto(context, isLeft = true)
+                        statusMessage = "Removed left split photo"
+                    },
+                    onPickSplitRight = { splitRightPicker.launch(arrayOf("image/*")) },
+                    onRemoveSplitRight = {
+                        StudioMediaStore.removeSplitHalfPhoto(context, isLeft = false)
+                        statusMessage = "Removed right split photo"
                     }
                 )
+
+                StudioTab.Coding -> CodingTab(config, ::update)
 
                 StudioTab.TopBar -> TopBarTab(config, ::update)
 
@@ -506,6 +554,9 @@ private fun StudioLivePreviewCard(
     val liveBgFile = remember(mediaVersion, config.liveBgEnabled) {
         if (config.liveBgEnabled) StudioMediaStore.getLiveBackgroundFile(context) else null
     }
+    val hasSplitBg = remember(mediaVersion, config.splitHalfBgEnabled) {
+        config.splitHalfBgEnabled && StudioMediaStore.hasAnySplitHalfPhoto(context)
+    }
 
     Box(
         modifier = modifier
@@ -530,13 +581,20 @@ private fun StudioLivePreviewCard(
                 reloadKey = mediaVersion,
                 modifier = Modifier.fillMaxSize()
             )
-        } else {
+        } else if (!hasSplitBg) {
             // Subtle colorful bokeh backdrop blobs to show glass transparency clearly
             Canvas(modifier = Modifier.fillMaxSize()) {
                 drawCircle(Color(0xFF00F0FF).copy(alpha = 0.20f), radius = size.minDimension * 0.48f, center = androidx.compose.ui.geometry.Offset(size.width * 0.22f, size.height * 0.30f))
                 drawCircle(Color(0xFFFF2A85).copy(alpha = 0.20f), radius = size.minDimension * 0.44f, center = androidx.compose.ui.geometry.Offset(size.width * 0.78f, size.height * 0.65f))
                 drawCircle(Color(0xFF8B5CF6).copy(alpha = 0.18f), radius = size.minDimension * 0.40f, center = androidx.compose.ui.geometry.Offset(size.width * 0.52f, size.height * 0.20f))
             }
+        }
+        if (hasSplitBg) {
+            StudioSplitHalfBgView(
+                cfg = config,
+                mediaVersion = mediaVersion,
+                modifier = Modifier.fillMaxSize()
+            )
         }
         Box(modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 8.dp)) {
 
@@ -651,7 +709,12 @@ private fun PreviewKey(
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current.density
-    val photoBmp = remember(keyId, mediaVersion) { StudioMediaStore.getKeyBitmap(context, keyId) }
+    val photoBmp = remember(keyId, mediaVersion, config.keyPhotoBlur) {
+        val raw = StudioMediaStore.getKeyBitmap(context, keyId)
+        if (raw != null && config.keyPhotoBlur > 0.2f) {
+            StudioMediaStore.getBlurredCached(context, "k_${keyId}", raw, config.keyPhotoBlur)
+        } else raw
+    }
 
     val glassActive = config.glassAllLetters
     val glassTint = config.glassTintColor
@@ -1158,12 +1221,24 @@ private fun PhotosTab(
     onPickKeyPhoto: (String) -> Unit,
     onRemoveKeyPhoto: (String) -> Unit,
     onPickLiveBg: () -> Unit,
-    onRemoveLiveBg: () -> Unit
+    onRemoveLiveBg: () -> Unit,
+    onPickSplitLeft: () -> Unit,
+    onRemoveSplitLeft: () -> Unit,
+    onPickSplitRight: () -> Unit,
+    onRemoveSplitRight: () -> Unit
 ) {
     val context = LocalContext.current
     val existingIds = remember(mediaVersion) { StudioMediaStore.listCustomKeyIds(context) }
     val hasLiveBg = remember(mediaVersion) { StudioMediaStore.hasLiveBackground(context) }
     val isLiveGif = remember(mediaVersion) { StudioMediaStore.isLiveBackgroundAnimated(context) }
+    val hasLeftSplit = remember(mediaVersion) { StudioMediaStore.hasSplitHalfPhoto(context, isLeft = true) }
+    val hasRightSplit = remember(mediaVersion) { StudioMediaStore.hasSplitHalfPhoto(context, isLeft = false) }
+    val leftThumb = remember(mediaVersion, hasLeftSplit) {
+        if (hasLeftSplit) StudioMediaStore.getSplitHalfBitmap(context, isLeft = true, blurDp = 0f) else null
+    }
+    val rightThumb = remember(mediaVersion, hasRightSplit) {
+        if (hasRightSplit) StudioMediaStore.getSplitHalfBitmap(context, isLeft = false, blurDp = 0f) else null
+    }
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -1219,6 +1294,112 @@ private fun PhotosTab(
     }
 
     Spacer(Modifier.height(2.dp))
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f),
+        shape = RoundedCornerShape(14.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                "Split Half Photos (Left & Right)",
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp
+            )
+            Text(
+                "Give each half of your split keyboard its own artwork — e.g. matching cyberpunk/anime art left and right.",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (leftThumb != null) {
+                        Image(
+                            bitmap = leftThumb.asImageBitmap(),
+                            contentDescription = "Left half photo",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(56.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Button(onClick = onPickSplitLeft, modifier = Modifier.weight(1f)) {
+                            Text(if (hasLeftSplit) "Left" else "Pick Left", fontSize = 11.sp, maxLines = 1)
+                        }
+                        if (hasLeftSplit) {
+                            OutlinedButton(onClick = onRemoveSplitLeft) {
+                                Icon(Icons.Default.Delete, contentDescription = "Remove left", modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (rightThumb != null) {
+                        Image(
+                            bitmap = rightThumb.asImageBitmap(),
+                            contentDescription = "Right half photo",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(56.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Button(onClick = onPickSplitRight, modifier = Modifier.weight(1f)) {
+                            Text(if (hasRightSplit) "Right" else "Pick Right", fontSize = 11.sp, maxLines = 1)
+                        }
+                        if (hasRightSplit) {
+                            OutlinedButton(onClick = onRemoveSplitRight) {
+                                Icon(Icons.Default.Delete, contentDescription = "Remove right", modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                }
+            }
+            if (hasLeftSplit || hasRightSplit) {
+                StudioSwitch(
+                    title = "Show split half photos",
+                    subtitle = "Toggle off anytime without losing your saved art.",
+                    checked = config.splitHalfBgEnabled,
+                    onCheckedChange = { onUpdate(config.copy(splitHalfBgEnabled = it)) }
+                )
+                StudioSlider(
+                    "Split photo opacity",
+                    "${(config.splitHalfBgOpacity * 100).roundToInt()}%",
+                    config.splitHalfBgOpacity,
+                    0.15f..1.0f
+                ) {
+                    onUpdate(config.copy(splitHalfBgOpacity = it))
+                }
+                StudioSlider(
+                    "Dark readability overlay",
+                    "${(config.splitHalfBgDimAlpha * 100).roundToInt()}%",
+                    config.splitHalfBgDimAlpha,
+                    0f..0.85f
+                ) {
+                    onUpdate(config.copy(splitHalfBgDimAlpha = it))
+                }
+                StudioSlider(
+                    "Frosted / matte blur",
+                    if (config.splitHalfBgBlur < 0.3f) "Sharp" else "${config.splitHalfBgBlur.roundToInt()}",
+                    config.splitHalfBgBlur,
+                    0f..18f
+                ) {
+                    onUpdate(config.copy(splitHalfBgBlur = it))
+                }
+            }
+        }
+    }
+
+    Spacer(Modifier.height(2.dp))
     Text("Key Cap Photos", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
 
     Text(
@@ -1229,6 +1410,14 @@ private fun PhotosTab(
 
     StudioSlider("Key photo opacity", "${(config.keyPhotoOpacity * 100).roundToInt()}%", config.keyPhotoOpacity, 0.2f..1f) {
         onUpdate(config.copy(keyPhotoOpacity = it))
+    }
+    StudioSlider(
+        "Frosted / matte blur",
+        if (config.keyPhotoBlur < 0.3f) "Sharp" else "${config.keyPhotoBlur.roundToInt()}",
+        config.keyPhotoBlur,
+        0f..18f
+    ) {
+        onUpdate(config.copy(keyPhotoBlur = it))
     }
     StudioSwitch("Keep letter/icon visible", "Draws the key label right on top of your photo", config.keyPhotoShowLabel) {
         onUpdate(config.copy(keyPhotoShowLabel = it))
@@ -1316,6 +1505,214 @@ private fun PhotosTab(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun EffectsTab(config: StudioDesignConfig, onUpdate: (StudioDesignConfig) -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f),
+        shape = RoundedCornerShape(14.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text("Key-Tap Ripple Glow", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            Text(
+                "A glowing ring or splash bursts out right where your thumb taps — looks extra slick over a live GIF or split art.",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            StudioSwitch(
+                title = "Enable tap ripple glow",
+                subtitle = "Turn on/off anytime with one tap",
+                checked = config.tapEffectEnabled,
+                onCheckedChange = { onUpdate(config.copy(tapEffectEnabled = it)) }
+            )
+            if (config.tapEffectEnabled) {
+                Text("Ripple Style", fontWeight = FontWeight.Medium, fontSize = 13.sp)
+                val styles = listOf(
+                    "water_ripple" to "Water Drop",
+                    "neon_ring" to "Neon Ring",
+                    "energy_splash" to "Splash Burst",
+                    "glass_pulse" to "Glass Pulse",
+                    "off" to "Off"
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    styles.forEach { (id, label) ->
+                        FilterChip(
+                            selected = config.tapEffectStyle == id,
+                            onClick = { onUpdate(config.copy(tapEffectStyle = id)) },
+                            label = { Text(label, fontSize = 12.sp) }
+                        )
+                    }
+                }
+                StudioSwitch(
+                    title = "Match divider accent color",
+                    subtitle = "Syncs your ripple glow with your split divider color",
+                    checked = config.tapEffectUseAccent,
+                    onCheckedChange = { onUpdate(config.copy(tapEffectUseAccent = it)) }
+                )
+                if (!config.tapEffectUseAccent) {
+                    ColorSwatchRow(
+                        title = "Custom Ripple Color",
+                        selectedColor = config.tapEffectColor,
+                        onPick = { onUpdate(config.copy(tapEffectColor = it)) }
+                    )
+                }
+                StudioSlider(
+                    "Ripple size",
+                    "${(config.tapEffectSize * 100).roundToInt()}%",
+                    config.tapEffectSize,
+                    0.6f..2.2f
+                ) {
+                    onUpdate(config.copy(tapEffectSize = it))
+                }
+                StudioSlider(
+                    "Glow brightness",
+                    "${(config.tapEffectAlpha * 100).roundToInt()}%",
+                    config.tapEffectAlpha,
+                    0.15f..1.0f
+                ) {
+                    onUpdate(config.copy(tapEffectAlpha = it))
+                }
+                StudioSlider(
+                    "Animation speed",
+                    "${config.tapEffectDurationMs.roundToInt()} ms",
+                    config.tapEffectDurationMs,
+                    180f..700f
+                ) {
+                    onUpdate(config.copy(tapEffectDurationMs = it))
+                }
+            }
+        }
+    }
+
+    Spacer(Modifier.height(4.dp))
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.32f),
+        shape = RoundedCornerShape(14.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text("Key Press Popup", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            Text(
+                "Replace the plain default popup bubble when you press a key with a sleek glass or neon chip.",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            val popups = listOf(
+                "glass_bubble" to "Glass Bubble",
+                "neon_chip" to "Neon Chip",
+                "minimal_float" to "Float Letter",
+                "classic" to "Classic",
+                "hidden" to "Hidden"
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                popups.forEach { (id, label) ->
+                    FilterChip(
+                        selected = config.popupStyle == id,
+                        onClick = { onUpdate(config.copy(popupStyle = id)) },
+                        label = { Text(label, fontSize = 12.sp) }
+                    )
+                }
+            }
+            val desc = when (config.popupStyle) {
+                "glass_bubble" -> "Crisp frosted crystal bubble with top shine and subtle rim."
+                "neon_chip" -> "Dark glass badge with a glowing rim matched to your accent color."
+                "minimal_float" -> "Clean floating letter right above your thumb — no bulky box!"
+                "hidden" -> "No popup bubble at all — cleanest look with tap ripple glow."
+                else -> "Standard built-in keyboard popup."
+            }
+            Text(desc, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun CodingTab(config: StudioDesignConfig, onUpdate: (StudioDesignConfig) -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f),
+        shape = RoundedCornerShape(14.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text("Smart Auto-Pair (Code & Quotes)", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            Text(
+                "Tap \" or ( or { and both sides appear with the cursor parked right in the middle: \"|\" or {|}. Contractions like don\'t stay normal!",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            StudioSwitch(
+                title = "Enable smart auto-pair",
+                subtitle = "Automatically closes quotes and brackets (disabled in password & number fields)",
+                checked = config.smartAutoPairEnabled,
+                onCheckedChange = { onUpdate(config.copy(smartAutoPairEnabled = it)) }
+            )
+        }
+    }
+
+    if (config.smartAutoPairEnabled) {
+        Text("Which symbols auto-pair", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+        StudioSwitch(
+            title = "Quotes (\" \" and \' \')",
+            subtitle = "Single quote avoids doubling right after a letter so \"it\'s\" stays clean",
+            checked = config.smartAutoPairQuotes,
+            onCheckedChange = { onUpdate(config.copy(smartAutoPairQuotes = it)) }
+        )
+        StudioSwitch(
+            title = "Brackets ( )  [ ]  { }",
+            subtitle = "Pairs parentheses, square brackets, and curly braces",
+            checked = config.smartAutoPairBrackets,
+            onCheckedChange = { onUpdate(config.copy(smartAutoPairBrackets = it)) }
+        )
+        StudioSwitch(
+            title = "Angle brackets < >",
+            subtitle = "Great for HTML tags and generics",
+            checked = config.smartAutoPairAngles,
+            onCheckedChange = { onUpdate(config.copy(smartAutoPairAngles = it)) }
+        )
+        StudioSwitch(
+            title = "Backticks ` `",
+            subtitle = "Great for Markdown inline code and JS template strings",
+            checked = config.smartAutoPairBacktick,
+            onCheckedChange = { onUpdate(config.copy(smartAutoPairBacktick = it)) }
+        )
+
+        Spacer(Modifier.height(4.dp))
+        Text("Smart Behavior", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+        StudioSwitch(
+            title = "Switch back to ABC after pairing",
+            subtitle = "After tapping \" or ( on ?123, jumps straight back to letters so you can type inside right away",
+            checked = config.smartAutoPairSwitchToAbc,
+            onCheckedChange = { onUpdate(config.copy(smartAutoPairSwitchToAbc = it)) }
+        )
+        StudioSwitch(
+            title = "Skip over closing symbol",
+            subtitle = "If ) or \" is already right after your cursor, typing it moves past instead of doubling",
+            checked = config.smartAutoPairSkipCloser,
+            onCheckedChange = { onUpdate(config.copy(smartAutoPairSkipCloser = it)) }
+        )
+        StudioSwitch(
+            title = "Backspace deletes empty pair",
+            subtitle = "Hitting Backspace inside \"|\" or (|) removes both sides cleanly",
+            checked = config.smartAutoPairDeleteBoth,
+            onCheckedChange = { onUpdate(config.copy(smartAutoPairDeleteBoth = it)) }
+        )
     }
 }
 

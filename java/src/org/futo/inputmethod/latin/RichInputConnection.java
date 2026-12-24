@@ -925,6 +925,29 @@ public final class RichInputConnection implements PrivateCommandPerformer {
         if (DEBUG_PREVIOUS_TEXT) checkConsistencyForDebug();
     }
 
+    public void deletePairAroundCursor() {
+        if (DEBUG_BATCH_NESTING) checkBatchEdit();
+        final int remainingChars = mComposingText.length() - 1;
+        if (remainingChars >= 0) {
+            mComposingText.setLength(remainingChars);
+        } else {
+            mComposingText.setLength(0);
+            final int len = Math.max(mCommittedTextBeforeComposingText.length() - 1, 0);
+            mCommittedTextBeforeComposingText.setLength(len);
+        }
+        if (mExpectedSelStart > 0) {
+            mExpectedSelStart -= 1;
+            mExpectedSelEnd = mExpectedSelStart;
+        } else {
+            mExpectedSelStart = 0;
+            mExpectedSelEnd = 0;
+        }
+        if (isConnected()) {
+            mIC.deleteSurroundingText(1, 1);
+        }
+        if (DEBUG_PREVIOUS_TEXT) checkConsistencyForDebug();
+    }
+
     public boolean sameAsTextBeforeCursor(final CharSequence text) {
         final CharSequence beforeText = getTextBeforeCursor(text.length(), 0);
         return TextUtils.equals(text, beforeText);

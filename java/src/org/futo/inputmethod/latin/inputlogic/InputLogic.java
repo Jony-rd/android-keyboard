@@ -53,6 +53,7 @@ import org.futo.inputmethod.latin.settings.SettingsValues;
 import org.futo.inputmethod.latin.settings.SettingsValuesForSuggestion;
 import org.futo.inputmethod.latin.settings.SpacingAndPunctuations;
 import org.futo.inputmethod.latin.suggestions.SuggestionStripViewAccessor;
+import org.futo.inputmethod.latin.uix.studio.StudioAutoPairHelper;
 import org.futo.inputmethod.latin.uix.actions.BugViewerKt;
 import org.futo.inputmethod.latin.utils.InputTypeUtils;
 import org.futo.inputmethod.latin.utils.RecapitalizeStatus;
@@ -1081,6 +1082,63 @@ public final class InputLogic {
             return;
         }
 
+        if (!mConnection.hasSelection()
+                && !event.isKeyRepeat()
+                && StudioAutoPairHelper.isEnabled(mImeHelper.getContext())
+                && !StudioAutoPairHelper.shouldSkipInEditor(getCurrentInputEditorInfo())) {
+            final android.content.Context studioCtx = mImeHelper.getContext();
+            final CharSequence after1 = mConnection.getTextAfterCursor(1, 0);
+            final CharSequence before1 = mConnection.getTextBeforeCursor(1, 0);
+
+            if (StudioAutoPairHelper.shouldSkipCloser(studioCtx, codePoint, after1)) {
+                if (mWordComposer.isComposingWord()) {
+                    commitTyped(inputTransaction.mSettingsValues, LastComposedWord.NOT_A_SEPARATOR);
+                }
+                final int curPos = mConnection.getExpectedSelectionStart();
+                if (curPos >= 0 && mConnection.setSelection(curPos + 1, curPos + 1)) {
+                    // Moved right past existing closing quote/bracket
+                } else {
+                    sendDownUpKeyEvent(KeyEvent.KEYCODE_DPAD_RIGHT, 0);
+                }
+                inputTransaction.setDidAffectContents();
+                return;
+            }
+
+            final Character closer = StudioAutoPairHelper.closingCharFor(studioCtx, codePoint, before1);
+            if (closer != null) {
+                if (mWordComposer.isComposingWord()) {
+                    commitTyped(inputTransaction.mSettingsValues, LastComposedWord.NOT_A_SEPARATOR);
+                }
+                final int posBefore = mConnection.getExpectedSelectionStart();
+                final String openStr = new String(Character.toChars(codePoint));
+                boolean moved = false;
+                mConnection.beginBatchEdit();
+                mConnection.commitText(openStr + closer, 1);
+                if (posBefore >= 0) {
+                    moved = mConnection.setSelection(
+                            posBefore + openStr.length(),
+                            posBefore + openStr.length());
+                }
+                mConnection.endBatchEdit();
+                if (!moved) {
+                    sendDownUpKeyEvent(KeyEvent.KEYCODE_DPAD_LEFT, 0);
+                }
+                inputTransaction.setDidAffectContents();
+                inputTransaction.requireShiftUpdate(InputTransaction.SHIFT_UPDATE_NOW);
+
+                if (StudioAutoPairHelper.shouldSwitchToAbc(studioCtx)) {
+                    final KeyboardSwitcher switcher = KeyboardSwitcher.getInstance();
+                    final Keyboard curKb = switcher.getKeyboard();
+                    if (curKb != null && !curKb.mId.isAlphabetKeyboard()) {
+                        switcher.resetKeyboardStateToAlphabet(
+                                getCurrentInputEditorInfo(),
+                                getCurrentAutoCapsState(inputTransaction.mSettingsValues));
+                    }
+                }
+                return;
+            }
+        }
+
         if (inputTransaction.mSettingsValues.isWordSeparator(codePoint)
                 || Character.getType(codePoint) == Character.OTHER_SYMBOL) {
             handleSeparatorEvent(event, inputTransaction);
@@ -1446,6 +1504,19 @@ public final class InputLogic {
 
         final boolean deleteWholeWords = event.isKeyRepeat()
                 && inputTransaction.mSettingsValues.mBackspaceModeHold == Settings.BACKSPACE_MODE_WORDS;
+
+        if (!mWordComposer.isComposingWord()
+                && !mConnection.hasSelection()
+                && !event.isKeyRepeat()
+                && StudioAutoPairHelper.isEnabled(mImeHelper.getContext())
+                && !StudioAutoPairHelper.shouldSkipInEditor(getCurrentInputEditorInfo())) {
+            final CharSequence before1 = mConnection.getTextBeforeCursor(1, 0);
+            final CharSequence after1 = mConnection.getTextAfterCursor(1, 0);
+            if (StudioAutoPairHelper.isMatchingEmptyPair(mImeHelper.getContext(), before1, after1)) {
+                mConnection.deletePairAroundCursor();
+                return;
+            }
+        }
 
         if (mWordComposer.isComposingWord() && !mConnection.hasSelection()) {
             if (mWordComposer.isBatchMode()) {
