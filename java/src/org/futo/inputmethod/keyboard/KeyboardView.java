@@ -429,7 +429,12 @@ public class KeyboardView extends View {
         }
         final int effectiveAlpha = fgOverride != null ? Color.alpha(fgOverride) : Color.alpha(kdc.getTextColor());
         if (effectiveAlpha > 0 && (!drewPhoto || studioCfg.getKeyPhotoShowLabel())) {
-            onDrawKeyTopVisuals(key, canvas, paint, params, kdc, drawOffsetAndSize.right, drawOffsetAndSize.bottom, fgOverride);
+            mCurrentFgOverride = fgOverride;
+            try {
+                onDrawKeyTopVisuals(key, canvas, paint, params, kdc, drawOffsetAndSize.right, drawOffsetAndSize.bottom);
+            } finally {
+                mCurrentFgOverride = null;
+            }
         }
 
         canvas.translate(-drawOffsetAndSize.left, -drawOffsetAndSize.top);
@@ -464,10 +469,14 @@ public class KeyboardView extends View {
         canvas.translate(-bgX, -bgY);
     }
 
+    @Nullable
+    private Integer mCurrentFgOverride = null;
+
     // Draw key top visuals.
     protected void onDrawKeyTopVisuals(@Nonnull final Key key, @Nonnull final Canvas canvas,
             @Nonnull final Paint paint, @Nonnull final KeyDrawParams params, @Nonnull final KeyDrawingConfiguration kdc,
-                                       final int keyWidth, final int keyHeight, @Nullable final Integer fgOverride) {
+                                       final int keyWidth, final int keyHeight) {
+        final Integer fgOverride = mCurrentFgOverride;
         final float centerX = keyWidth * 0.5f;
         final float centerY = keyHeight * 0.5f;
 
