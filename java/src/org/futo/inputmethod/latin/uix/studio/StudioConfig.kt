@@ -1,0 +1,364 @@
+package org.futo.inputmethod.latin.uix.studio
+
+import android.content.Context
+import androidx.datastore.preferences.core.stringPreferencesKey
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import org.futo.inputmethod.latin.uix.SettingsKey
+import org.futo.inputmethod.latin.uix.getSettingBlocking
+import org.futo.inputmethod.latin.uix.setSetting
+
+/**
+ * All user-adjustable Studio Keys visual, spacing, split divider, key photo, and sound options.
+ * Saved as one JSON string in DataStore so adding new options never breaks older saves.
+ */
+@Serializable
+data class StudioDesignConfig(
+    // Anti-mistap spacing & key sizing
+    val deleteLeftGapDp: Float = 8f,
+    val spacebarTopGapDp: Float = 8f,
+    val horizontalGapScale: Float = 1.0f,
+    val verticalGapScale: Float = 1.0f,
+    val rowHeightScale: Float = 1.0f,
+    val arrowRowHeightScale: Float = 1.0f,
+
+    // Crystal water-drop glass look (stays clear so background photo shows right through)
+    val glassAllLetters: Boolean = true,
+    val glassSpacebar: Boolean = true,
+    val glassEnter: Boolean = true,
+    val useThemeAccentForGlass: Boolean = false,
+    val glassTintColor: Int = 0xFF38BDF8.toInt(),
+    val glassTintStrength: Float = 0.09f,
+    val glassHighlightStrength: Float = 0.55f,
+    val glassRimBrightness: Float = 0.42f,
+    val glassShadowDepth: Float = 0.85f,
+    val glassCornerRadiusDp: Float = 10f,
+    val glassTextShadow: Boolean = true,
+
+    // Bottom cursor arrow row visibility
+    // "crystal", "crystal_bold", "neon_rim", "solid_accent"
+    val arrowVisibilityStyle: String = "neon_rim",
+    val arrowUseCustomColor: Boolean = true,
+    val arrowAccentColor: Int = 0xFF22D3EE.toInt(),
+    val arrowIconBrightness: Float = 1.0f,
+
+    // Portrait split keyboard divider
+    // "cyberdeck", "fractured", "neon_rail", "minimal", "photo", "none"
+    val splitDividerStyle: String = "cyberdeck",
+    val splitDividerColor: Int = 0xFF00F0FF.toInt(),
+    val splitDividerSecondaryColor: Int = 0xFFFF2A85.toInt(),
+    val splitDividerGlow: Float = 0.80f,
+    val splitDividerWidthFraction: Float = 0.82f,
+    val splitDividerPhotoOpacity: Float = 0.92f,
+    val splitDividerPhotoFrame: Boolean = true,
+
+    // Custom photo on individual keys
+    val keyPhotoOpacity: Float = 0.88f,
+    val keyPhotoShowLabel: Boolean = true,
+    val keyPhotoGlassOverlay: Boolean = true,
+
+    // Satisfying tap sound packs
+    // "creamy_thock", "water_drop", "soft_marble", "felt_whisper", "crisp_tactile", "system", "off"
+    val soundPack: String = "creamy_thock",
+    val soundVolume: Float = 0.78f,
+    val soundPitchJitter: Boolean = true
+) {
+    fun clamped(): StudioDesignConfig = copy(
+        deleteLeftGapDp = deleteLeftGapDp.coerceIn(0f, 32f),
+        spacebarTopGapDp = spacebarTopGapDp.coerceIn(0f, 36f),
+        horizontalGapScale = horizontalGapScale.coerceIn(0.4f, 2.5f),
+        verticalGapScale = verticalGapScale.coerceIn(0.4f, 2.5f),
+        rowHeightScale = rowHeightScale.coerceIn(0.8f, 1.45f),
+        arrowRowHeightScale = arrowRowHeightScale.coerceIn(0.6f, 1.7f),
+        glassTintStrength = glassTintStrength.coerceIn(0f, 0.50f),
+        glassHighlightStrength = glassHighlightStrength.coerceIn(0f, 1.0f),
+        glassRimBrightness = glassRimBrightness.coerceIn(0f, 1.0f),
+        glassShadowDepth = glassShadowDepth.coerceIn(0f, 1.6f),
+        glassCornerRadiusDp = glassCornerRadiusDp.coerceIn(2f, 24f),
+        arrowIconBrightness = arrowIconBrightness.coerceIn(0.5f, 1.5f),
+        splitDividerGlow = splitDividerGlow.coerceIn(0f, 1.0f),
+        splitDividerWidthFraction = splitDividerWidthFraction.coerceIn(0.2f, 1.0f),
+        splitDividerPhotoOpacity = splitDividerPhotoOpacity.coerceIn(0.1f, 1.0f),
+        keyPhotoOpacity = keyPhotoOpacity.coerceIn(0.15f, 1.0f),
+        soundVolume = soundVolume.coerceIn(0f, 1.0f)
+    )
+}
+
+data class StudioPreset(
+    val id: String,
+    val name: String,
+    val description: String,
+    val accentHex: Int,
+    val secondaryHex: Int,
+    val config: StudioDesignConfig
+)
+
+object StudioPresets {
+    val all: List<StudioPreset> = listOf(
+        StudioPreset(
+            id = "crystal_clear",
+            name = "Crystal Clear",
+            description = "Pure water-drop glass over your photo with comfy gaps",
+            accentHex = 0xFF38BDF8.toInt(),
+            secondaryHex = 0xFFFF2A85.toInt(),
+            config = StudioDesignConfig()
+        ),
+        StudioPreset(
+            id = "cyberdeck",
+            name = "Cyberdeck Split",
+            description = "Neon cyan & magenta spine, crisp arrows, wider anti-mistap gaps",
+            accentHex = 0xFF00F0FF.toInt(),
+            secondaryHex = 0xFFFF2A85.toInt(),
+            config = StudioDesignConfig(
+                deleteLeftGapDp = 12f,
+                spacebarTopGapDp = 12f,
+                horizontalGapScale = 1.25f,
+                verticalGapScale = 1.2f,
+                rowHeightScale = 1.08f,
+                arrowRowHeightScale = 1.1f,
+                glassAllLetters = true,
+                glassSpacebar = true,
+                glassEnter = true,
+                useThemeAccentForGlass = false,
+                glassTintColor = 0xFF00F0FF.toInt(),
+                glassTintStrength = 0.12f,
+                glassHighlightStrength = 0.65f,
+                glassRimBrightness = 0.72f,
+                glassShadowDepth = 1.0f,
+                glassCornerRadiusDp = 6f,
+                arrowVisibilityStyle = "neon_rim",
+                arrowUseCustomColor = true,
+                arrowAccentColor = 0xFF00F0FF.toInt(),
+                splitDividerStyle = "cyberdeck",
+                splitDividerColor = 0xFF00F0FF.toInt(),
+                splitDividerSecondaryColor = 0xFFFF2A85.toInt(),
+                splitDividerGlow = 0.95f,
+                splitDividerWidthFraction = 0.90f,
+                soundPack = "crisp_tactile",
+                soundVolume = 0.78f
+            )
+        ),
+        StudioPreset(
+            id = "water_drop",
+            name = "Water Droplet",
+            description = "Soft glossy raindrop keys with fractured seam & bubble sound",
+            accentHex = 0xFF60A5FA.toInt(),
+            secondaryHex = 0xFF34D399.toInt(),
+            config = StudioDesignConfig(
+                deleteLeftGapDp = 10f,
+                spacebarTopGapDp = 10f,
+                horizontalGapScale = 1.15f,
+                verticalGapScale = 1.15f,
+                rowHeightScale = 1.06f,
+                glassAllLetters = true,
+                glassSpacebar = true,
+                glassEnter = true,
+                useThemeAccentForGlass = false,
+                glassTintColor = 0xFF60A5FA.toInt(),
+                glassTintStrength = 0.07f,
+                glassHighlightStrength = 0.92f,
+                glassRimBrightness = 0.50f,
+                glassShadowDepth = 1.25f,
+                glassCornerRadiusDp = 18f,
+                arrowVisibilityStyle = "crystal_bold",
+                arrowUseCustomColor = true,
+                arrowAccentColor = 0xFF60A5FA.toInt(),
+                splitDividerStyle = "fractured",
+                splitDividerColor = 0xFF93C5FD.toInt(),
+                splitDividerSecondaryColor = 0xFFFFFFFF.toInt(),
+                splitDividerGlow = 0.85f,
+                soundPack = "water_drop",
+                soundVolume = 0.80f
+            )
+        ),
+        StudioPreset(
+            id = "emerald_mist",
+            name = "Emerald Mist",
+            description = "Cool jade crystal caps, glowing rails & soft marble taps",
+            accentHex = 0xFF10B981.toInt(),
+            secondaryHex = 0xFF06B6D4.toInt(),
+            config = StudioDesignConfig(
+                deleteLeftGapDp = 9f,
+                spacebarTopGapDp = 10f,
+                horizontalGapScale = 1.15f,
+                rowHeightScale = 1.05f,
+                glassAllLetters = true,
+                glassTintColor = 0xFF10B981.toInt(),
+                glassTintStrength = 0.13f,
+                glassHighlightStrength = 0.52f,
+                glassRimBrightness = 0.55f,
+                glassShadowDepth = 0.90f,
+                glassCornerRadiusDp = 11f,
+                arrowVisibilityStyle = "solid_accent",
+                arrowUseCustomColor = true,
+                arrowAccentColor = 0xFF10B981.toInt(),
+                splitDividerStyle = "neon_rail",
+                splitDividerColor = 0xFF10B981.toInt(),
+                splitDividerSecondaryColor = 0xFF2DD4BF.toInt(),
+                splitDividerGlow = 0.78f,
+                soundPack = "soft_marble",
+                soundVolume = 0.76f
+            )
+        ),
+        StudioPreset(
+            id = "sunset_amber",
+            name = "Sunset Amber",
+            description = "Warm golden glass sheen, fractured amber crack & whisper taps",
+            accentHex = 0xFFF59E0B.toInt(),
+            secondaryHex = 0xFFFB7185.toInt(),
+            config = StudioDesignConfig(
+                deleteLeftGapDp = 10f,
+                spacebarTopGapDp = 10f,
+                horizontalGapScale = 1.1f,
+                rowHeightScale = 1.05f,
+                glassAllLetters = true,
+                glassTintColor = 0xFFF59E0B.toInt(),
+                glassTintStrength = 0.14f,
+                glassHighlightStrength = 0.62f,
+                glassRimBrightness = 0.56f,
+                glassShadowDepth = 0.85f,
+                glassCornerRadiusDp = 13f,
+                arrowVisibilityStyle = "neon_rim",
+                arrowUseCustomColor = true,
+                arrowAccentColor = 0xFFFBBF24.toInt(),
+                splitDividerStyle = "fractured",
+                splitDividerColor = 0xFFF59E0B.toInt(),
+                splitDividerSecondaryColor = 0xFFFB7185.toInt(),
+                splitDividerGlow = 0.85f,
+                soundPack = "felt_whisper",
+                soundVolume = 0.75f
+            )
+        ),
+        StudioPreset(
+            id = "stealth_obsidian",
+            name = "Stealth Smoked",
+            description = "Clean subtle rims, zero glare, ultra-quiet felt taps",
+            accentHex = 0xFF94A3B8.toInt(),
+            secondaryHex = 0xFF475569.toInt(),
+            config = StudioDesignConfig(
+                deleteLeftGapDp = 10f,
+                spacebarTopGapDp = 10f,
+                horizontalGapScale = 1.15f,
+                rowHeightScale = 1.06f,
+                glassAllLetters = true,
+                glassTintColor = 0xFF0F172A.toInt(),
+                glassTintStrength = 0.24f,
+                glassHighlightStrength = 0.25f,
+                glassRimBrightness = 0.36f,
+                glassShadowDepth = 0.55f,
+                glassCornerRadiusDp = 9f,
+                arrowVisibilityStyle = "crystal_bold",
+                arrowUseCustomColor = true,
+                arrowAccentColor = 0xFFE2E8F0.toInt(),
+                splitDividerStyle = "minimal",
+                splitDividerColor = 0xFF94A3B8.toInt(),
+                splitDividerSecondaryColor = 0xFF38BDF8.toInt(),
+                splitDividerGlow = 0.45f,
+                soundPack = "felt_whisper",
+                soundVolume = 0.70f
+            )
+        ),
+        StudioPreset(
+            id = "classic",
+            name = "Factory Classic",
+            description = "Default flat keys, no extra gaps, system tap sound",
+            accentHex = 0xFF64748B.toInt(),
+            secondaryHex = 0xFF94A3B8.toInt(),
+            config = StudioDesignConfig(
+                deleteLeftGapDp = 0f,
+                spacebarTopGapDp = 0f,
+                horizontalGapScale = 1.0f,
+                verticalGapScale = 1.0f,
+                rowHeightScale = 1.0f,
+                arrowRowHeightScale = 1.0f,
+                glassAllLetters = false,
+                glassSpacebar = false,
+                glassEnter = false,
+                useThemeAccentForGlass = true,
+                glassTextShadow = false,
+                arrowVisibilityStyle = "crystal",
+                arrowUseCustomColor = false,
+                splitDividerStyle = "none",
+                soundPack = "system",
+                soundVolume = 0.7f
+            )
+        )
+    )
+}
+
+val StudioAccentSwatches: List<Pair<String, Int>> = listOf(
+    "Cyan" to 0xFF00F0FF.toInt(),
+    "Sky" to 0xFF38BDF8.toInt(),
+    "Magenta" to 0xFFFF2A85.toInt(),
+    "Violet" to 0xFFA855F7.toInt(),
+    "Emerald" to 0xFF10B981.toInt(),
+    "Lime" to 0xFF84CC16.toInt(),
+    "Amber" to 0xFFF59E0B.toInt(),
+    "Coral" to 0xFFFB7185.toInt(),
+    "Ice" to 0xFFFFFFFF.toInt(),
+    "Obsidian" to 0xFF0F172A.toInt()
+)
+
+val StudioDesignSetting = SettingsKey(
+    stringPreferencesKey("studio_design_v1"),
+    ""
+)
+
+object StudioConfigStore {
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    }
+
+    @Volatile
+    private var cached: StudioDesignConfig? = null
+
+    private val _state = MutableStateFlow(StudioDesignConfig())
+    val state: StateFlow<StudioDesignConfig> = _state.asStateFlow()
+
+    fun decode(raw: String): StudioDesignConfig {
+        if (raw.isBlank()) return StudioDesignConfig()
+        return try {
+            json.decodeFromString<StudioDesignConfig>(raw).clamped()
+        } catch (_: Exception) {
+            StudioDesignConfig()
+        }
+    }
+
+    fun encode(config: StudioDesignConfig): String {
+        return json.encodeToString(config.clamped())
+    }
+
+    @JvmStatic
+    fun get(context: Context): StudioDesignConfig {
+        cached?.let { return it }
+        val loaded = try {
+            decode(context.applicationContext.getSettingBlocking(StudioDesignSetting))
+        } catch (_: Exception) {
+            StudioDesignConfig()
+        }
+        cached = loaded
+        _state.value = loaded
+        return loaded
+    }
+
+    @JvmStatic
+    fun getCachedOrDefault(): StudioDesignConfig = cached ?: StudioDesignConfig()
+
+    suspend fun save(context: Context, config: StudioDesignConfig) {
+        val clean = config.clamped()
+        cached = clean
+        _state.value = clean
+        context.applicationContext.setSetting(StudioDesignSetting, encode(clean))
+    }
+
+    fun updateCacheFromRaw(raw: String) {
+        val clean = decode(raw)
+        cached = clean
+        _state.value = clean
+    }
+}

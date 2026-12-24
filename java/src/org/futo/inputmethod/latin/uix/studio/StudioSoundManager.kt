@@ -1,0 +1,151 @@
+package org.futo.inputmethod.latin.uix.studio
+
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.SoundPool
+import org.futo.inputmethod.latin.common.Constants
+import java.util.Random
+
+data class StudioSoundPackInfo(
+    val id: String,
+    val name: String,
+    val description: String
+)
+
+/**
+ * Low-latency SoundPool engine for satisfying key tap sound packs.
+ * Only loads the currently active pack into memory and adds subtle natural pitch jitter so
+ * fast typing feels warm and organic instead of robotic.
+ */
+object StudioSoundManager {
+    val packs: List<StudioSoundPackInfo> = listOf(
+        StudioSoundPackInfo("creamy_thock", "Creamy Thock", "Deep, warm, buttery mechanical tap — zero harshness"),
+        StudioSoundPackInfo("water_drop", "Water Drop", "Soft glassy droplet plop matching crystal keys"),
+        StudioSoundPackInfo("soft_marble", "Soft Marble", "Clean, muted ceramic pebble tap"),
+        StudioSoundPackInfo("felt_whisper", "Felt Whisper", "Ultra-soft dampened tap for quiet rooms"),
+        StudioSoundPackInfo("crisp_tactile", "Crisp Tactile", "Snappy light modern switch click"),
+        StudioSoundPackInfo("system", "System Default", "Standard Android keyboard click"),
+        StudioSoundPackInfo("off", "Silent", "No tap sound")
+    )
+
+    private val random = Random()
+    private var soundPool: SoundPool? = null
+    private var loadedPackId: String? = null
+    private val soundIds = IntArray(4) // 0=letter, 1=space, 2=enter, 3=delete
+
+    private fun ensurePool(): SoundPool {
+        soundPool?.let { return it }
+        val attrs = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        val pool = SoundPool.Builder()
+            .setMaxStreams(8)
+            .setAudioAttributes(attrs)
+            .build()
+        soundPool = pool
+        return pool
+    }
+
+    private fun isCustomPack(packId: String): Boolean {
+        return packId != "system" && packId != "off" && packs.any { it.id == packId }
+    }
+
+    @Synchronized
+    private fun ensurePackLoaded(context: Context, packId: String): Boolean {
+        if (!isCustomPack(packId)) return false
+        if (loadedPackId == packId && soundIds[0] != 0) return true
+
+        val pool = ensurePool()
+        for (i in soundIds.indices) {
+            if (soundIds[i] != 0) {
+                pool.unload(soundIds[i])
+                soundIds[i] = 0
+            }
+        }
+
+        val names = arrayOf("letter.wav", "space.wav", "enter.wav", "delete.wav")
+        val am = context.applicationContext.assets
+        var loadedAny = false
+        for (i in names.indices) {
+            try {
+                am.openFd("studio_sounds/$packId/${names[i]}").use { fd ->
+                    soundIds[i] = pool.load(fd, 1)
+                    loadedAny = true
+                }
+            } catch (_: Exception) {
+                soundIds[i] = 0
+            }
+        }
+        loadedPackId = if (loadedAny) packId else null
+        return loadedAny
+    }
+
+    private fun slotForCode(code: Int): Int = when (code) {
+        Constants.CODE_SPACE -> 1
+        Constants.CODE_ENTER, Constants.CODE_SHIFT_ENTER -> 2
+        Constants.CODE_DELETE -> 3
+        else -> 0
+    }
+
+    /**
+     * Plays a custom sound for the given key code.
+     * Returns:
+     *  - true if handled (custom sound played, OR user chose "off")
+     *  - false if caller should fall back to Android's system sound effect
+     */
+    @JvmStatic
+    fun tryPlayKeySound(context: Context, code: Int, systemVolume: Float): Boolean {
+        val cfg = StudioConfigStore.get(context)
+        val pack = cfg.soundPack
+        if (pack == "off") return true
+        if (pack == "system") return false
+
+        if (!ensurePackLoaded(context, pack)) return false
+        val slot = slotForCode(code)
+        val id = soundIds[slot].takeIf { it != 0 } ?: soundIds[0]
+        if (id == 0) return false
+
+        val baseVol = if (systemVolume > 0f) systemVolume.coerceIn(0f, 1f) else 1.0f
+        val vol = (cfg.soundVolume * baseVol).coerceIn(0.0f, 1.0f)
+        if (vol <= 0.005f) return true
+
+        val jitter = if (cfg.soundPitchJitter) {
+            val spread = if (slot == 0) 0.035f else 0.015f
+            1.0f + (random.nextFloat() * 2f - 1f) * spread
+        } else {
+            1.0f
+        }
+
+        soundPool?.play(id, vol, vol, 1, 0, jitter)
+        return true
+    }
+
+    /**
+     * Previews a specific sound pack inside Studio Designer.
+     */
+    fun preview(context: Context, packId: String, code: Int = 'a'.code) {
+        if (packId == "off" || packId == "system") return
+        val cfg = StudioConfigStore.get(context)
+        val pool = ensurePool()
+        val prevPack = loadedPackId
+        if (!ensurePackLoaded(context, packId)) return
+
+        val slot = slotForCode(code)
+        val id = soundIds[slot].takeIf { it != 0 } ?: soundIds[0]
+        val vol = cfg.soundVolume.coerceIn(0.25f, 1.0f)
+
+        if (prevPack != packId) {
+            // Brief wait listener so first preview click on a freshly picked pack still plays
+            pool.setOnLoadCompleteListener { p, sampleId, status ->
+                if (status == 0 && sampleId == id) {
+                    p.play(sampleId, vol, vol, 1, 0, 1.0f)
+                    p.setOnLoadCompleteListener(null)
+                }
+            }
+        } else if (id != 0) {
+            val jitter = if (cfg.soundPitchJitter) 1.0f + (random.nextFloat() * 2f - 1f) * 0.03f else 1.0f
+            pool.play(id, vol, vol, 1, 0, jitter)
+        }
+    }
+}

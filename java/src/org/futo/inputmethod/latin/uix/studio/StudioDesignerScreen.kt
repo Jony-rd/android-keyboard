@@ -1,0 +1,1040 @@
+package org.futo.inputmethod.latin.uix.studio
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.rememberNavController
+import kotlinx.coroutines.launch
+import org.futo.inputmethod.latin.uix.settings.ScreenTitle
+import org.futo.inputmethod.latin.uix.theme.CrystalKeyDrawable
+import kotlin.math.roundToInt
+
+private enum class StudioTab(val label: String) {
+    Presets("Presets"),
+    Spacing("Spacing"),
+    Glass("Glass"),
+    Arrows("Arrows"),
+    Divider("Divider"),
+    Photos("Photos"),
+    Sounds("Sounds")
+}
+
+@Composable
+fun StudioDesignerScreen(navController: NavHostController = rememberNavController()) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var config by remember { mutableStateOf(StudioConfigStore.get(context)) }
+    val mediaVersion by StudioMediaStore.version.collectAsState()
+    var activeTab by remember { mutableStateOf(StudioTab.Presets) }
+    var statusMessage by remember { mutableStateOf<String?>(null) }
+
+    // Track which key the user is picking a custom photo for
+    var pendingPhotoKeyId by remember { mutableStateOf<String?>(null) }
+    var customKeyInput by remember { mutableStateOf("") }
+
+    val keyPhotoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        val targetId = pendingPhotoKeyId
+        if (uri != null && targetId != null) {
+            val ok = StudioMediaStore.saveKeyPhoto(context, targetId, uri)
+            statusMessage = if (ok) {
+                "Added photo to ${StudioMediaStore.displayNameForKeyId(targetId)}"
+            } else {
+                "Could not load that image. Try another photo."
+            }
+        }
+        pendingPhotoKeyId = null
+    }
+
+    val dividerPhotoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            val ok = StudioMediaStore.saveDividerPhoto(context, uri)
+            if (ok) {
+                val updated = config.copy(splitDividerStyle = "photo")
+                config = updated
+                scope.launch { StudioConfigStore.save(context, updated) }
+                statusMessage = "Divider graphic applied!"
+            } else {
+                statusMessage = "Could not load that image. Try another photo."
+            }
+        }
+    }
+
+    fun update(newConfig: StudioDesignConfig) {
+        val clean = newConfig.clamped()
+        config = clean
+        scope.launch { StudioConfigStore.save(context, clean) }
+    }
+
+    LaunchedEffect(statusMessage) {
+        if (statusMessage != null) {
+            kotlinx.coroutines.delay(2600)
+            statusMessage = null
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        ScreenTitle("Studio Designer", showBack = true, navController = navController)
+
+        // Sticky live split-keyboard preview card
+        StudioLivePreviewCard(
+            config = config,
+            mediaVersion = mediaVersion,
+            onKeyTap = { soundCode ->
+                if (config.soundPack != "off" && config.soundPack != "system") {
+                    StudioSoundManager.preview(context, config.soundPack, soundCode)
+                }
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp)
+        )
+
+        statusMessage?.let { msg ->
+            Text(
+                text = msg,
+                color = MaterialTheme.colorScheme.primary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                textAlign = TextAlign.Center
+            )
+        }
+
+        Spacer(Modifier.height(6.dp))
+
+        // Clean scrollable tab chips
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            StudioTab.entries.forEach { tab ->
+                FilterChip(
+                    selected = activeTab == tab,
+                    onClick = { activeTab = tab },
+                    label = { Text(tab.label, fontSize = 13.sp) }
+                )
+            }
+        }
+
+        // Scrollable controls for active tab
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            when (activeTab) {
+                StudioTab.Presets -> PresetsTab(
+                    current = config,
+                    onApply = { preset ->
+                        update(preset.config)
+                        if (preset.config.soundPack != "off" && preset.config.soundPack != "system") {
+                            StudioSoundManager.preview(context, preset.config.soundPack, 'a'.code)
+                        }
+                        statusMessage = "Applied \"${preset.name}\""
+                    }
+                )
+
+                StudioTab.Spacing -> SpacingTab(config, ::update)
+
+                StudioTab.Glass -> GlassTab(config, ::update)
+
+                StudioTab.Arrows -> ArrowsTab(config, ::update)
+
+                StudioTab.Divider -> DividerTab(
+                    config = config,
+                    mediaVersion = mediaVersion,
+                    onUpdate = ::update,
+                    onPickDividerPhoto = { dividerPhotoPicker.launch("image/*") },
+                    onRemoveDividerPhoto = {
+                        StudioMediaStore.removeDividerPhoto(context)
+                        statusMessage = "Removed divider graphic"
+                    }
+                )
+
+                StudioTab.Photos -> PhotosTab(
+                    config = config,
+                    mediaVersion = mediaVersion,
+                    customKeyInput = customKeyInput,
+                    onCustomKeyInputChange = { customKeyInput = it },
+                    onUpdate = ::update,
+                    onPickKeyPhoto = { keyId ->
+                        pendingPhotoKeyId = keyId
+                        keyPhotoPicker.launch("image/*")
+                    },
+                    onRemoveKeyPhoto = { keyId ->
+                        StudioMediaStore.removeKeyPhoto(context, keyId)
+                        statusMessage = "Removed photo from ${StudioMediaStore.displayNameForKeyId(keyId)}"
+                    }
+                )
+
+                StudioTab.Sounds -> SoundsTab(
+                    config = config,
+                    onUpdate = ::update,
+                    onTestPack = { packId, code ->
+                        StudioSoundManager.preview(context, packId, code)
+                    }
+                )
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            OutlinedButton(
+                onClick = {
+                    update(StudioDesignConfig())
+                    statusMessage = "Reset Studio Designer to defaults"
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Reset Settings to Default")
+            }
+
+            Text(
+                text = "All changes save instantly and apply live to your keyboard — no APK rebuild needed.",
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 20.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun StudioLivePreviewCard(
+    config: StudioDesignConfig,
+    mediaVersion: Int,
+    onKeyTap: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val density = LocalDensity.current.density
+    // Re-read divider bitmap whenever media changes
+    val dividerKey = mediaVersion
+
+    Box(
+        modifier = modifier
+            .height(178.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(
+                        Color(0xFF0F172A),
+                        Color(0xFF1E1B4B),
+                        Color(0xFF311042),
+                        Color(0xFF0B3B4F)
+                    )
+                )
+            )
+            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(16.dp))
+            .padding(horizontal = 8.dp, vertical = 8.dp)
+    ) {
+        // Subtle colorful bokeh backdrop blobs to show glass transparency clearly
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            drawCircle(Color(0xFF00F0FF).copy(alpha = 0.20f), radius = size.minDimension * 0.48f, center = androidx.compose.ui.geometry.Offset(size.width * 0.22f, size.height * 0.30f))
+            drawCircle(Color(0xFFFF2A85).copy(alpha = 0.20f), radius = size.minDimension * 0.44f, center = androidx.compose.ui.geometry.Offset(size.width * 0.78f, size.height * 0.65f))
+            drawCircle(Color(0xFF8B5CF6).copy(alpha = 0.18f), radius = size.minDimension * 0.40f, center = androidx.compose.ui.geometry.Offset(size.width * 0.52f, size.height * 0.20f))
+        }
+
+        // Split divider live render right down the center gap
+        if (config.splitDividerStyle != "none") {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val unused = dividerKey
+                val gapW = size.width * 0.17f
+                val drawW = (gapW * config.splitDividerWidthFraction).coerceAtLeast(6f * density)
+                val cx = size.width * 0.5f
+                drawIntoCanvas { canvas ->
+                    StudioSplitDividerRenderer.drawStyledDivider(
+                        canvas.nativeCanvas,
+                        context,
+                        config,
+                        cx - drawW * 0.5f,
+                        4f * density,
+                        cx + drawW * 0.5f,
+                        size.height * 0.76f,
+                        density
+                    )
+                }
+            }
+        }
+
+        val hGap = (3f * config.horizontalGapScale).coerceIn(1.5f, 7f).dp
+        val vGap = (3f * config.verticalGapScale).coerceIn(1.5f, 7f).dp
+        val delGap = (config.deleteLeftGapDp * 0.62f).coerceIn(0f, 18f).dp
+        val spaceTopGap = (config.spacebarTopGapDp * 0.55f).coerceIn(0f, 16f).dp
+        val arrowWeight = (0.85f * config.arrowRowHeightScale).coerceIn(0.6f, 1.35f)
+        val rowWeight = (1.0f * config.rowHeightScale).coerceIn(0.85f, 1.35f)
+
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(vGap)
+        ) {
+            // Row 1 (split)
+            Row(modifier = Modifier.weight(rowWeight).fillMaxWidth()) {
+                Row(modifier = Modifier.weight(0.415f), horizontalArrangement = Arrangement.spacedBy(hGap)) {
+                    listOf("Q", "W", "E", "R", "T").forEach { l ->
+                        PreviewKey(l, "char_${l.lowercase()}", config, mediaVersion, Modifier.weight(1f).fillMaxSize()) { onKeyTap(l[0].code) }
+                    }
+                }
+                Spacer(Modifier.weight(0.17f))
+                Row(modifier = Modifier.weight(0.415f), horizontalArrangement = Arrangement.spacedBy(hGap)) {
+                    listOf("Y", "U", "I", "O", "P").forEach { l ->
+                        PreviewKey(l, "char_${l.lowercase()}", config, mediaVersion, Modifier.weight(1f).fillMaxSize()) { onKeyTap(l[0].code) }
+                    }
+                }
+            }
+
+            // Row 2 (split with Shift + Delete + adjustable Delete left gap!)
+            Row(modifier = Modifier.weight(rowWeight).fillMaxWidth()) {
+                Row(modifier = Modifier.weight(0.415f), horizontalArrangement = Arrangement.spacedBy(hGap)) {
+                    PreviewKey("⇧", "shift", config, mediaVersion, Modifier.weight(1.2f).fillMaxSize(), isFunctional = true) { onKeyTap(-1) }
+                    listOf("Z", "X", "C").forEach { l ->
+                        PreviewKey(l, "char_${l.lowercase()}", config, mediaVersion, Modifier.weight(1f).fillMaxSize()) { onKeyTap(l[0].code) }
+                    }
+                }
+                Spacer(Modifier.weight(0.17f))
+                Row(modifier = Modifier.weight(0.415f), horizontalArrangement = Arrangement.spacedBy(hGap), verticalAlignment = Alignment.CenterVertically) {
+                    listOf("N", "M").forEach { l ->
+                        PreviewKey(l, "char_${l.lowercase()}", config, mediaVersion, Modifier.weight(1f).fillMaxSize()) { onKeyTap(l[0].code) }
+                    }
+                    if (delGap > 0.dp) Spacer(Modifier.width(delGap))
+                    PreviewKey("⌫", "delete", config, mediaVersion, Modifier.weight(1.35f).fillMaxSize(), isFunctional = true) { onKeyTap(-5) }
+                }
+            }
+
+            // Adjustable space right above Spacebar row!
+            if (spaceTopGap > 0.dp) Spacer(Modifier.height(spaceTopGap))
+
+            // Bottom row (split Spacebar + Enter)
+            Row(modifier = Modifier.weight(rowWeight).fillMaxWidth()) {
+                Row(modifier = Modifier.weight(0.415f), horizontalArrangement = Arrangement.spacedBy(hGap)) {
+                    PreviewKey("?123", "symbol", config, mediaVersion, Modifier.weight(1.1f).fillMaxSize(), isFunctional = true) { onKeyTap(-3) }
+                    PreviewKey("space", "space", config, mediaVersion, Modifier.weight(2.2f).fillMaxSize(), isSpacebar = true) { onKeyTap(32) }
+                }
+                Spacer(Modifier.weight(0.17f))
+                Row(modifier = Modifier.weight(0.415f), horizontalArrangement = Arrangement.spacedBy(hGap)) {
+                    PreviewKey("space", "space", config, mediaVersion, Modifier.weight(2.0f).fillMaxSize(), isSpacebar = true) { onKeyTap(32) }
+                    PreviewKey("↵", "enter", config, mediaVersion, Modifier.weight(1.3f).fillMaxSize(), isEnter = true) { onKeyTap(10) }
+                }
+            }
+
+            // Arrow row (full width, live arrow visibility preview!)
+            Row(
+                modifier = Modifier.weight(arrowWeight).fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(hGap)
+            ) {
+                listOf("▲" to "arrow_up", "▼" to "arrow_down", "◀" to "arrow_left", "▶" to "arrow_right").forEach { (sym, keyId) ->
+                    PreviewKey(sym, keyId, config, mediaVersion, Modifier.weight(1f).fillMaxSize(), isArrow = true) { onKeyTap('a'.code) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PreviewKey(
+    label: String,
+    keyId: String,
+    config: StudioDesignConfig,
+    mediaVersion: Int,
+    modifier: Modifier = Modifier,
+    isFunctional: Boolean = false,
+    isSpacebar: Boolean = false,
+    isEnter: Boolean = false,
+    isArrow: Boolean = false,
+    onClick: () -> Unit
+) {
+    val context = LocalContext.current
+    val density = LocalDensity.current.density
+    val photoBmp = remember(keyId, mediaVersion) { StudioMediaStore.getKeyBitmap(context, keyId) }
+
+    val glassActive = config.glassAllLetters
+    val glassTint = config.glassTintColor
+    val arrowTint = if (config.arrowUseCustomColor) config.arrowAccentColor else config.glassTintColor
+    val cornerDp = if (glassActive || isArrow) config.glassCornerRadiusDp.coerceAtMost(14f) else 6f
+
+    val drawable = remember(config, isArrow, isEnter, isSpacebar, isFunctional, cornerDp) {
+        when {
+            isArrow -> when (config.arrowVisibilityStyle) {
+                "crystal_bold" -> CrystalKeyDrawable(
+                    cornerRadiusPx = cornerDp * density,
+                    shadowPx = 2.6f * density,
+                    tint = arrowTint,
+                    pressed = false,
+                    tintAlpha = 0.24f,
+                    highlightStrength = (config.glassHighlightStrength * 1.2f).coerceAtMost(1f),
+                    rimBrightness = 1f,
+                    shadowScale = config.glassShadowDepth,
+                    rimWidthScale = 1.45f
+                )
+                "neon_rim" -> CrystalKeyDrawable(
+                    cornerRadiusPx = cornerDp * density,
+                    shadowPx = 2.6f * density,
+                    tint = arrowTint,
+                    pressed = false,
+                    tintAlpha = 0.16f,
+                    highlightStrength = config.glassHighlightStrength,
+                    rimBrightness = 1f,
+                    shadowScale = config.glassShadowDepth,
+                    rimWidthScale = 2.0f,
+                    forcedRimColor = arrowTint
+                )
+                "solid_accent" -> CrystalKeyDrawable(
+                    cornerRadiusPx = cornerDp * density,
+                    shadowPx = 2.6f * density,
+                    tint = arrowTint,
+                    pressed = false,
+                    tintAlpha = 0.12f,
+                    highlightStrength = 0.75f,
+                    rimBrightness = 0.85f,
+                    shadowScale = config.glassShadowDepth,
+                    solidFillAlpha = 0.76f
+                )
+                else -> CrystalKeyDrawable(
+                    cornerRadiusPx = cornerDp * density,
+                    shadowPx = 2.2f * density,
+                    tint = arrowTint,
+                    pressed = false,
+                    tintAlpha = config.glassTintStrength,
+                    highlightStrength = config.glassHighlightStrength,
+                    rimBrightness = config.glassRimBrightness.coerceAtLeast(0.35f),
+                    shadowScale = config.glassShadowDepth
+                )
+            }
+            isEnter && glassActive && config.glassEnter -> CrystalKeyDrawable(
+                cornerRadiusPx = cornerDp * density,
+                shadowPx = 2.2f * density,
+                tint = glassTint,
+                pressed = false,
+                tintAlpha = (config.glassTintStrength + 0.18f).coerceAtMost(0.55f),
+                highlightStrength = config.glassHighlightStrength,
+                rimBrightness = (config.glassRimBrightness + 0.35f).coerceAtMost(1f),
+                shadowScale = config.glassShadowDepth,
+                rimWidthScale = 1.5f,
+                forcedRimColor = glassTint
+            )
+            glassActive && (!isSpacebar || config.glassSpacebar) -> CrystalKeyDrawable(
+                cornerRadiusPx = cornerDp * density,
+                shadowPx = 1.8f * density,
+                tint = glassTint,
+                pressed = false,
+                tintAlpha = if (isFunctional) config.glassTintStrength + 0.06f else config.glassTintStrength,
+                highlightStrength = config.glassHighlightStrength,
+                rimBrightness = config.glassRimBrightness,
+                shadowScale = config.glassShadowDepth
+            )
+            else -> null
+        }
+    }
+
+    val fgColor = when {
+        isArrow && config.arrowVisibilityStyle == "solid_accent" -> Color(0xFF061018)
+        isArrow && config.arrowUseCustomColor -> Color(
+            red = (((arrowTint shr 16) and 0xFF) + 255) / 510f,
+            green = (((arrowTint shr 8) and 0xFF) + 255) / 510f,
+            blue = ((arrowTint and 0xFF) + 255) / 510f,
+            alpha = config.arrowIconBrightness.coerceIn(0.6f, 1f)
+        )
+        else -> Color.White
+    }
+
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(cornerDp.dp))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        if (photoBmp != null) {
+            Image(
+                bitmap = photoBmp.asImageBitmap(),
+                contentDescription = label,
+                contentScale = ContentScale.Crop,
+                alpha = config.keyPhotoOpacity,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+        if (drawable != null && (photoBmp == null || config.keyPhotoGlassOverlay)) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                drawIntoCanvas { canvas ->
+                    drawable.setBounds(0, 0, size.width.roundToInt(), size.height.roundToInt())
+                    drawable.draw(canvas.nativeCanvas)
+                }
+            }
+        } else if (drawable == null && photoBmp == null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(if (isEnter) Color(glassTint).copy(alpha = 0.78f) else Color.White.copy(alpha = 0.14f))
+            )
+        }
+        if (photoBmp == null || config.keyPhotoShowLabel) {
+            Text(
+                text = if (isSpacebar) "SPACE" else label,
+                color = fgColor,
+                fontSize = when {
+                    isSpacebar -> 7.sp
+                    label.length > 2 -> 7.sp
+                    isArrow -> 11.sp
+                    else -> 10.sp
+                },
+                fontWeight = if (isArrow || isEnter) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun PresetsTab(current: StudioDesignConfig, onApply: (StudioPreset) -> Unit) {
+    Text(
+        "Tap a preset to instantly restyle keys, spacing, split divider & sound — then fine-tune any tab!",
+        fontSize = 12.sp,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    StudioPresets.all.forEach { preset ->
+        val isMatch = current.splitDividerStyle == preset.config.splitDividerStyle &&
+                current.soundPack == preset.config.soundPack &&
+                current.glassTintColor == preset.config.glassTintColor &&
+                current.glassAllLetters == preset.config.glassAllLetters
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .clickable { onApply(preset) },
+            color = if (isMatch) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+            shape = RoundedCornerShape(14.dp)
+        ) {
+            Row(
+                modifier = Modifier.padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(Brush.linearGradient(listOf(Color(preset.accentHex), Color(preset.secondaryHex))))
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(preset.name, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                    Text(preset.description, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (isMatch) {
+                    Icon(Icons.Default.Check, contentDescription = "Active", tint = MaterialTheme.colorScheme.primary)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SpacingTab(config: StudioDesignConfig, onUpdate: (StudioDesignConfig) -> Unit) {
+    StudioSlider("Gap left of Delete key", "${config.deleteLeftGapDp.roundToInt()} dp", config.deleteLeftGapDp, 0f..28f) {
+        onUpdate(config.copy(deleteLeftGapDp = it))
+    }
+    StudioSlider("Space above Spacebar", "${config.spacebarTopGapDp.roundToInt()} dp", config.spacebarTopGapDp, 0f..32f) {
+        onUpdate(config.copy(spacebarTopGapDp = it))
+    }
+    StudioSlider("Letter row height", "${(config.rowHeightScale * 100).roundToInt()}%", config.rowHeightScale, 0.85f..1.40f) {
+        onUpdate(config.copy(rowHeightScale = it))
+    }
+    StudioSlider("Arrow row height", "${(config.arrowRowHeightScale * 100).roundToInt()}%", config.arrowRowHeightScale, 0.7f..1.6f) {
+        onUpdate(config.copy(arrowRowHeightScale = it))
+    }
+    StudioSlider("Side gap between keys", "${(config.horizontalGapScale * 100).roundToInt()}%", config.horizontalGapScale, 0.5f..2.2f) {
+        onUpdate(config.copy(horizontalGapScale = it))
+    }
+    StudioSlider("Vertical gap between rows", "${(config.verticalGapScale * 100).roundToInt()}%", config.verticalGapScale, 0.5f..2.2f) {
+        onUpdate(config.copy(verticalGapScale = it))
+    }
+}
+
+@Composable
+private fun GlassTab(config: StudioDesignConfig, onUpdate: (StudioDesignConfig) -> Unit) {
+    StudioSwitch("Crystal glass on ALL letters", "Clear body keeps your background photo untouched", config.glassAllLetters) {
+        onUpdate(config.copy(glassAllLetters = it))
+    }
+    if (config.glassAllLetters) {
+        StudioSwitch("Glass on Spacebar", "Matches letter keys with water-drop shine", config.glassSpacebar) {
+            onUpdate(config.copy(glassSpacebar = it))
+        }
+        StudioSwitch("Glass on Enter key", "Glowing accented crystal Enter button", config.glassEnter) {
+            onUpdate(config.copy(glassEnter = it))
+        }
+        StudioSwitch("Readable letter shadow", "Adds soft dark shadow behind letters over bright photos", config.glassTextShadow) {
+            onUpdate(config.copy(glassTextShadow = it))
+        }
+        StudioSwitch("Use theme accent color", "Turn off to pick any custom glass color below", config.useThemeAccentForGlass) {
+            onUpdate(config.copy(useThemeAccentForGlass = it))
+        }
+        if (!config.useThemeAccentForGlass) {
+            ColorSwatchRow("Glass accent color", config.glassTintColor) {
+                onUpdate(config.copy(glassTintColor = it))
+            }
+        }
+        StudioSlider("Tint strength (clear ↔ colored)", "${(config.glassTintStrength * 100).roundToInt()}%", config.glassTintStrength, 0f..0.42f) {
+            onUpdate(config.copy(glassTintStrength = it))
+        }
+        StudioSlider("Water-drop shine & sparkle", "${(config.glassHighlightStrength * 100).roundToInt()}%", config.glassHighlightStrength, 0f..1f) {
+            onUpdate(config.copy(glassHighlightStrength = it))
+        }
+        StudioSlider("Key edge / rim brightness", "${(config.glassRimBrightness * 100).roundToInt()}%", config.glassRimBrightness, 0f..1f) {
+            onUpdate(config.copy(glassRimBrightness = it))
+        }
+        StudioSlider("Raised shadow depth", "${(config.glassShadowDepth * 100).roundToInt()}%", config.glassShadowDepth, 0f..1.5f) {
+            onUpdate(config.copy(glassShadowDepth = it))
+        }
+        StudioSlider("Corner roundness", "${config.glassCornerRadiusDp.roundToInt()} dp", config.glassCornerRadiusDp, 2f..22f) {
+            onUpdate(config.copy(glassCornerRadiusDp = it))
+        }
+    }
+}
+
+@Composable
+private fun ArrowsTab(config: StudioDesignConfig, onUpdate: (StudioDesignConfig) -> Unit) {
+    Text("Bottom Arrow Row Style", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+    val styles = listOf(
+        "crystal" to "Clear Glass",
+        "crystal_bold" to "Bold Crystal",
+        "neon_rim" to "Neon Rim",
+        "solid_accent" to "Solid Pop"
+    )
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        styles.forEach { (id, label) ->
+            FilterChip(
+                selected = config.arrowVisibilityStyle == id,
+                onClick = { onUpdate(config.copy(arrowVisibilityStyle = id)) },
+                label = { Text(label) }
+            )
+        }
+    }
+    StudioSwitch("Custom arrow color", "Make bottom arrows pop with their own bright color", config.arrowUseCustomColor) {
+        onUpdate(config.copy(arrowUseCustomColor = it))
+    }
+    if (config.arrowUseCustomColor) {
+        ColorSwatchRow("Arrow color", config.arrowAccentColor) {
+            onUpdate(config.copy(arrowAccentColor = it))
+        }
+    }
+    StudioSlider("Arrow icon brightness", "${(config.arrowIconBrightness * 100).roundToInt()}%", config.arrowIconBrightness, 0.6f..1.0f) {
+        onUpdate(config.copy(arrowIconBrightness = it))
+    }
+}
+
+@Composable
+private fun DividerTab(
+    config: StudioDesignConfig,
+    mediaVersion: Int,
+    onUpdate: (StudioDesignConfig) -> Unit,
+    onPickDividerPhoto: () -> Unit,
+    onRemoveDividerPhoto: () -> Unit
+) {
+    val context = LocalContext.current
+    val hasPhoto = remember(mediaVersion) { StudioMediaStore.hasDividerPhoto(context) }
+
+    Text("Split Keyboard Divider Style", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+    Text("Shown right down the middle gap whenever you type in split portrait mode.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+    val styles = listOf(
+        "cyberdeck" to "Cyberdeck",
+        "fractured" to "Fractured",
+        "neon_rail" to "Neon Rail",
+        "minimal" to "Minimal",
+        "photo" to "Custom Photo",
+        "none" to "Off"
+    )
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        styles.forEach { (id, label) ->
+            FilterChip(
+                selected = config.splitDividerStyle == id,
+                onClick = { onUpdate(config.copy(splitDividerStyle = id)) },
+                label = { Text(label) }
+            )
+        }
+    }
+
+    if (config.splitDividerStyle != "none") {
+        ColorSwatchRow("Primary accent", config.splitDividerColor) {
+            onUpdate(config.copy(splitDividerColor = it))
+        }
+        ColorSwatchRow("Secondary accent", config.splitDividerSecondaryColor) {
+            onUpdate(config.copy(splitDividerSecondaryColor = it))
+        }
+        StudioSlider("Neon glow intensity", "${(config.splitDividerGlow * 100).roundToInt()}%", config.splitDividerGlow, 0f..1f) {
+            onUpdate(config.copy(splitDividerGlow = it))
+        }
+        StudioSlider("Divider width in gap", "${(config.splitDividerWidthFraction * 100).roundToInt()}%", config.splitDividerWidthFraction, 0.25f..1f) {
+            onUpdate(config.copy(splitDividerWidthFraction = it))
+        }
+
+        Spacer(Modifier.height(4.dp))
+        Text("Custom Divider Graphic", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Button(onClick = onPickDividerPhoto, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(if (hasPhoto) "Change Graphic" else "Pick Divider Photo")
+            }
+            if (hasPhoto) {
+                IconButton(onClick = onRemoveDividerPhoto) {
+                    Icon(Icons.Default.Delete, contentDescription = "Remove divider graphic")
+                }
+            }
+        }
+        if (hasPhoto || config.splitDividerStyle == "photo") {
+            StudioSlider("Photo opacity", "${(config.splitDividerPhotoOpacity * 100).roundToInt()}%", config.splitDividerPhotoOpacity, 0.15f..1f) {
+                onUpdate(config.copy(splitDividerPhotoOpacity = it))
+            }
+            StudioSwitch("Neon frame around graphic", "Outlines your divider photo with the glowing gradient", config.splitDividerPhotoFrame) {
+                onUpdate(config.copy(splitDividerPhotoFrame = it))
+            }
+        }
+    }
+}
+
+@Composable
+private fun PhotosTab(
+    config: StudioDesignConfig,
+    mediaVersion: Int,
+    customKeyInput: String,
+    onCustomKeyInputChange: (String) -> Unit,
+    onUpdate: (StudioDesignConfig) -> Unit,
+    onPickKeyPhoto: (String) -> Unit,
+    onRemoveKeyPhoto: (String) -> Unit
+) {
+    val context = LocalContext.current
+    val existingIds = remember(mediaVersion) { StudioMediaStore.listCustomKeyIds(context) }
+
+    Text(
+        "Put a custom photo on ANY key! Big photos are automatically resized small so typing stays buttery fast.",
+        fontSize = 12.sp,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+
+    StudioSlider("Key photo opacity", "${(config.keyPhotoOpacity * 100).roundToInt()}%", config.keyPhotoOpacity, 0.2f..1f) {
+        onUpdate(config.copy(keyPhotoOpacity = it))
+    }
+    StudioSwitch("Keep letter/icon visible", "Draws the key label right on top of your photo", config.keyPhotoShowLabel) {
+        onUpdate(config.copy(keyPhotoShowLabel = it))
+    }
+    StudioSwitch("Glass shine over key photos", "Makes your photo look sealed inside a crystal water-drop cap!", config.keyPhotoGlassOverlay) {
+        onUpdate(config.copy(keyPhotoGlassOverlay = it))
+    }
+
+    Text("Quick Pick Special Key", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+    val specialKeys = listOf(
+        "space" to "Spacebar",
+        "enter" to "Enter",
+        "delete" to "Delete",
+        "shift" to "Shift",
+        "symbol" to "?123",
+        "arrow_up" to "▲ Up",
+        "arrow_down" to "▼ Down",
+        "arrow_left" to "◀ Left",
+        "arrow_right" to "▶ Right"
+    )
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        specialKeys.forEach { (id, label) ->
+            OutlinedButton(onClick = { onPickKeyPhoto(id) }) {
+                Text(label, fontSize = 12.sp)
+            }
+        }
+    }
+
+    Spacer(Modifier.height(4.dp))
+    Text("Any Letter or Symbol Key", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(
+            value = customKeyInput,
+            onValueChange = { if (it.length <= 2) onCustomKeyInputChange(it) },
+            label = { Text("Type a key (e.g. A, Z, ?)") },
+            singleLine = true,
+            modifier = Modifier.weight(1f)
+        )
+        Button(
+            onClick = {
+                val id = StudioMediaStore.keyIdForSingleLabel(customKeyInput)
+                onPickKeyPhoto(id)
+            },
+            enabled = customKeyInput.isNotBlank()
+        ) {
+            Text("Pick Photo")
+        }
+    }
+
+    if (existingIds.isNotEmpty()) {
+        Spacer(Modifier.height(6.dp))
+        Text("Customized Keys (${existingIds.size})", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+        existingIds.forEach { id ->
+            val bmp = remember(id, mediaVersion) { StudioMediaStore.getKeyBitmap(context, id) }
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+            ) {
+                Row(
+                    modifier = Modifier.padding(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (bmp != null) {
+                        Image(
+                            bitmap = bmp.asImageBitmap(),
+                            contentDescription = id,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.size(34.dp).clip(RoundedCornerShape(8.dp))
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        StudioMediaStore.displayNameForKeyId(id),
+                        modifier = Modifier.weight(1f),
+                        fontWeight = FontWeight.Medium
+                    )
+                    TextButton(onClick = { onPickKeyPhoto(id) }) { Text("Change") }
+                    IconButton(onClick = { onRemoveKeyPhoto(id) }) {
+                        Icon(Icons.Default.Delete, contentDescription = "Remove")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SoundsTab(
+    config: StudioDesignConfig,
+    onUpdate: (StudioDesignConfig) -> Unit,
+    onTestPack: (String, Int) -> Unit
+) {
+    Text(
+        "Satisfying low-latency tap sounds with distinct tones for Space, Enter, and Delete. (Respects your phone's silent mode.)",
+        fontSize = 12.sp,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    StudioSlider("Sound volume", "${(config.soundVolume * 100).roundToInt()}%", config.soundVolume, 0f..1f) {
+        onUpdate(config.copy(soundVolume = it))
+    }
+    StudioSwitch("Natural micro pitch variation", "Tiny organic shift per tap so fast typing never sounds robotic", config.soundPitchJitter) {
+        onUpdate(config.copy(soundPitchJitter = it))
+    }
+
+    StudioSoundManager.packs.forEach { pack ->
+        val selected = config.soundPack == pack.id
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .clickable {
+                    onUpdate(config.copy(soundPack = pack.id))
+                    if (pack.id != "off" && pack.id != "system") {
+                        onTestPack(pack.id, 'a'.code)
+                    }
+                },
+            color = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
+            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+            shape = RoundedCornerShape(14.dp)
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(pack.name, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                    Text(pack.description, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (pack.id != "off" && pack.id != "system") {
+                    IconButton(onClick = { onTestPack(pack.id, 'a'.code) }) {
+                        Icon(Icons.Default.PlayArrow, contentDescription = "Test sound")
+                    }
+                }
+                if (selected) {
+                    Icon(Icons.Default.Check, contentDescription = "Selected", tint = MaterialTheme.colorScheme.primary)
+                }
+            }
+        }
+    }
+
+    if (config.soundPack != "off" && config.soundPack != "system") {
+        Spacer(Modifier.height(2.dp))
+        Text("Test each key tone", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("Letter" to 'a'.code, "Space" to 32, "Enter" to 10, "Delete" to -5).forEach { (label, code) ->
+                OutlinedButton(
+                    onClick = { onTestPack(config.soundPack, code) },
+                    modifier = Modifier.weight(1f),
+                    contentPadding = ButtonDefaults.TextButtonContentPadding
+                ) {
+                    Text(label, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StudioSlider(
+    title: String,
+    valueText: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    onChange: (Float) -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(title, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Text(valueText, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+        }
+        Slider(value = value, onValueChange = onChange, valueRange = range)
+    }
+}
+
+@Composable
+private fun StudioSwitch(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCheckedChange(!checked) }
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Text(subtitle, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+private fun ColorSwatchRow(title: String, selectedColor: Int, onPick: (Int) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(title, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            StudioAccentSwatches.forEach { (name, colorInt) ->
+                val selected = colorInt == selectedColor
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(Color(colorInt))
+                        .border(
+                            width = if (selected) 2.5.dp else 1.dp,
+                            color = if (selected) MaterialTheme.colorScheme.onSurface else Color.White.copy(alpha = 0.35f),
+                            shape = CircleShape
+                        )
+                        .clickable { onPick(colorInt) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (selected) {
+                        val lum = (0.299 * ((colorInt shr 16) and 0xFF) + 0.587 * ((colorInt shr 8) and 0xFF) + 0.114 * (colorInt and 0xFF)) / 255.0
+                        Icon(
+                            Icons.Default.Check,
+                            contentDescription = name,
+                            tint = if (lum > 0.6) Color.Black else Color.White,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

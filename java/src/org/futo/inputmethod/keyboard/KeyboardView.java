@@ -39,6 +39,10 @@ import org.futo.inputmethod.latin.uix.DynamicThemeProvider;
 import org.futo.inputmethod.latin.R;
 import org.futo.inputmethod.latin.common.Constants;
 import org.futo.inputmethod.latin.uix.theme.KeyDrawingConfiguration;
+import org.futo.inputmethod.latin.uix.studio.StudioConfigStore;
+import org.futo.inputmethod.latin.uix.studio.StudioDesignConfig;
+import org.futo.inputmethod.latin.uix.studio.StudioMediaStore;
+import org.futo.inputmethod.latin.uix.studio.StudioSplitDividerRenderer;
 import org.futo.inputmethod.latin.uix.theme.KeyOutline;
 import org.futo.inputmethod.latin.utils.TypefaceUtils;
 
@@ -348,6 +352,7 @@ public class KeyboardView extends View {
             }
         }
 
+        StudioSplitDividerRenderer.draw(canvas, keyboard, getPaddingLeft(), getPaddingTop(), getContext());
         mInvalidatedKeys.clear();
         mInvalidateAllKeys = false;
     }
@@ -399,11 +404,13 @@ public class KeyboardView extends View {
 
 
         final Drawable background = kdc.getBackground();
-        if (background != null) {
+        final StudioDesignConfig studioCfg = StudioConfigStore.get(getContext());
+        final boolean drewPhoto = StudioMediaStore.drawKeyPhotoIfPresent(
+                getContext(), key, canvas, drawOffsetAndSize.right, drawOffsetAndSize.bottom);
+        if (background != null && (!drewPhoto || studioCfg.getKeyPhotoGlassOverlay())) {
             onDrawKeyBackground(key, canvas, background, drawOffsetAndSize.right, drawOffsetAndSize.bottom);
         }
-
-        if(Color.alpha(kdc.getTextColor()) > 0) {
+        if (Color.alpha(kdc.getTextColor()) > 0 && (!drewPhoto || studioCfg.getKeyPhotoShowLabel())) {
             onDrawKeyTopVisuals(key, canvas, paint, params, kdc, drawOffsetAndSize.right, drawOffsetAndSize.bottom);
         }
 

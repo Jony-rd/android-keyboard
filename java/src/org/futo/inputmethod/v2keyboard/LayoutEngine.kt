@@ -10,6 +10,7 @@ import org.futo.inputmethod.keyboard.internal.KeyboardParams
 import org.futo.inputmethod.latin.R
 import org.futo.inputmethod.latin.common.Constants
 import org.futo.inputmethod.latin.uix.DynamicThemeProvider
+import org.futo.inputmethod.latin.uix.studio.StudioConfigStore
 import org.futo.inputmethod.latin.uix.actions.throwIfDebug
 import kotlin.math.floor
 import kotlin.math.roundToInt
@@ -25,7 +26,7 @@ val EPS = 1e-5.toFloat()
 // ^^^ gap     gap ^^^
 sealed class LayoutEntry(val widthPx: Float) {
     class Key(val data: ComputedKeyData, widthPx: Float, val rowSpan: Int = 1, val heightOverride: Float? = null) : LayoutEntry(widthPx)
-    class Gap(widthPx: Float): LayoutEntry(widthPx)
+    class Gap(widthPx: Float, val expandHitbox: Boolean = true): LayoutEntry(widthPx)
 }
 
 // Split a row into two, for split keyboard layouts.
@@ -112,8 +113,9 @@ data class LayoutEngine(
     val params: KeyboardParams,
     val layoutParams: LayoutParams
 ) {
-    val horizontalGap = layoutParams.gap
-    val verticalGap = layoutParams.gap * 2
+    private val studioCfg = StudioConfigStore.get(context)
+    val horizontalGap = layoutParams.gap * studioCfg.horizontalGapScale
+    val verticalGap = layoutParams.gap * 2 * studioCfg.verticalGapScale
 
     val effectiveRows = keyboard.getEffectiveRows(params.mId.mNumberRowMode)
 
@@ -139,26 +141,29 @@ data class LayoutEngine(
     }
 
     private val density = context.resources.displayMetrics.density
+    private val deleteLeftGapPx = studioCfg.deleteLeftGapDp * density
+    private val spacebarTopGapPx = studioCfg.spacebarTopGapDp * density
 
 
     private val totalRowHeight = params.mId.mHeight.toFloat()
 
     private val horizontalGapPx = (horizontalGap.value * density)
     private val verticalGapPx = (verticalGap.value * density)
+    private val rowWeightSum = rows.filter { !it.isBottomRow }.sumOf {
+        if (it === ArrowRow) it.rowHeight * studioCfg.arrowRowHeightScale else it.rowHeight
+    }
+    private val effectiveTotalRowHeight = (totalRowHeight - spacebarTopGapPx).coerceAtLeast(100.0f)
+    private fun computeRowHeight(): Double {
+        val normalKeyboardHeight = effectiveTotalRowHeight
+        return when(keyboard.bottomRowHeightMode) {
+            BottomRowHeightMode.Fixed -> ((normalKeyboardHeight - layoutParams.standardRowHeight) / rowWeightSum.coerceAtLeast(0.5))
+            BottomRowHeightMode.Flexible -> (normalKeyboardHeight) / (rowWeightSum + rows.filter { it.isBottomRow }.sumOf { it.rowHeight }).coerceAtLeast(0.5)
+        }
+    }
     private val rowHeightPx = computeRowHeight()
     private val bottomRowHeightPx = when(keyboard.bottomRowHeightMode) {
         BottomRowHeightMode.Fixed -> layoutParams.standardRowHeight
         BottomRowHeightMode.Flexible -> rowHeightPx
-    }
-
-    private fun computeRowHeight(): Double {
-        val normalKeyboardHeight = totalRowHeight
-
-        // divide by total row height
-        return when(keyboard.bottomRowHeightMode) {
-            BottomRowHeightMode.Fixed -> ((normalKeyboardHeight - layoutParams.standardRowHeight) / rows.filter { !it.isBottomRow }.sumOf { it.rowHeight })
-            BottomRowHeightMode.Flexible -> (normalKeyboardHeight) / rows.sumOf { it.rowHeight }
-        }
     }
 
     private val isSplitLayout = layoutParams.size is SplitKeyboardSize
@@ -468,6 +473,8 @@ data class LayoutEngine(
         val computedRowWithWidths = computedRowWithoutWidths.mapIndexed { i, row ->
             val height = if(rows[i].isBottomRow) {
                 bottomRowHeightPx
+            } else if (rows[i] === ArrowRow) {
+                (rows[i].rowHeight * studioCfg.arrowRowHeightScale * rowHeightPx)
             } else {
                 (rows[i].rowHeight * rowHeightPx)
             }
@@ -734,8 +741,8 @@ data class LayoutEngine(
                 is LayoutEntry.Gap -> { }
                 is LayoutEntry.Key -> {
                     // Adding gaps is only applicable on unanchored keys on the correct side of the keyboard
-                    val leftGap = if(i < row.size / 2 && !entry.data.anchored) { row.getOrNull(i - 1) as? LayoutEntry.Gap } else { null }
-                    val rightGap = if(i >= row.size / 2 && !entry.data.anchored) { row.getOrNull(i + 1) as? LayoutEntry.Gap } else { null }
+                    val leftGap = if(i < row.size / 2 && !entry.data.anchored) { (row.getOrNull(i - 1) as? LayoutEntry.Gap)?.takeIf { it.expandHitbox } } else { null }
+                    val rightGap = if(i >= row.size / 2 && !entry.data.anchored) { (row.getOrNull(i + 1) as? LayoutEntry.Gap)?.takeIf { it.expandHitbox } } else { null }
 
                     val keyHeight = entry.heightOverride?.roundToInt() ?: height
                     addKey(idx, colNum, entry.data, currentX.roundToInt(), y, entry.widthPx.roundToInt(), keyHeight, leftGap, rightGap)
@@ -757,24 +764,55 @@ data class LayoutEngine(
         addRow(idx, row, startingOffset, y, height)
     }
 
+    private fun applyDeleteLeftGap(entries: List<LayoutEntry>, isRightSplitHalf: Boolean): List<LayoutEntry> {
+        if (deleteLeftGapPx <= 0.5f) return entries
+        val delIdx = entries.indexOfFirst { it is LayoutEntry.Key && it.data.code == Constants.CODE_DELETE }
+        if (delIdx <= 0) return entries
+
+        val spacer = LayoutEntry.Gap(deleteLeftGapPx, expandHitbox = false)
+        val out = entries.toMutableList()
+        if (isRightSplitHalf) {
+            out.add(delIdx, spacer)
+            return out
+        }
+        val origWidth = entries.sumOf { it.widthPx.toDouble() }.toFloat()
+        if (origWidth <= deleteLeftGapPx * 2f) return entries
+        val scale = ((origWidth - deleteLeftGapPx) / origWidth).coerceIn(0.75f, 1.0f)
+        return buildList {
+            for (i in entries.indices) {
+                if (i == delIdx) add(spacer)
+                val e = entries[i]
+                add(
+                    when (e) {
+                        is LayoutEntry.Key -> LayoutEntry.Key(e.data, e.widthPx * scale, e.rowSpan, e.heightOverride)
+                        is LayoutEntry.Gap -> LayoutEntry.Gap(e.widthPx * scale, e.expandHitbox)
+                    }
+                )
+            }
+        }
+    }
     private fun addRow(idx: Int, row: LayoutRow, y: Int) {
         if(isSplitLayout && row.splittable) {
             val splitRows = row.entries.splitRow()
-
-            addRowAlignLeft(idx, splitRows.first,   y, row.height.toInt())
-            addRowAlignRight(idx, splitRows.second, y, row.height.toInt())
+            val leftW = splitRows.first.sumOf { it.widthPx.toDouble() }.toFloat()
+            val rightW = splitRows.second.sumOf { it.widthPx.toDouble() }.toFloat()
+            val maxSafeSplitGap = ((params.mId.mWidth - leftW - rightW) * 0.45f).coerceAtLeast(0.0f)
+            val useSafeScale = deleteLeftGapPx > maxSafeSplitGap
+            addRowAlignLeft(idx, splitRows.first, y, row.height.toInt())
+            addRowAlignRight(idx, applyDeleteLeftGap(splitRows.second, isRightSplitHalf = !useSafeScale), y, row.height.toInt())
         } else {
-            addRowAlignLeft(idx, row.entries, y, row.height.toInt())
+            addRowAlignLeft(idx, applyDeleteLeftGap(row.entries, isRightSplitHalf = false), y, row.height.toInt())
         }
     }
-
     private fun addKeys(rows: List<LayoutRow>): Int {
         var currentY = 0.0f
         rows.forEachIndexed { i, row ->
+            if (this.rows.getOrNull(i)?.isBottomRow == true && spacebarTopGapPx > 0.5f) {
+                currentY += spacebarTopGapPx
+            }
             addRow(i, row, currentY.toInt())
             currentY += row.height
         }
-
         return currentY.roundToInt()
     }
 

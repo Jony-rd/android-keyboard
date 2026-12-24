@@ -24,6 +24,7 @@ import android.view.View;
 
 import org.futo.inputmethod.latin.common.Constants;
 import org.futo.inputmethod.latin.settings.SettingsValues;
+import org.futo.inputmethod.latin.uix.studio.StudioSoundManager;
 
 /**
  * This class gathers audio feedback and haptic feedback functions.
@@ -32,6 +33,7 @@ import org.futo.inputmethod.latin.settings.SettingsValues;
  * complexity of settings and the like.
  */
 public final class AudioAndHapticFeedbackManager {
+    private Context mContext;
     private AudioManager mAudioManager;
     private Vibrator mVibrator;
 
@@ -54,6 +56,7 @@ public final class AudioAndHapticFeedbackManager {
     }
 
     private void initInternal(final Context context) {
+        mContext = context.getApplicationContext();
         mAudioManager = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
         mVibrator = (Vibrator) context.getSystemService(Context.VIBRATOR_SERVICE);
     }
@@ -88,6 +91,9 @@ public final class AudioAndHapticFeedbackManager {
             return;
         }
         if (!mSoundOn) {
+            return;
+        }
+        if (mContext != null && StudioSoundManager.tryPlayKeySound(mContext, code, mSettingsValues.mKeypressSoundVolume)) {
             return;
         }
         final int sound;
