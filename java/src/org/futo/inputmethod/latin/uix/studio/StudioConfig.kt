@@ -47,11 +47,12 @@ data class StudioDesignConfig(
     val glassTextShadow: Boolean = true,
 
     // Bottom cursor arrow row visibility
-    // "crystal", "crystal_bold", "neon_rim", "solid_accent"
+    // "crystal", "crystal_bold", "neon_rim", "glow_glass", "solid_accent"
     val arrowVisibilityStyle: String = "neon_rim",
     val arrowUseCustomColor: Boolean = true,
     val arrowAccentColor: Int = 0xFF22D3EE.toInt(),
     val arrowIconBrightness: Float = 1.0f,
+    val arrowApplyToDelete: Boolean = true,
 
     // Portrait split keyboard divider
     // "cyberdeck", "fractured", "neon_rail", "minimal", "photo", "none"
@@ -69,6 +70,10 @@ data class StudioDesignConfig(
     val topBarFullWidth: Boolean = true,
     val topBarUseDividerColor: Boolean = true,
     val topBarAccentColor: Int = 0xFF00F0FF.toInt(),
+
+    // Live animated GIF / photo keyboard background
+    val liveBgEnabled: Boolean = true,
+    val liveBgDimAlpha: Float = 0.28f,
 
     // Custom photo on individual keys
     val keyPhotoOpacity: Float = 0.90f,
@@ -93,7 +98,8 @@ data class StudioDesignConfig(
         glassRimBrightness = glassRimBrightness.coerceIn(0f, 1.0f),
         glassShadowDepth = glassShadowDepth.coerceIn(0f, 1.6f),
         glassCornerRadiusDp = glassCornerRadiusDp.coerceIn(2f, 24f),
-        arrowIconBrightness = arrowIconBrightness.coerceIn(0.5f, 1.5f),
+        arrowIconBrightness = arrowIconBrightness.coerceIn(0.6f, 1.0f),
+        liveBgDimAlpha = liveBgDimAlpha.coerceIn(0f, 0.85f),
         splitDividerGlow = splitDividerGlow.coerceIn(0f, 1.0f),
         splitDividerWidthFraction = splitDividerWidthFraction.coerceIn(0.25f, 1.2f),
         splitDividerPhotoOpacity = splitDividerPhotoOpacity.coerceIn(0.1f, 1.0f),
@@ -114,6 +120,8 @@ data class StudioDesignConfig(
                 neverSquishLettersForDelete = this.neverSquishLettersForDelete,
                 sizeLocked = this.sizeLocked,
                 keepSpacingOnPreset = this.keepSpacingOnPreset,
+                liveBgEnabled = this.liveBgEnabled,
+                liveBgDimAlpha = this.liveBgDimAlpha,
                 soundPack = this.soundPack,
                 soundVolume = this.soundVolume,
                 soundPitchJitter = this.soundPitchJitter

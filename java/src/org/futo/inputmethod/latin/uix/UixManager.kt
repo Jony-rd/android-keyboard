@@ -57,6 +57,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -84,6 +85,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
@@ -138,6 +140,9 @@ import org.futo.inputmethod.latin.uix.settings.DataStoreCacheProvider
 import org.futo.inputmethod.latin.uix.settings.pages.ActionBarDisplayedSetting
 import org.futo.inputmethod.latin.uix.settings.pages.InlineAutofillSetting
 import org.futo.inputmethod.latin.uix.settings.useDataStore
+import org.futo.inputmethod.latin.uix.studio.StudioConfigStore
+import org.futo.inputmethod.latin.uix.studio.StudioLiveBackgroundView
+import org.futo.inputmethod.latin.uix.studio.StudioMediaStore
 import org.futo.inputmethod.latin.uix.theme.KeyboardSurfaceShaderBackground
 import org.futo.inputmethod.latin.uix.theme.Typography
 import org.futo.inputmethod.latin.uix.theme.UixThemeAuto
@@ -215,6 +220,22 @@ fun BoxScope.KeyboardBackground(
     computedSize: ComputedKeyboardSize? = null,
     useThumbnail: Boolean = false,
 ) {
+    val bgCtx = LocalContext.current
+    remember(bgCtx) { StudioConfigStore.get(bgCtx) }
+    val studioBgCfg = StudioConfigStore.state.collectAsState().value
+    val studioMediaVer = StudioMediaStore.version.collectAsState().value
+    val liveBgFile = if (!useThumbnail && studioBgCfg.liveBgEnabled) {
+        remember(studioMediaVer, studioBgCfg.liveBgEnabled) { StudioMediaStore.getLiveBackgroundFile(bgCtx) }
+    } else null
+    if (liveBgFile != null) {
+        StudioLiveBackgroundView(
+            file = liveBgFile,
+            dimAlpha = studioBgCfg.liveBgDimAlpha,
+            reloadKey = studioMediaVer,
+            modifier = Modifier.matchParentSize()
+        )
+        return
+    }
     val backgroundBrush = colorScheme.keyboardBackgroundGradient ?: SolidColor(colorScheme.keyboardSurface)
     val advanced = colorScheme.extended.advancedThemeOptions
 

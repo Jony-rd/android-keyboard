@@ -39,6 +39,7 @@ import org.futo.inputmethod.latin.uix.DynamicThemeProvider;
 import org.futo.inputmethod.latin.R;
 import org.futo.inputmethod.latin.common.Constants;
 import org.futo.inputmethod.latin.uix.theme.KeyDrawingConfiguration;
+import org.futo.inputmethod.latin.uix.studio.StudioArrowKeyHelper;
 import org.futo.inputmethod.latin.uix.studio.StudioConfigStore;
 import org.futo.inputmethod.latin.uix.studio.StudioDesignConfig;
 import org.futo.inputmethod.latin.uix.studio.StudioMediaStore;
@@ -403,15 +404,29 @@ public class KeyboardView extends View {
         canvas.translate(drawOffsetAndSize.left, drawOffsetAndSize.top);
 
 
-        final Drawable background = kdc.getBackground();
         final StudioDesignConfig studioCfg = StudioConfigStore.get(getContext());
+        final boolean overrideArrowStyle = StudioArrowKeyHelper.appliesToKey(key, studioCfg);
+        final int fallbackPrimary = 0xFF22D3EE;
+        final Drawable background = overrideArrowStyle
+                ? StudioArrowKeyHelper.buildDrawable(
+                        studioCfg, getResources().getDisplayMetrics().density, fallbackPrimary, key.isCurrentlyPressed())
+                : kdc.getBackground();
+        final Integer fgOverride = overrideArrowStyle
+                ? StudioArrowKeyHelper.resolveForegroundColor(studioCfg, fallbackPrimary, 0xFFFFFFFF)
+                : null;
         final boolean drewPhoto = StudioMediaStore.drawKeyPhotoIfPresent(
                 getContext(), key, canvas, drawOffsetAndSize.right, drawOffsetAndSize.bottom);
+        if (overrideArrowStyle && !drewPhoto) {
+            StudioArrowKeyHelper.drawBackdropIfNeeded(
+                    canvas, drawOffsetAndSize.right, drawOffsetAndSize.bottom,
+                    studioCfg, getResources().getDisplayMetrics().density, fallbackPrimary);
+        }
         if (background != null && (!drewPhoto || studioCfg.getKeyPhotoGlassOverlay())) {
             onDrawKeyBackground(key, canvas, background, drawOffsetAndSize.right, drawOffsetAndSize.bottom);
         }
-        if (Color.alpha(kdc.getTextColor()) > 0 && (!drewPhoto || studioCfg.getKeyPhotoShowLabel())) {
-            onDrawKeyTopVisuals(key, canvas, paint, params, kdc, drawOffsetAndSize.right, drawOffsetAndSize.bottom);
+        final int effectiveAlpha = fgOverride != null ? Color.alpha(fgOverride) : Color.alpha(kdc.getTextColor());
+        if (effectiveAlpha > 0 && (!drewPhoto || studioCfg.getKeyPhotoShowLabel())) {
+            onDrawKeyTopVisuals(key, canvas, paint, params, kdc, drawOffsetAndSize.right, drawOffsetAndSize.bottom, fgOverride);
         }
 
         canvas.translate(-drawOffsetAndSize.left, -drawOffsetAndSize.top);
@@ -449,7 +464,7 @@ public class KeyboardView extends View {
     // Draw key top visuals.
     protected void onDrawKeyTopVisuals(@Nonnull final Key key, @Nonnull final Canvas canvas,
             @Nonnull final Paint paint, @Nonnull final KeyDrawParams params, @Nonnull final KeyDrawingConfiguration kdc,
-                                       final int keyWidth, final int keyHeight) {
+                                       final int keyWidth, final int keyHeight, @Nullable final Integer fgOverride) {
         final float centerX = keyWidth * 0.5f;
         final float centerY = keyHeight * 0.5f;
 
@@ -515,7 +530,7 @@ public class KeyboardView extends View {
                     paint.setStrokeWidth(0);
                 }
 
-                paint.setColor(kdc.getTextColor());
+                paint.setColor(fgOverride != null ? fgOverride : kdc.getTextColor());
                 // Set a drop shadow for the text if the shadow radius is positive value.
                 if (mKeyTextShadowRadius > 0.0f) {
                     paint.setShadowLayer(mKeyTextShadowRadius, 0.0f, 0.0f, params.mTextShadowColor);
@@ -627,7 +642,7 @@ public class KeyboardView extends View {
             }
             final int iconX = (keyWidth - iconWidth) / 2; // Align horizontally center.
 
-            icon.setTint(kdc.getTextColor());
+            icon.setTint(fgOverride != null ? fgOverride : kdc.getTextColor());
             drawIcon(canvas, icon, iconX, iconY, iconWidth, iconHeight);
         }
 

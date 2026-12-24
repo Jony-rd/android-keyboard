@@ -31,6 +31,7 @@ import org.futo.inputmethod.latin.R
 import org.futo.inputmethod.latin.uix.actions.AllActions
 import org.futo.inputmethod.latin.uix.actions.AllActionsMap
 import org.futo.inputmethod.latin.uix.theme.AdvancedThemeMatcher
+import org.futo.inputmethod.latin.uix.studio.StudioArrowKeyHelper
 import org.futo.inputmethod.latin.uix.studio.StudioConfigStore
 import org.futo.inputmethod.latin.uix.theme.CrystalKeyDrawable
 import org.futo.inputmethod.latin.uix.theme.KeyBackground
@@ -476,72 +477,14 @@ class BasicThemeProvider(val context: Context, val colorScheme: KeyboardColorSch
         val spaceCornerRadius = keyCornerRadius
         val actionKeyRadius = keyCornerRadius
 
-        val arrowTint = if (studioCfg.arrowUseCustomColor) studioCfg.arrowAccentColor else primary
-        val arrowFg = when {
-            studioCfg.arrowVisibilityStyle == "solid_accent" -> 0xFF061018.toInt()
-            studioCfg.arrowUseCustomColor -> {
-                val r = (studioCfg.arrowAccentColor shr 16) and 0xFF
-                val g = (studioCfg.arrowAccentColor shr 8) and 0xFF
-                val b = studioCfg.arrowAccentColor and 0xFF
-                Color(
-                    red = ((r + 255) / 2f / 255f).coerceIn(0f, 1f),
-                    green = ((g + 255) / 2f / 255f).coerceIn(0f, 1f),
-                    blue = ((b + 255) / 2f / 255f).coerceIn(0f, 1f),
-                    alpha = studioCfg.arrowIconBrightness.coerceIn(0.6f, 1.0f)
-                ).toArgb()
-            }
-            else -> onPrimary
-        }
-        val arrowStyle = when (studioCfg.arrowVisibilityStyle) {
-            "crystal_bold" -> makeCrystalStyle(
-                cornerRadius = keyCornerRadius,
-                foreground = arrowFg,
-                foregroundPressed = 0xFFFFFFFF.toInt(),
-                accent = arrowTint,
-                extraShadowDp = 1.6f,
-                tintAlpha = 0.24f,
-                highlightStrength = (studioCfg.glassHighlightStrength * 1.25f).coerceAtMost(1.0f),
-                rimBrightness = 1.0f,
-                shadowScale = (studioCfg.glassShadowDepth * 1.2f).coerceAtMost(1.5f),
-                rimWidthScale = 1.45f
-            )
-            "neon_rim" -> makeCrystalStyle(
-                cornerRadius = keyCornerRadius,
-                foreground = arrowFg,
-                foregroundPressed = 0xFFFFFFFF.toInt(),
-                accent = arrowTint,
-                extraShadowDp = 1.8f,
-                tintAlpha = 0.16f,
-                highlightStrength = (studioCfg.glassHighlightStrength * 1.15f).coerceAtMost(1.0f),
-                rimBrightness = 1.0f,
-                shadowScale = (studioCfg.glassShadowDepth * 1.15f).coerceAtMost(1.5f),
-                rimWidthScale = 2.0f,
-                forcedRimColor = arrowTint
-            )
-            "solid_accent" -> makeCrystalStyle(
-                cornerRadius = keyCornerRadius,
-                foreground = arrowFg,
-                foregroundPressed = 0xFFFFFFFF.toInt(),
-                accent = arrowTint,
-                extraShadowDp = 1.6f,
-                tintAlpha = 0.12f,
-                highlightStrength = 0.75f,
-                rimBrightness = 0.85f,
-                shadowScale = 1.1f,
-                solidFillAlpha = 0.76f
-            )
-            else -> makeCrystalStyle(
-                cornerRadius = keyCornerRadius,
-                foreground = onPrimary,
-                foregroundPressed = onPrimary,
-                accent = arrowTint,
-                extraShadowDp = 1.2f,
-                tintAlpha = studioCfg.glassTintStrength,
-                highlightStrength = studioCfg.glassHighlightStrength,
-                rimBrightness = studioCfg.glassRimBrightness.coerceAtLeast(0.35f),
-                shadowScale = studioCfg.glassShadowDepth
-            )
-        }
+        val arrowFg = StudioArrowKeyHelper.resolveForegroundColor(studioCfg, primary, onPrimary)
+        val densityVal = context.resources.displayMetrics.density
+        val arrowStyle = VisualStyleDescriptor(
+            backgroundDrawable = StudioArrowKeyHelper.buildDrawable(studioCfg, densityVal, primary, pressed = false),
+            foregroundColor = arrowFg,
+            backgroundDrawablePressed = StudioArrowKeyHelper.buildDrawable(studioCfg, densityVal, primary, pressed = true),
+            foregroundColorPressed = arrowFg
+        )
 
         val glassLetterFg = if (glassActive) 0xFFFFFFFF.toInt() else onKeyColor
 
