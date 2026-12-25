@@ -483,7 +483,7 @@ object StudioSplitDividerRenderer {
         cx: Float, cy: Float, w: Float,
         primary: Int, secondary: Int, glow: Float, density: Float
     ) {
-        val padW = w.coerceAtLeast(10f * density)
+        val padW = (w - 2.5f * density).coerceIn(6f * density, 14f * density)
         val pLeft = cx - padW * 0.5f
         val pRight = cx + padW * 0.5f
         val radius = padW * 0.48f
@@ -550,7 +550,7 @@ object StudioSplitDividerRenderer {
         cx: Float, cy: Float, w: Float, h: Float,
         primary: Int, secondary: Int, glow: Float, density: Float
     ) {
-        val r = minOf(w * 0.62f, h * 0.24f).coerceIn(13f * density, 26f * density)
+        val r = minOf(w * 0.42f, h * 0.14f).coerceIn(6.5f * density, 12f * density)
         // Subtle vertical spine connecting orb to top & bottom
         paint.shader = null
         paint.style = Paint.Style.STROKE

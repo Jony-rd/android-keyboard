@@ -1,6 +1,7 @@
 package org.futo.inputmethod.latin.uix.studio
 
 import android.content.Context
+import android.content.ContextWrapper
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.inputmethodservice.InputMethodService
@@ -13,31 +14,44 @@ import org.futo.inputmethod.keyboard.KeyboardActionListener
 import kotlin.math.abs
 
 /**
- * Turns the center split divider gap into a live glowing laptop-style cursor trackpad!
- * - Touch & drag inside the center divider gap to slide your cursor smoothly left/right
- *   (and optionally up/down).
- * - Lights up a bright glowing touch node right beneath your thumb as you drag.
- * - Releases cleanly if you tap elsewhere, never interfering with normal fast typing!
+ * Turns the skinny empty center gap of a split keyboard into a precision 2D cursor trackpad!
+ * - Strictly confined inside the empty center gap (hitPad = 0dp, never steals taps from either 'g' key!).
+ * - Slide left/right to glide the cursor character-by-character.
+ * - Slide up/down to jump across lines (properly unwraps ContextWrapper -> InputMethodService!).
+ * - Lights up right underneath your thumb while dragging.
  */
 object StudioTrackpadController {
-
+    private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var activePointerId = MotionEvent.INVALID_POINTER_ID
     private var lastX = 0f
     private var lastY = 0f
     private var accumX = 0f
     private var accumY = 0f
-    @Volatile var isDragging = false
-        private set
-    @Volatile var touchX = 0f
-        private set
-    @Volatile var touchY = 0f
+
+    @Volatile
+    var isDragging: Boolean = false
         private set
 
-    private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    @Volatile
+    private var touchX = 0f
+
+    @Volatile
+    private var touchY = 0f
 
     private fun withAlpha(color: Int, alpha: Float): Int {
         val a = (alpha.coerceIn(0f, 1f) * 255f).toInt().coerceIn(0, 255)
         return (color and 0x00FFFFFF) or (a shl 24)
+    }
+
+    private fun findInputMethodService(context: Context?): InputMethodService? {
+        var ctx = context
+        var guard = 0
+        while (ctx != null && guard < 12) {
+            if (ctx is InputMethodService) return ctx
+            ctx = if (ctx is ContextWrapper) ctx.baseContext else null
+            guard++
+        }
+        return null
     }
 
     @JvmStatic
@@ -51,7 +65,6 @@ object StudioTrackpadController {
         val context = view.context
         val cfg = StudioConfigStore.get(context)
         if (!cfg.trackpadEnabled) return false
-
         val density = context.resources.displayMetrics.density
         val action = event.actionMasked
 
@@ -59,9 +72,11 @@ object StudioTrackpadController {
             val gap = StudioSplitDividerRenderer.findSplitGapBounds(keyboard, density) ?: return false
             val padLeft = view.paddingLeft.toFloat()
             val padTop = view.paddingTop.toFloat()
-            val hitPad = 8f * density
-            val left = gap.left + padLeft - hitPad
-            val right = gap.right + padLeft + hitPad
+            // Strictly skinny inside the empty gap — ZERO spill over onto left/right 'g' keys!
+            val innerInset = (1.5f * density).coerceAtMost((gap.width() * 0.14f))
+            val left = gap.left + padLeft + innerInset
+            val right = gap.right + padLeft - innerInset
+            if (right <= left) return false
             val top = gap.top + padTop
             val bottom = gap.bottom + padTop
             val tx = event.x
@@ -104,8 +119,7 @@ object StudioTrackpadController {
 
                 val sens = cfg.trackpadSensitivity.coerceIn(0.4f, 2.5f)
                 val stepX = (14f * density) / sens
-                val stepY = (24f * density) / sens
-
+                val stepY = (20f * density) / sens
                 accumX += dx
                 accumY += dy
 
@@ -123,8 +137,8 @@ object StudioTrackpadController {
                     if (vSteps != 0) {
                         accumY -= vSteps * stepY
                         val keyCode = if (vSteps > 0) KeyEvent.KEYCODE_DPAD_DOWN else KeyEvent.KEYCODE_DPAD_UP
-                        sendVerticalKey(context, keyCode, abs(vSteps))
-                        if (cfg.trackpadHaptics) {
+                        val sent = sendVerticalKey(context, view, keyCode, abs(vSteps))
+                        if (sent && cfg.trackpadHaptics) {
                             view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                         }
                     }
@@ -132,12 +146,10 @@ object StudioTrackpadController {
                 view.invalidate()
                 return true
             }
-
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 reset(view)
                 return true
             }
-
             MotionEvent.ACTION_POINTER_UP -> {
                 val upId = event.getPointerId(event.actionIndex)
                 if (upId == activePointerId) {
@@ -149,13 +161,17 @@ object StudioTrackpadController {
         return true
     }
 
-    private fun sendVerticalKey(context: Context, keyCode: Int, count: Int) {
-        val ims = context as? InputMethodService ?: return
-        val ic = ims.currentInputConnection ?: return
-        repeat(count.coerceAtMost(4)) {
+    private fun sendVerticalKey(context: Context, view: View, keyCode: Int, count: Int): Boolean {
+        val ims = findInputMethodService(context)
+            ?: findInputMethodService(view.context)
+            ?: return false
+        val ic = ims.currentInputConnection ?: return false
+        val clamped = count.coerceIn(1, 5)
+        repeat(clamped) {
             ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
             ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
         }
+        return true
     }
 
     private fun reset(view: View) {
@@ -176,10 +192,10 @@ object StudioTrackpadController {
         val accent = cfg.splitShellLeftColor
         glowPaint.style = Paint.Style.FILL
         glowPaint.color = withAlpha(accent, 0.24f * glow)
-        canvas.drawCircle(touchX, touchY, 22f * density, glowPaint)
+        canvas.drawCircle(touchX, touchY, 18f * density, glowPaint)
         glowPaint.color = withAlpha(accent, 0.50f * glow)
-        canvas.drawCircle(touchX, touchY, 10f * density, glowPaint)
+        canvas.drawCircle(touchX, touchY, 8.5f * density, glowPaint)
         glowPaint.color = withAlpha(0xFFFFFFFF.toInt(), 0.92f)
-        canvas.drawCircle(touchX, touchY, 4.2f * density, glowPaint)
+        canvas.drawCircle(touchX, touchY, 3.6f * density, glowPaint)
     }
 }
