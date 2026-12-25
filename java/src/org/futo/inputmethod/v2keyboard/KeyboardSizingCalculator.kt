@@ -487,9 +487,17 @@ class KeyboardSizingCalculator(val context: Context, val uixManager: UixManager)
             KeyboardMode.Floating -> 0
         }
 
+        val studioCfg = StudioConfigStore.get(context)
         val padding = when(savedSettings.currentMode) {
             KeyboardMode.Regular -> dp(savedSettings.paddingDp)
-            KeyboardMode.Split -> dp(savedSettings.splitPaddingDp)
+            KeyboardMode.Split -> {
+                val base = dp(savedSettings.splitPaddingDp)
+                if (studioCfg.splitFullEdge) {
+                    Rect(0, base.top, 0, base.bottom)
+                } else {
+                    base
+                }
+            }
             KeyboardMode.OneHanded -> dp(savedSettings.oneHandedRectDp).let { rect ->
                 when(savedSettings.oneHandedDirection) {
                     OneHandedDirection.Left -> Rect(rect.left, rect.top, rect.left, rect.bottom)
@@ -498,8 +506,6 @@ class KeyboardSizingCalculator(val context: Context, val uixManager: UixManager)
             }
             KeyboardMode.Floating -> dp(Rect(8,8,8,8))
         }
-
-        val studioCfg = StudioConfigStore.get(context)
         val singularRowHeight = ((ResourceUtils.getDefaultKeyboardHeight(context.resources) + heightAddition - padding.bottom) / 4.0) *
                 savedSettings.heightMultiplier.guardNaN(1.0f) *
                 studioCfg.rowHeightScale
@@ -578,7 +584,7 @@ class KeyboardSizingCalculator(val context: Context, val uixManager: UixManager)
                     singleRowHeight = singularRowHeight.roundToInt(),
                     padding = adjPad,
                     splitLayoutWidth = (displayWidth * savedSettings.splitWidthFraction).toInt()
-                        .coerceInLoosely(dp(48), displayWidth * 9 / 10),
+                        .coerceInLoosely(dp(48), if (studioCfg.splitFullEdge) displayWidth else displayWidth * 9 / 10),
                     deleteRightExtraPx = delExtra
                 )
             }

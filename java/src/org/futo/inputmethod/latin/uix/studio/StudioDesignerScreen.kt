@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -56,6 +57,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -64,7 +67,9 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -120,6 +125,8 @@ fun StudioDesignerScreen(navController: NavHostController = rememberNavControlle
     var showSavePresetDialog by remember { mutableStateOf(false) }
     var newPresetName by remember { mutableStateOf("") }
     var showResetConfirm by remember { mutableStateOf(false) }
+    var liveTestValue by remember { mutableStateOf(TextFieldValue("")) }
+    val liveTestFocus = remember { FocusRequester() }
 
     val keyPhotoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -269,7 +276,7 @@ fun StudioDesignerScreen(navController: NavHostController = rememberNavControlle
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(modifier = Modifier.fillMaxSize().imePadding()) {
         ScreenTitle("Studio Designer", showBack = true, navController = navController)
 
         // Sticky live spaceship/console top bar preview
@@ -500,8 +507,42 @@ fun StudioDesignerScreen(navController: NavHostController = rememberNavControlle
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 20.dp)
+                    .padding(bottom = 12.dp)
             )
+        }
+
+        // Pinned real keyboard test dock so your actual phone keyboard stays open while editing sliders!
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.92f),
+            tonalElevation = 4.dp
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = liveTestValue,
+                    onValueChange = { liveTestValue = it },
+                    placeholder = { Text("Tap to test your REAL keyboard live…", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    singleLine = true,
+                    modifier = Modifier
+                        .weight(1f)
+                        .focusRequester(liveTestFocus)
+                )
+                OutlinedButton(
+                    onClick = {
+                        val sample = "or "
+                        liveTestValue = TextFieldValue(sample, selection = TextRange(sample.length))
+                        try { liveTestFocus.requestFocus() } catch (_: Exception) {}
+                    }
+                ) {
+                    Text("or '", fontSize = 12.sp, maxLines = 1)
+                }
+            }
         }
     }
 
@@ -963,8 +1004,24 @@ private fun CyberdeckTab(
                 checked = config.splitShellEnabled,
                 onCheckedChange = { onUpdate(config.copy(splitShellEnabled = it)) }
             )
+            StudioSwitch(
+                title = "Full edge-to-edge split space",
+                subtitle = "Uses left & right screen edges with zero dead side margins",
+                checked = config.splitFullEdge,
+                onCheckedChange = { onUpdate(config.copy(splitFullEdge = it)) }
+            )
+            StudioSwitch(
+                title = "Duplicate 'Y' on left split",
+                subtitle = "Places a naturally sized Y right next to T (no squeezing)",
+                checked = config.splitDuplicateY,
+                onCheckedChange = { onUpdate(config.copy(splitDuplicateY = it)) }
+            )
             if (config.splitShellEnabled) {
                 val shellStyles = listOf(
+                    "solid_matte" to "Solid Matte",
+                    "brushed_metal" to "Brushed Metal",
+                    "carbon_weave" to "Carbon Weave",
+                    "cozy_wood" to "Cozy Wood",
                     "smoked_acrylic" to "Smoked Acrylic",
                     "obsidian_3d" to "Obsidian 3D",
                     "neon_rim" to "Neon Rim",
@@ -989,7 +1046,7 @@ private fun CyberdeckTab(
                 StudioSlider("Shell padding", "${config.splitShellPaddingDp.roundToInt()} dp", config.splitShellPaddingDp, 1f..12f) {
                     onUpdate(config.copy(splitShellPaddingDp = it))
                 }
-                StudioSlider("Corner rounding", "${config.splitShellCornerDp.roundToInt()} dp", config.splitShellCornerDp, 4f..22f) {
+                StudioSlider("Corner rounding (5dp = sharp!)", "${config.splitShellCornerDp.roundToInt()} dp", config.splitShellCornerDp, 2f..16f) {
                     onUpdate(config.copy(splitShellCornerDp = it))
                 }
                 StudioSlider("Shell opacity", "${(config.splitShellOpacity * 100).roundToInt()}%", config.splitShellOpacity, 0.15f..1f) {
@@ -1005,8 +1062,27 @@ private fun CyberdeckTab(
                     onUpdate(config.copy(splitShellRimWidthDp = it))
                 }
                 StudioSwitch(
-                    title = "Same glow color on both halves",
-                    subtitle = "Turn off to give Left and Right halves different neon colors",
+                    title = "Custom solid deck color",
+                    subtitle = "Give the solid 3D casing its own color (e.g. Deep Teal or Espresso) separate from the rim",
+                    checked = config.splitShellUseBodyColor,
+                    onCheckedChange = { onUpdate(config.copy(splitShellUseBodyColor = it)) }
+                )
+                if (config.splitShellUseBodyColor) {
+                    ColorSwatchRow(
+                        title = "Block body color",
+                        selectedColor = config.splitShellBodyColor,
+                        onPick = { onUpdate(config.copy(splitShellBodyColor = it)) }
+                    )
+                }
+                StudioSwitch(
+                    title = "Subtle under-key RGB glow",
+                    subtitle = "Soft glowing light bleeding between keycaps inside the stepped blocks",
+                    checked = config.splitShellRgbKeys,
+                    onCheckedChange = { onUpdate(config.copy(splitShellRgbKeys = it)) }
+                )
+                StudioSwitch(
+                    title = "Same rim color on both halves",
+                    subtitle = "Turn off to give Left and Right halves different rim colors",
                     checked = config.splitShellSyncColors,
                     onCheckedChange = { onUpdate(config.copy(splitShellSyncColors = it)) }
                 )
@@ -1053,9 +1129,12 @@ private fun CyberdeckTab(
             }
             if (config.bridgeCableEnabled) {
                 val cableStyles = listOf(
+                    "top_arc" to "Top Arc",
+                    "s_curve" to "S-Curve",
                     "coiled_aviator" to "Coiled Aviator",
-                    "neon_tube" to "LED Neon Tube",
                     "braided_dual" to "Braided Dual",
+                    "neon_tube" to "LED Neon Tube",
+                    "spacebar_bridge" to "Spacebar Bridge",
                     "cyber_ribbon" to "Cyber Ribbon",
                     "none" to "Off"
                 )
@@ -1071,8 +1150,11 @@ private fun CyberdeckTab(
                         )
                     }
                 }
-                StudioSlider("Vertical position", "${(config.bridgeCablePosition * 100).roundToInt()}%", config.bridgeCablePosition, 0.04f..0.92f) {
+                StudioSlider("Vertical position", "${(config.bridgeCablePosition * 100).roundToInt()}%", config.bridgeCablePosition, 0.02f..0.96f) {
                     onUpdate(config.copy(bridgeCablePosition = it))
+                }
+                StudioSlider("Arc / sag bend", "${(config.bridgeCableSag * 100).roundToInt()}%", config.bridgeCableSag, -1f..1f) {
+                    onUpdate(config.copy(bridgeCableSag = it))
                 }
                 StudioSlider("Cable thickness", "${config.bridgeCableThicknessDp.roundToInt()} dp", config.bridgeCableThicknessDp, 3f..16f) {
                     onUpdate(config.copy(bridgeCableThicknessDp = it))

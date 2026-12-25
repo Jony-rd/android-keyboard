@@ -819,11 +819,53 @@ data class LayoutEngine(
         }
         return scaled to true
     }
+    private val firstLetterRowIndex: Int = rows.indexOfFirst {
+        !it.isNumberRow && !it.isBottomRow && it !== ArrowRow && it.letters != null
+    }
+
     private fun addRow(idx: Int, row: LayoutRow, y: Int) {
         if(isSplitLayout && row.splittable) {
             val splitRows = row.entries.splitRow()
-            addRowAlignLeft(idx, splitRows.first, y, row.height.toInt())
-            val (rightEntries, pushOuter) = applyDeletePushRight(splitRows.second)
+            var leftEntries = splitRows.first
+            val (rightEntriesRaw, pushOuter) = applyDeletePushRight(splitRows.second)
+            var rightEntries = rightEntriesRaw
+
+            // Duplicate 'y' (first key of right top letter row) onto left split without squeezing!
+            if (studioCfg.splitDuplicateY && idx == firstLetterRowIndex && rightEntries.isNotEmpty()) {
+                val firstRightKey = rightEntries.firstOrNull { it is LayoutEntry.Key } as? LayoutEntry.Key
+                val lastLeftKey = leftEntries.lastOrNull { it is LayoutEntry.Key } as? LayoutEntry.Key
+                if (firstRightKey != null && (lastLeftKey == null || lastLeftKey.data.code != firstRightKey.data.code)) {
+                    val dupY = LayoutEntry.Key(
+                        firstRightKey.data,
+                        firstRightKey.widthPx,
+                        firstRightKey.rowSpan,
+                        firstRightKey.heightOverride
+                    )
+                    leftEntries = leftEntries + dupY
+                    // Only scale gently if 6+5 keys would physically collide; otherwise stay 100% natural width
+                    val minGapPx = 14f * density
+                    val availW = (if (pushOuter) params.mId.mWidth.toFloat() else normalRightEdgePx)
+                    val totalW = leftEntries.sumOf { it.widthPx.toDouble() }.toFloat() +
+                            rightEntries.sumOf { it.widthPx.toDouble() }.toFloat()
+                    if (totalW + minGapPx > availW && totalW > 1f) {
+                        val s = ((availW - minGapPx) / totalW).coerceIn(0.80f, 1.0f)
+                        leftEntries = leftEntries.map { e ->
+                            when (e) {
+                                is LayoutEntry.Key -> LayoutEntry.Key(e.data, e.widthPx * s, e.rowSpan, e.heightOverride)
+                                is LayoutEntry.Gap -> LayoutEntry.Gap(e.widthPx * s, e.expandHitbox)
+                            }
+                        }
+                        rightEntries = rightEntries.map { e ->
+                            when (e) {
+                                is LayoutEntry.Key -> LayoutEntry.Key(e.data, e.widthPx * s, e.rowSpan, e.heightOverride)
+                                is LayoutEntry.Gap -> LayoutEntry.Gap(e.widthPx * s, e.expandHitbox)
+                            }
+                        }
+                    }
+                }
+            }
+
+            addRowAlignLeft(idx, leftEntries, y, row.height.toInt())
             addRowAlignRight(idx, rightEntries, y, row.height.toInt(), allowOuterDeleteOverflow = pushOuter)
         } else {
             val (fullEntries, _) = applyDeletePushRight(row.entries)

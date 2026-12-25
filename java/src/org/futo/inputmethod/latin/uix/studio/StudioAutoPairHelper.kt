@@ -53,6 +53,7 @@ object StudioAutoPairHelper {
         val cfg = StudioConfigStore.get(context)
         if (!cfg.smartAutoPairEnabled) return null
         // Avoid doubling single quotes used as contractions like "don't" or "it's"
+        // (while "or '" -> prev is space, so it still becomes "or '|'")
         if (codePoint == '\''.code && !textBeforeCursor.isNullOrEmpty()) {
             val prev = textBeforeCursor[textBeforeCursor.length - 1]
             if (prev.isLetterOrDigit()) return null

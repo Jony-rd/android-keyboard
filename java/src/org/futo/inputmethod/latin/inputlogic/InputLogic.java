@@ -1104,16 +1104,29 @@ public final class InputLogic {
                 return;
             }
 
-            final Character closer = StudioAutoPairHelper.closingCharFor(studioCtx, codePoint, before1);
+            final boolean hadPhantomSpace = (SpaceState.PHANTOM == inputTransaction.mSpaceState);
+            final boolean prevIsWhitespace = before1 != null && before1.length() > 0
+                    && Character.isWhitespace(before1.charAt(before1.length() - 1));
+            final CharSequence effectiveBefore = (hadPhantomSpace && !prevIsWhitespace) ? " " : before1;
+            final Character closer = StudioAutoPairHelper.closingCharFor(studioCtx, codePoint, effectiveBefore);
             if (closer != null) {
                 if (mWordComposer.isComposingWord()) {
                     commitTyped(inputTransaction.mSettingsValues, LastComposedWord.NOT_A_SEPARATOR);
                 }
+                // Preserve any pending phantom space (e.g. after typing "or" + accepting/auto-spacing -> "or '|'")
+                if (hadPhantomSpace && !prevIsWhitespace) {
+                    final CharSequence checkBefore = mConnection.getTextBeforeCursor(1, 0);
+                    final boolean alreadyHasSpace = checkBefore != null && checkBefore.length() > 0
+                            && Character.isWhitespace(checkBefore.charAt(checkBefore.length() - 1));
+                    if (!alreadyHasSpace) {
+                        mConnection.commitText(" ", 1);
+                    }
+                }
                 final String openStr = new String(Character.toChars(codePoint));
-                // Commit outside conflicting setSelection batch edits and step cursor left with
-                // a real DPAD_LEFT event so Compose TextFields & EditTexts always land inside "|".
-                mConnection.commitText(openStr + closer, 1);
-                sendDownUpKeyEvent(KeyEvent.KEYCODE_DPAD_LEFT, 0);
+                final String closeStr = String.valueOf(closer);
+                // Commit opening char with cursor after (1) and closing char with cursor before (0)
+                // so the cursor ALWAYS lands inside e.g. '|' on EditText, Compose, and Chrome!
+                mConnection.commitPair(openStr, closeStr);
                 inputTransaction.setDidAffectContents();
                 inputTransaction.requireShiftUpdate(InputTransaction.SHIFT_UPDATE_NOW);
 
