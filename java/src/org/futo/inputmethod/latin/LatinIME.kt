@@ -442,7 +442,7 @@ class LatinIME : InputMethodServiceCompose(), LatinIMELegacy.SuggestionStripCont
             ) { _, _, _, rawStudio, _ -> rawStudio }.collect { rawStudio ->
                     StudioConfigStore.updateCacheFromRaw(rawStudio)
                     val cfg = StudioConfigStore.get(this@LatinIME)
-                    val layoutSig = "${cfg.splitDuplicateY}|${cfg.splitFullEdge}|${cfg.splitNumberRowMode}|${cfg.numberRowBottomGapDp}|${cfg.deleteLeftGapDp}|${cfg.spacebarTopGapDp}|${cfg.horizontalGapScale}|${cfg.verticalGapScale}|${cfg.rowHeightScale}|${cfg.arrowRowHeightScale}|${cfg.topBarHeightDp}|${cfg.neverSquishLettersForDelete}"
+                    val layoutSig = "${cfg.splitDuplicateY}|${cfg.splitFullEdge}|${cfg.splitNumberRowMode}|${cfg.numberRowBottomGapDp}|${cfg.splitBottomRow}|${cfg.splitArrowRow}|${cfg.bottomKeyGapDp}|${cfg.bottomFunctionalWidthScale}|${cfg.deleteLeftGapDp}|${cfg.spacebarTopGapDp}|${cfg.horizontalGapScale}|${cfg.verticalGapScale}|${cfg.rowHeightScale}|${cfg.arrowRowHeightScale}|${cfg.topBarHeightDp}|${cfg.neverSquishLettersForDelete}"
                     val needsRelayout = prevLayoutSig != null && prevLayoutSig != layoutSig
                     prevLayoutSig = layoutSig
 

@@ -49,28 +49,21 @@ object StudioSplitDividerRenderer {
         }
 
         val keys = keyboard.sortedKeys
-        // Stop cleanly ABOVE the Spacebar row & Arrow row so divider NEVER touches English or < ^ v >
-        var cutoffY = Float.MAX_VALUE
-        for (i in keys.indices) {
-            val k = keys[i]
-            if (k.code == Constants.CODE_SPACE || k.width > keyboard.mOccupiedWidth * 0.25f) {
-                if (k.y < cutoffY) cutoffY = k.y.toFloat()
-            }
-        }
-
         data class RowGap(val leftEdge: Float, val rightEdge: Float, val top: Float, val bottom: Float)
         val rowsMap = HashMap<Int, MutableList<org.futo.inputmethod.keyboard.Key>>()
         for (i in keys.indices) {
             val k = keys[i]
-            if (cutoffY < Float.MAX_VALUE && k.y >= cutoffY - 4f * density) continue
             val rowBucket = (k.y / 8) * 8
             rowsMap.getOrPut(rowBucket) { mutableListOf() }.add(k)
         }
+        val sortedRows = rowsMap.entries.sortedBy { it.key }
 
         val gaps = mutableListOf<RowGap>()
         val tolerance = 4f * density
-        for ((_, rowKeys) in rowsMap) {
-            if (rowKeys.size < 4) continue
+        var cutoffY = Float.MAX_VALUE
+        for ((rowIdx, entry) in sortedRows.withIndex()) {
+            val rowKeys = entry.value
+            if (rowKeys.size < 2) continue
             var crossesCenter = false
             var leftEdge = 0f
             var rightEdge = keyboard.mOccupiedWidth.toFloat()
@@ -95,12 +88,13 @@ object StudioSplitDividerRenderer {
                 if (k.y < top) top = k.y.toFloat()
                 if (k.y + k.height > bottom) bottom = (k.y + k.height).toFloat()
             }
-            if (!crossesCenter && hasLeft && hasRight) {
-                val w = rightEdge - leftEdge
-                // Must be a real split gap (at least ~6dp — skips independent full-width number bar!)
-                if (w >= 6f * density) {
-                    gaps.add(RowGap(leftEdge, rightEdge, top, bottom))
-                }
+            val w = if (!crossesCenter && hasLeft && hasRight) (rightEdge - leftEdge) else 0f
+            if (w >= 6f * density) {
+                gaps.add(RowGap(leftEdge, rightEdge, top, bottom))
+            } else if (rowIdx > 0) {
+                // Unsplit row below top number bar (e.g. full-width spacebar/arrows): stop cleanly above it
+                cutoffY = minOf(cutoffY, rowKeys.minOf { it.y }.toFloat())
+                break
             }
         }
 

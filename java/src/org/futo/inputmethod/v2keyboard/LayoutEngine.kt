@@ -80,7 +80,8 @@ data class LayoutRow(
     val entries: List<LayoutEntry>,
     val widths: Map<KeyWidth, Float>,
     val height: Float,
-    val splittable: Boolean
+    val splittable: Boolean,
+    val splitHalvesOverride: Pair<List<LayoutEntry>, List<LayoutEntry>>? = null
 )
 
 val ArrowRow = Row(
@@ -305,11 +306,27 @@ data class LayoutEngine(
         return rowWidths
     }
 
+    private fun measureSplitHalfTargetWidth(rows: List<LayoutRow>): Float {
+        if (!isSplitLayout) return layoutWidth.toFloat()
+        val maxLetterHalf = rows.mapIndexed { i, row ->
+            val src = this.rows.getOrNull(i)
+            if (!row.splittable || src?.isBottomRow == true || src === ArrowRow) {
+                0.0f
+            } else if (row.entries.firstOrNull { it is LayoutEntry.Key && it.data.width == KeyWidth.Grow } != null) {
+                0.0f
+            } else {
+                row.entries.splitRow().first.sumOf { it.widthPx.toDouble() }.toFloat()
+            }
+        }.maxOrNull() ?: 0.0f
+        return if (maxLetterHalf > 1.0f) maxLetterHalf else (layoutWidth * 0.5f)
+    }
+
     private fun alignForSplitLayout(rows: List<LayoutRow>): List<LayoutRow> {
         if(!isSplitLayout) return rows
 
-        val splitWidths = rows.map { row ->
-            if(!row.splittable) {
+        val splitWidths = rows.mapIndexed { i, row ->
+            val src = this.rows.getOrNull(i)
+            if(!row.splittable || src?.isBottomRow == true || src === ArrowRow) {
                 0.0f
             } else if(row.entries.firstOrNull { it is LayoutEntry.Key && it.data.width == KeyWidth.Grow } != null) {
                 0.0f
@@ -318,10 +335,12 @@ data class LayoutEngine(
             }
         }
 
-        val maxSplitWidth = splitWidths.max()
+        val maxSplitWidth = splitWidths.maxOrNull() ?: 0.0f
+        if (maxSplitWidth <= 0.0f) return rows
 
         return rows.mapIndexed { i, row ->
-            if(!row.splittable) return@mapIndexed row
+            val src = this.rows.getOrNull(i)
+            if(!row.splittable || src?.isBottomRow == true || src === ArrowRow) return@mapIndexed row
 
             val currentRowWidth = splitWidths[i].let { width ->
                 if(width == 0.0f) {
@@ -348,6 +367,7 @@ data class LayoutEngine(
             val growableKeyCount = row.entries.filterIsInstance<LayoutEntry.Key>().count {
                 it.data.width == growTarget
             }
+            if (growableKeyCount <= 0) return@mapIndexed row
 
             val widthPerKey = 2 * extraSpace / growableKeyCount
             LayoutRow(
@@ -364,8 +384,132 @@ data class LayoutEngine(
                 },
                 widths = row.widths,
                 height = row.height,
-                splittable = row.splittable
+                splittable = row.splittable,
+                splitHalvesOverride = row.splitHalvesOverride
             )
+        }
+    }
+
+    private fun formatBottomAndArrowRows(rows: List<LayoutRow>): List<LayoutRow> {
+        val bottomGapPx = (studioCfg.bottomKeyGapDp * density).coerceIn(0f, 14f * density)
+        val funcScale = studioCfg.bottomFunctionalWidthScale.coerceIn(0.65f, 1.35f)
+        val splitHalfW = measureSplitHalfTargetWidth(rows)
+
+        fun buildSplitBottomHalf(
+            funcs: List<LayoutEntry.Key>,
+            spaceKey: LayoutEntry.Key,
+            halfW: Float,
+            spaceFirst: Boolean
+        ): List<LayoutEntry> {
+            val gapCount = funcs.size
+            val minSpaceW = (halfW * 0.22f).coerceAtLeast(20f * density)
+            val maxNonSpaceW = (halfW - minSpaceW).coerceAtLeast(0f)
+            val rawFuncsW = funcs.sumOf { (it.widthPx * funcScale).toDouble() }.toFloat()
+            val rawGapsW = gapCount * bottomGapPx
+
+            var effScale = funcScale
+            var effGap = bottomGapPx
+            if (rawFuncsW + rawGapsW > maxNonSpaceW) {
+                effGap = if (gapCount > 0) ((maxNonSpaceW - rawFuncsW).coerceAtLeast(0f) / gapCount).coerceAtMost(bottomGapPx) else 0f
+                if (rawFuncsW > maxNonSpaceW && rawFuncsW > 1f) {
+                    effScale = funcScale * (maxNonSpaceW / rawFuncsW)
+                }
+            }
+            val actualFuncsW = funcs.sumOf { (it.widthPx * effScale).toDouble() }.toFloat()
+            val spaceW = (halfW - actualFuncsW - effGap * gapCount).coerceAtLeast(minSpaceW)
+
+            return buildList {
+                if (spaceFirst) {
+                    add(LayoutEntry.Key(spaceKey.data, spaceW, spaceKey.rowSpan, spaceKey.heightOverride))
+                    funcs.forEach { fk ->
+                        if (effGap > 0.5f) add(LayoutEntry.Gap(effGap, expandHitbox = false))
+                        add(LayoutEntry.Key(fk.data, fk.widthPx * effScale, fk.rowSpan, fk.heightOverride))
+                    }
+                } else {
+                    funcs.forEach { fk ->
+                        add(LayoutEntry.Key(fk.data, fk.widthPx * effScale, fk.rowSpan, fk.heightOverride))
+                        if (effGap > 0.5f) add(LayoutEntry.Gap(effGap, expandHitbox = false))
+                    }
+                    add(LayoutEntry.Key(spaceKey.data, spaceW, spaceKey.rowSpan, spaceKey.heightOverride))
+                }
+            }
+        }
+
+        fun buildEqualArrowEntries(group: List<LayoutEntry.Key>, totalW: Float): List<LayoutEntry> {
+            val gaps = (group.size - 1).coerceAtLeast(0)
+            val effGap = if (gaps > 0) bottomGapPx.coerceAtMost((totalW * 0.35f) / gaps) else 0f
+            val keyW = ((totalW - gaps * effGap) / group.size.coerceAtLeast(1)).coerceAtLeast(8f * density)
+            return buildList {
+                group.forEachIndexed { kIdx, k ->
+                    if (kIdx > 0 && effGap > 0.5f) add(LayoutEntry.Gap(effGap, expandHitbox = false))
+                    add(LayoutEntry.Key(k.data, keyW, k.rowSpan, k.heightOverride))
+                }
+            }
+        }
+
+        return rows.mapIndexed { i, row ->
+            val src = this.rows.getOrNull(i) ?: return@mapIndexed row
+            when {
+                src.isBottomRow -> {
+                    val allKeys = row.entries.filterIsInstance<LayoutEntry.Key>()
+                    val spaceIdx = allKeys.indexOfFirst { it.data.code == Constants.CODE_SPACE || it.data.width == KeyWidth.Grow }
+                    if (spaceIdx == -1) return@mapIndexed row
+
+                    val spaceKey = allKeys[spaceIdx]
+                    if (isSplitLayout && studioCfg.splitBottomRow) {
+                        val leftFuncs = allKeys.subList(0, spaceIdx)
+                        val rightFuncs = allKeys.subList(spaceIdx + 1, allKeys.size)
+                        val leftHalf = buildSplitBottomHalf(leftFuncs, spaceKey, splitHalfW, spaceFirst = false)
+                        val rightHalf = buildSplitBottomHalf(rightFuncs, spaceKey, splitHalfW, spaceFirst = true)
+                        row.copy(splittable = true, splitHalvesOverride = Pair(leftHalf, rightHalf))
+                    } else {
+                        val totalRowW = row.entries.sumOf { it.widthPx.toDouble() }.toFloat()
+                            .let { if (it > 1f) it else unsplitLayoutWidth.toFloat() }
+                        val nonSpaceKeys = allKeys.filterIndexed { idx2, _ -> idx2 != spaceIdx }
+                        val gapCount = (allKeys.size - 1).coerceAtLeast(0)
+                        val minSpaceW = (totalRowW * 0.20f).coerceAtLeast(36f * density)
+                        val maxNonSpaceW = (totalRowW - minSpaceW).coerceAtLeast(0f)
+                        val rawFuncsW = nonSpaceKeys.sumOf { (it.widthPx * funcScale).toDouble() }.toFloat()
+                        val rawGapsW = gapCount * bottomGapPx
+
+                        var effScale = funcScale
+                        var effGap = bottomGapPx
+                        if (rawFuncsW + rawGapsW > maxNonSpaceW) {
+                            effGap = if (gapCount > 0) ((maxNonSpaceW - rawFuncsW).coerceAtLeast(0f) / gapCount).coerceAtMost(bottomGapPx) else 0f
+                            if (rawFuncsW > maxNonSpaceW && rawFuncsW > 1f) {
+                                effScale = funcScale * (maxNonSpaceW / rawFuncsW)
+                            }
+                        }
+                        val actualFuncsW = nonSpaceKeys.sumOf { (it.widthPx * effScale).toDouble() }.toFloat()
+                        val spaceW = (totalRowW - actualFuncsW - effGap * gapCount).coerceAtLeast(minSpaceW)
+
+                        val entries = buildList {
+                            allKeys.forEachIndexed { idx2, k ->
+                                if (idx2 > 0 && effGap > 0.5f) add(LayoutEntry.Gap(effGap, expandHitbox = false))
+                                val w = if (idx2 == spaceIdx) spaceW else k.widthPx * effScale
+                                add(LayoutEntry.Key(k.data, w, k.rowSpan, k.heightOverride))
+                            }
+                        }
+                        row.copy(entries = entries, splittable = false, splitHalvesOverride = null)
+                    }
+                }
+                src === ArrowRow -> {
+                    val allKeys = row.entries.filterIsInstance<LayoutEntry.Key>()
+                    if (allKeys.size < 2) return@mapIndexed row
+                    if (isSplitLayout && studioCfg.splitArrowRow) {
+                        val splitAt = (allKeys.size + 1) / 2
+                        val leftHalf = buildEqualArrowEntries(allKeys.subList(0, splitAt), splitHalfW)
+                        val rightHalf = buildEqualArrowEntries(allKeys.subList(splitAt, allKeys.size), splitHalfW)
+                        row.copy(splittable = true, splitHalvesOverride = Pair(leftHalf, rightHalf))
+                    } else {
+                        val totalRowW = row.entries.sumOf { it.widthPx.toDouble() }.toFloat()
+                            .let { if (it > 1f) it else unsplitLayoutWidth.toFloat() }
+                        val entries = buildEqualArrowEntries(allKeys, totalRowW)
+                        row.copy(entries = entries, splittable = false, splitHalvesOverride = null)
+                    }
+                }
+                else -> row
+            }
         }
     }
 
@@ -396,6 +540,8 @@ data class LayoutEngine(
     private fun computeRows(rows: List<Row>): List<LayoutRow> {
         fun isEffectiveSplittable(r: Row): Boolean = when {
             r.isNumberRow -> isSplitLayout && studioCfg.splitNumberRowMode == "split_halves"
+            r.isBottomRow -> isSplitLayout && studioCfg.splitBottomRow
+            r === ArrowRow -> isSplitLayout && studioCfg.splitArrowRow
             else -> r.splittable
         }
         val rowLayoutWidths = rows.map {
@@ -511,6 +657,7 @@ data class LayoutEngine(
         result = processRowSpan(result)
         result = mirrorForOneHanded(result)
         result = alignForSplitLayout(result)
+        result = formatBottomAndArrowRows(result)
 
         return result
     }
@@ -838,10 +985,16 @@ data class LayoutEngine(
     }
 
     private fun addRow(idx: Int, row: LayoutRow, y: Int) {
+        val srcRow = this.rows.getOrNull(idx)
+        val isSpecialBottom = srcRow?.isBottomRow == true || srcRow === ArrowRow
         if(isSplitLayout && row.splittable) {
-            val splitRows = row.entries.splitRow()
+            val splitRows = row.splitHalvesOverride ?: row.entries.splitRow()
             var leftEntries = splitRows.first
-            val (rightEntriesRaw, pushOuter) = applyDeletePushRight(splitRows.second)
+            val (rightEntriesRaw, pushOuter) = if (isSpecialBottom) {
+                splitRows.second to false
+            } else {
+                applyDeletePushRight(splitRows.second)
+            }
             var rightEntries = rightEntriesRaw
 
             // Duplicate 'y' (first key of right top letter row) onto left split without squeezing!
