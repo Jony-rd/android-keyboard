@@ -66,7 +66,9 @@ import org.futo.inputmethod.event.HardwareKeyboardEventDecoder;
 import org.futo.inputmethod.event.InputTransaction;
 import org.futo.inputmethod.keyboard.Keyboard;
 import org.futo.inputmethod.keyboard.KeyboardActionListener;
+import org.futo.inputmethod.keyboard.Keyboard;
 import org.futo.inputmethod.keyboard.KeyboardSwitcher;
+import org.futo.inputmethod.latin.uix.studio.StudioAutoPairHelper;
 import org.futo.inputmethod.keyboard.MainKeyboardView;
 import org.futo.inputmethod.latin.SuggestedWords.SuggestedWordInfo;
 import org.futo.inputmethod.latin.common.Constants;
@@ -744,6 +746,14 @@ public class LatinIMELegacy implements KeyboardActionListener,
         updateStateAfterInputTransaction(completeInputTransaction);*/
         getActiveIME().onEvent(event);
         mKeyboardSwitcher.onEvent(event, getCurrentAutoCapsState());
+        if (StudioAutoPairHelper.consumePendingSwitchToAbc()) {
+            final Keyboard curKb = mKeyboardSwitcher.getKeyboard();
+            if (curKb != null && !curKb.mId.isAlphabetKeyboard()) {
+                mKeyboardSwitcher.resetKeyboardStateToAlphabet(
+                        mInputMethodService.getCurrentInputEditorInfo(),
+                        getCurrentAutoCapsState());
+            }
+        }
     }
 
     // A helper method to split the code point and the key code. Ultimately, they should not be

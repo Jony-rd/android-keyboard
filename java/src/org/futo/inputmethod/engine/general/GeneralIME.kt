@@ -371,6 +371,7 @@ class GeneralIME(val helper: IMEHelper) : IMEInterface, WordLearner, SuggestionS
         }
 
         inputLogic.mConnection.send()
+        inputLogic.flushPendingAutoPairPostSend()
 
         val cursorAfter = inputLogic.mConnection.mExpectedSelStart
 

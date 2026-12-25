@@ -106,6 +106,7 @@ public final class InputLogic {
     // TODO : make all these fields private as soon as possible.
     // Current space state of the input method. This can be any of the above constants.
     private int mSpaceState;
+    private int mPendingAutoPairCursorShift = 0;
     // Never null
     public SuggestedWords mSuggestedWords = SuggestedWords.getEmptyInstance();
     public final Suggest mSuggest;
@@ -194,6 +195,28 @@ public final class InputLogic {
                     if (delta > 0) words.endPosition += delta;
                     else words.startPosition += delta;
                 }
+            }
+        }
+    }
+
+    public void flushPendingAutoPairPostSend() {
+        final int shift = mPendingAutoPairCursorShift;
+        mPendingAutoPairCursorShift = 0;
+        if (shift < 0) {
+            if (!mConnection.stepCursorInsidePair(-shift)) {
+                final int steps = -shift;
+                for (int i = 0; i < steps; i++) {
+                    sendDownUpKeyEvent(KeyEvent.KEYCODE_DPAD_LEFT, 0);
+                }
+                mConnection.reloadTextCache();
+            }
+        } else if (shift > 0) {
+            final int cur = mConnection.getExpectedSelectionStart();
+            if (cur < 0 || !mConnection.setSelection(cur + shift, cur + shift)) {
+                for (int i = 0; i < shift; i++) {
+                    sendDownUpKeyEvent(KeyEvent.KEYCODE_DPAD_RIGHT, 0);
+                }
+                mConnection.reloadTextCache();
             }
         }
     }
@@ -1082,6 +1105,7 @@ public final class InputLogic {
             return;
         }
 
+        mPendingAutoPairCursorShift = 0;
         if (!mConnection.hasSelection()
                 && !event.isKeyRepeat()
                 && StudioAutoPairHelper.isEnabled(mImeHelper.getContext())
@@ -1094,12 +1118,7 @@ public final class InputLogic {
                 if (mWordComposer.isComposingWord()) {
                     commitTyped(inputTransaction.mSettingsValues, LastComposedWord.NOT_A_SEPARATOR);
                 }
-                final int curPos = mConnection.getExpectedSelectionStart();
-                if (curPos >= 0 && mConnection.setSelection(curPos + 1, curPos + 1)) {
-                    // Moved right past existing closing quote/bracket
-                } else {
-                    sendDownUpKeyEvent(KeyEvent.KEYCODE_DPAD_RIGHT, 0);
-                }
+                mPendingAutoPairCursorShift = 1;
                 inputTransaction.setDidAffectContents();
                 return;
             }
@@ -1113,7 +1132,6 @@ public final class InputLogic {
                 if (mWordComposer.isComposingWord()) {
                     commitTyped(inputTransaction.mSettingsValues, LastComposedWord.NOT_A_SEPARATOR);
                 }
-                // Preserve any pending phantom space (e.g. after typing "or" + accepting/auto-spacing -> "or '|'")
                 if (hadPhantomSpace && !prevIsWhitespace) {
                     final CharSequence checkBefore = mConnection.getTextBeforeCursor(1, 0);
                     final boolean alreadyHasSpace = checkBefore != null && checkBefore.length() > 0
@@ -1124,21 +1142,13 @@ public final class InputLogic {
                 }
                 final String openStr = new String(Character.toChars(codePoint));
                 final String closeStr = String.valueOf(closer);
-                // Commit opening char with cursor after (1) and closing char with cursor before (0)
-                // so the cursor ALWAYS lands inside e.g. '|' on EditText, Compose, and Chrome!
-                mConnection.commitPair(openStr, closeStr);
+                // Always use newCursorPosition = 1 (safe in FUTO's InputConnectionInternalComposingWrapper),
+                // then step cursor 1 char left AFTER mConnection.send() flushes!
+                mConnection.commitText(openStr + closeStr, 1);
+                mPendingAutoPairCursorShift = -closeStr.length();
+                StudioAutoPairHelper.queueSwitchToAbcIfEnabled(studioCtx);
                 inputTransaction.setDidAffectContents();
                 inputTransaction.requireShiftUpdate(InputTransaction.SHIFT_UPDATE_NOW);
-
-                if (StudioAutoPairHelper.shouldSwitchToAbc(studioCtx)) {
-                    final KeyboardSwitcher switcher = KeyboardSwitcher.getInstance();
-                    final Keyboard curKb = switcher.getKeyboard();
-                    if (curKb != null && !curKb.mId.isAlphabetKeyboard()) {
-                        switcher.resetKeyboardStateToAlphabet(
-                                getCurrentInputEditorInfo(),
-                                getCurrentAutoCapsState(inputTransaction.mSettingsValues));
-                    }
-                }
                 return;
             }
         }

@@ -100,9 +100,14 @@ data class StudioDesignConfig(
     val keyPhotoShowLabel: Boolean = true,
     val keyPhotoGlassOverlay: Boolean = true,
 
-    // Split keyboard layout helpers (full edge-to-edge space + duplicate 'y' on left half!)
+    // Split keyboard layout helpers (full edge-to-edge space + duplicate 'y' on left half + separate number row!)
     val splitDuplicateY: Boolean = true,
     val splitFullEdge: Boolean = true,
+    // "separate_full" (fixed full-width bar above splits), "fixed_aligned", "split_halves"
+    val splitNumberRowMode: String = "separate_full",
+    val numberRowBottomGapDp: Float = 5.0f,
+    val splitShellIncludeNumbers: Boolean = false,
+    val splitShellIncludeBottom: Boolean = false,
 
     // Solid 3D Stepped Split Blocks (exact sharp-cornered staircase outline hugging every row!)
     val splitShellEnabled: Boolean = true,
@@ -123,7 +128,7 @@ data class StudioDesignConfig(
     val splitShellRimWidthDp: Float = 1.6f,
     val splitShellShowScrews: Boolean = true,
     val splitShellTapPulse: Boolean = true,
-    val splitSpacebarSeam: Boolean = true,
+    val splitSpacebarSeam: Boolean = false,
 
     // Cosmetic 3D Bridge Cables linking both split blocks (machined plugs + spark dot + photo mask!)
     val bridgeCableEnabled: Boolean = true,
@@ -138,6 +143,19 @@ data class StudioDesignConfig(
     val bridgeCableTapPulse: Boolean = true,
     val bridgeCableShowPlugs: Boolean = true,
     val bridgeCableUsePhoto: Boolean = true,
+    // Extreme cable controls: full 2D X/Y anchor placement, horizontal/vertical curve bend, coil frequency & size, layer & spark speed
+    val bridgeCableCustomAnchors: Boolean = false,
+    val bridgeCableStartX: Float = 0.42f,
+    val bridgeCableStartY: Float = 0.25f,
+    val bridgeCableEndX: Float = 0.58f,
+    val bridgeCableEndY: Float = 0.25f,
+    val bridgeCableCurveX: Float = 0.0f,
+    val bridgeCableCurveY: Float = -22.0f,
+    val bridgeCableCoilCount: Float = 9.0f,
+    val bridgeCableCoilWidthDp: Float = 9.0f,
+    val bridgeCablePlugScale: Float = 1.0f,
+    val bridgeCableLayer: String = "front", // "front" or "behind_keys"
+    val bridgeCableTapSpeedMs: Float = 360.0f,
 
     // Interactive Center Trackpad Divider (drag to move cursor + live thumb glow!)
     val trackpadEnabled: Boolean = true,
@@ -160,6 +178,8 @@ data class StudioDesignConfig(
     val topBar3dEnabled: Boolean = true,
     val topBar3dDepthDp: Float = 2.6f,
     val topBarLedPips: Boolean = true,
+    val topBarHeightDp: Float = 50.0f,
+    val topBarIconSizeDp: Float = 21.0f,
 
     // Smart auto-pair programming brackets/quotes + auto return to ABC
     val smartAutoPairEnabled: Boolean = true,
@@ -205,7 +225,23 @@ data class StudioDesignConfig(
         splitShellDepthDp = splitShellDepthDp.coerceIn(0f, 12f),
         splitShellPaddingDp = splitShellPaddingDp.coerceIn(1f, 12f),
         splitShellCornerDp = splitShellCornerDp.coerceIn(2f, 16f),
-        bridgeCableSag = bridgeCableSag.coerceIn(-1f, 1f),
+        numberRowBottomGapDp = numberRowBottomGapDp.coerceIn(0f, 22f),
+        bridgeCableSag = bridgeCableSag.coerceIn(-2.5f, 2.5f),
+        bridgeCablePosition = bridgeCablePosition.coerceIn(-0.15f, 1.15f),
+        bridgeCableThicknessDp = bridgeCableThicknessDp.coerceIn(1.5f, 22f),
+        bridgeCableGlow = bridgeCableGlow.coerceIn(0f, 1.4f),
+        bridgeCableStartX = bridgeCableStartX.coerceIn(-0.02f, 1.02f),
+        bridgeCableStartY = bridgeCableStartY.coerceIn(-0.02f, 1.02f),
+        bridgeCableEndX = bridgeCableEndX.coerceIn(-0.02f, 1.02f),
+        bridgeCableEndY = bridgeCableEndY.coerceIn(-0.02f, 1.02f),
+        bridgeCableCurveX = bridgeCableCurveX.coerceIn(-180f, 180f),
+        bridgeCableCurveY = bridgeCableCurveY.coerceIn(-180f, 180f),
+        bridgeCableCoilCount = bridgeCableCoilCount.coerceIn(2f, 32f),
+        bridgeCableCoilWidthDp = bridgeCableCoilWidthDp.coerceIn(2f, 30f),
+        bridgeCablePlugScale = bridgeCablePlugScale.coerceIn(0f, 2.5f),
+        bridgeCableTapSpeedMs = bridgeCableTapSpeedMs.coerceIn(100f, 950f),
+        topBarHeightDp = topBarHeightDp.coerceIn(36f, 68f),
+        topBarIconSizeDp = topBarIconSizeDp.coerceIn(14f, 28f),
         splitShellOpacity = splitShellOpacity.coerceIn(0.15f, 1.0f),
         splitShellUnderglow = splitShellUnderglow.coerceIn(0f, 1.0f),
         splitShellGlowSpreadDp = splitShellGlowSpreadDp.coerceIn(4f, 28f),
@@ -312,7 +348,7 @@ object StudioPresets {
                 splitShellGlowSpreadDp = 10f,
                 splitShellRgbKeys = false,
                 splitShellShowScrews = true,
-                splitSpacebarSeam = true,
+                splitSpacebarSeam = false,
                 bridgeCableEnabled = true,
                 bridgeCableStyle = "top_arc",
                 bridgeCablePosition = 0.20f,
@@ -364,7 +400,7 @@ object StudioPresets {
                 splitShellGlowSpreadDp = 10f,
                 splitShellRgbKeys = false,
                 splitShellShowScrews = true,
-                splitSpacebarSeam = true,
+                splitSpacebarSeam = false,
                 bridgeCableEnabled = true,
                 bridgeCableStyle = "s_curve",
                 bridgeCablePosition = 0.18f,
@@ -416,7 +452,7 @@ object StudioPresets {
                 splitShellGlowSpreadDp = 12f,
                 splitShellRgbKeys = true,
                 splitShellShowScrews = true,
-                splitSpacebarSeam = true,
+                splitSpacebarSeam = false,
                 bridgeCableEnabled = true,
                 bridgeCableStyle = "coiled_aviator",
                 bridgeCablePosition = 0.14f,
@@ -465,7 +501,7 @@ object StudioPresets {
                 splitShellGlowSpreadDp = 8f,
                 splitShellRgbKeys = false,
                 splitShellShowScrews = true,
-                splitSpacebarSeam = true,
+                splitSpacebarSeam = false,
                 bridgeCableEnabled = true,
                 bridgeCableStyle = "braided_dual",
                 bridgeCablePosition = 0.16f,

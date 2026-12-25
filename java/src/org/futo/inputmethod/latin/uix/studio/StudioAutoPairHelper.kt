@@ -5,13 +5,14 @@ import android.text.InputType
 import android.view.inputmethod.EditorInfo
 
 /**
- * Smart coding/typing auto-pair helper:
- * - Inserts matching closer right after opening quote/bracket and places cursor between them.
- * - Optionally skips over an already-present closing quote/bracket instead of doubling it.
- * - Optionally deletes both sides when hitting Backspace inside an empty pair (e.g. `(|)`).
- * - Optionally switches from `?123` / `=\<` back to `ABC` right after inserting a pair.
+ * Clean, crash-proof auto-pair helper for quotes, brackets, and angle/backtick pairs.
+ * Built without ever using InputConnection.commitText(..., 0) so FUTO's
+ * InputConnectionInternalComposingWrapper never throws in unstable/debug builds.
  */
 object StudioAutoPairHelper {
+
+    @Volatile
+    private var pendingSwitchToAbc: Boolean = false
 
     @JvmStatic
     fun isEnabled(context: Context?): Boolean {
@@ -27,16 +28,31 @@ object StudioAutoPairHelper {
     }
 
     @JvmStatic
+    fun queueSwitchToAbcIfEnabled(context: Context?) {
+        if (shouldSwitchToAbc(context)) {
+            pendingSwitchToAbc = true
+        }
+    }
+
+    @JvmStatic
+    fun consumePendingSwitchToAbc(): Boolean {
+        val pending = pendingSwitchToAbc
+        pendingSwitchToAbc = false
+        return pending
+    }
+
+    @JvmStatic
     fun shouldSkipInEditor(editorInfo: EditorInfo?): Boolean {
         if (editorInfo == null) return false
-        val inputClass = editorInfo.inputType and InputType.TYPE_MASK_CLASS
-        if (inputClass == InputType.TYPE_CLASS_NUMBER ||
-            inputClass == InputType.TYPE_CLASS_PHONE ||
-            inputClass == InputType.TYPE_CLASS_DATETIME
+        val inputType = editorInfo.inputType
+        val klass = inputType and InputType.TYPE_MASK_CLASS
+        if (klass == InputType.TYPE_CLASS_NUMBER ||
+            klass == InputType.TYPE_CLASS_PHONE ||
+            klass == InputType.TYPE_CLASS_DATETIME
         ) {
             return true
         }
-        val variation = editorInfo.inputType and InputType.TYPE_MASK_VARIATION
+        val variation = inputType and InputType.TYPE_MASK_VARIATION
         return variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
             variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
             variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD ||
@@ -47,22 +63,27 @@ object StudioAutoPairHelper {
     fun closingCharFor(
         context: Context?,
         codePoint: Int,
-        textBeforeCursor: CharSequence? = null
+        textBeforeCursor: CharSequence?
     ): Char? {
         if (context == null) return null
         val cfg = StudioConfigStore.get(context)
         if (!cfg.smartAutoPairEnabled) return null
-        // Avoid doubling single quotes used as contractions like "don't" or "it's"
-        // (while "or '" -> prev is space, so it still becomes "or '|'")
-        if (codePoint == '\''.code && !textBeforeCursor.isNullOrEmpty()) {
-            val prev = textBeforeCursor[textBeforeCursor.length - 1]
-            if (prev.isLetterOrDigit()) return null
+
+        val prevChar: Char? = if (!textBeforeCursor.isNullOrEmpty()) {
+            textBeforeCursor[textBeforeCursor.length - 1]
+        } else {
+            null
         }
+
+        // Single quote after a letter/digit is an apostrophe contraction (don't, it's, I'm) -> do not double.
+        if (codePoint == '\''.code && prevChar != null && Character.isLetterOrDigit(prevChar)) {
+            return null
+        }
+
         return closingCharFor(cfg, codePoint)
     }
 
-    fun closingCharFor(cfg: StudioDesignConfig, codePoint: Int): Char? {
-        if (!cfg.smartAutoPairEnabled) return null
+    private fun closingCharFor(cfg: StudioDesignConfig, codePoint: Int): Char? {
         return when (codePoint) {
             '"'.code -> if (cfg.smartAutoPairQuotes) '"' else null
             '\''.code -> if (cfg.smartAutoPairQuotes) '\'' else null

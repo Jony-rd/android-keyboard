@@ -325,6 +325,9 @@ public class KeyboardView extends View {
         final boolean drawAllKeys = mInvalidateAllKeys || mInvalidatedKeys.isEmpty();
         final boolean isHardwareAccelerated = canvas.isHardwareAccelerated();
         StudioSplitShellRenderer.drawUnderKeys(canvas, keyboard, getPaddingLeft(), getPaddingTop(), getContext(), this);
+        if (StudioBridgeCableRenderer.isBehindKeys(getContext())) {
+            StudioBridgeCableRenderer.draw(canvas, keyboard, getPaddingLeft(), getPaddingTop(), getContext(), this);
+        }
         final List<Integer> layers = mDrawableProvider.getLayers();
         if (drawAllKeys || isHardwareAccelerated || layers.size() > 1) {
             if (!isHardwareAccelerated && background != null) {
@@ -361,7 +364,9 @@ public class KeyboardView extends View {
 
         StudioSplitShellRenderer.drawSpacebarSeamIfEnabled(canvas, keyboard, getPaddingLeft(), getPaddingTop(), getContext());
         StudioSplitDividerRenderer.draw(canvas, keyboard, getPaddingLeft(), getPaddingTop(), getContext());
-        StudioBridgeCableRenderer.draw(canvas, keyboard, getPaddingLeft(), getPaddingTop(), getContext(), this);
+        if (!StudioBridgeCableRenderer.isBehindKeys(getContext())) {
+            StudioBridgeCableRenderer.draw(canvas, keyboard, getPaddingLeft(), getPaddingTop(), getContext(), this);
+        }
         mInvalidatedKeys.clear();
         mInvalidateAllKeys = false;
     }

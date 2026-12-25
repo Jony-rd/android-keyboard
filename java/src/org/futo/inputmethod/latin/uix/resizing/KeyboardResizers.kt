@@ -311,7 +311,7 @@ class SplitKeyboardResizeHelper(
 
         var newFraction = editedSettings.splitWidthFraction * (newSplitWidth / oldSplitWidth)
 
-        val fractionRange = 0.1f .. 0.9f
+        val fractionRange = 0.15f .. 0.96f
         if(newFraction !in fractionRange) {
             newFraction = newFraction.coerceIn(fractionRange)
             result = false
