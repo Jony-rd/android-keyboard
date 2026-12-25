@@ -843,26 +843,59 @@ private fun StudioLivePreviewCard(
             // Adjustable space right above Spacebar row!
             if (spaceTopGap > 0.dp) Spacer(Modifier.height(spaceTopGap))
 
-            // Bottom row (split Spacebar + Enter)
-            Row(modifier = Modifier.weight(rowWeight).fillMaxWidth()) {
-                Row(modifier = Modifier.weight(0.415f), horizontalArrangement = Arrangement.spacedBy(hGap)) {
-                    PreviewKey("?123", "symbol", config, mediaVersion, Modifier.weight(1.1f).fillMaxSize(), isFunctional = true) { onKeyTap(-3) }
-                    PreviewKey("space", "space", config, mediaVersion, Modifier.weight(2.2f).fillMaxSize(), isSpacebar = true) { onKeyTap(32) }
+            // Bottom row (True Split Spacebar & spacing preview!)
+            val bGap = hGap + (config.bottomKeyGapDp * 0.45f).dp
+            val fnW = config.bottomFunctionalWidthScale.coerceIn(0.65f, 1.35f)
+            if (config.splitBottomRow) {
+                Row(modifier = Modifier.weight(rowWeight).fillMaxWidth()) {
+                    Row(modifier = Modifier.weight(0.415f), horizontalArrangement = Arrangement.spacedBy(bGap)) {
+                        PreviewKey("?123", "symbol", config, mediaVersion, Modifier.weight(0.95f * fnW).fillMaxSize(), isFunctional = true) { onKeyTap(-3) }
+                        PreviewKey(",", "comma", config, mediaVersion, Modifier.weight(0.75f * fnW).fillMaxSize(), isFunctional = true) { onKeyTap(','.code) }
+                        PreviewKey("☺", "emoji", config, mediaVersion, Modifier.weight(0.85f * fnW).fillMaxSize(), isFunctional = true) { onKeyTap(-2) }
+                        PreviewKey("space", "space", config, mediaVersion, Modifier.weight(1.6f).fillMaxSize(), isSpacebar = true) { onKeyTap(32) }
+                    }
+                    Spacer(Modifier.weight(0.17f))
+                    Row(modifier = Modifier.weight(0.415f), horizontalArrangement = Arrangement.spacedBy(bGap)) {
+                        PreviewKey("space", "space", config, mediaVersion, Modifier.weight(1.8f).fillMaxSize(), isSpacebar = true) { onKeyTap(32) }
+                        PreviewKey(".", "period", config, mediaVersion, Modifier.weight(0.80f * fnW).fillMaxSize(), isFunctional = true) { onKeyTap('.'.code) }
+                        PreviewKey("↵", "enter", config, mediaVersion, Modifier.weight(1.15f * fnW).fillMaxSize(), isEnter = true) { onKeyTap(10) }
+                    }
                 }
-                Spacer(Modifier.weight(0.17f))
-                Row(modifier = Modifier.weight(0.415f), horizontalArrangement = Arrangement.spacedBy(hGap)) {
-                    PreviewKey("space", "space", config, mediaVersion, Modifier.weight(2.0f).fillMaxSize(), isSpacebar = true) { onKeyTap(32) }
-                    PreviewKey("↵", "enter", config, mediaVersion, Modifier.weight(1.3f).fillMaxSize(), isEnter = true) { onKeyTap(10) }
+            } else {
+                Row(
+                    modifier = Modifier.weight(rowWeight).fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(bGap)
+                ) {
+                    PreviewKey("?123", "symbol", config, mediaVersion, Modifier.weight(1.0f * fnW).fillMaxSize(), isFunctional = true) { onKeyTap(-3) }
+                    PreviewKey(",", "comma", config, mediaVersion, Modifier.weight(0.75f * fnW).fillMaxSize(), isFunctional = true) { onKeyTap(','.code) }
+                    PreviewKey("☺", "emoji", config, mediaVersion, Modifier.weight(0.85f * fnW).fillMaxSize(), isFunctional = true) { onKeyTap(-2) }
+                    PreviewKey("space", "space", config, mediaVersion, Modifier.weight(3.2f).fillMaxSize(), isSpacebar = true) { onKeyTap(32) }
+                    PreviewKey(".", "period", config, mediaVersion, Modifier.weight(0.80f * fnW).fillMaxSize(), isFunctional = true) { onKeyTap('.'.code) }
+                    PreviewKey("↵", "enter", config, mediaVersion, Modifier.weight(1.15f * fnW).fillMaxSize(), isEnter = true) { onKeyTap(10) }
                 }
             }
 
-            // Arrow row (full width, live arrow visibility preview!)
-            Row(
-                modifier = Modifier.weight(arrowWeight).fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(hGap)
-            ) {
-                listOf("▲" to "arrow_up", "▼" to "arrow_down", "◀" to "arrow_left", "▶" to "arrow_right").forEach { (sym, keyId) ->
-                    PreviewKey(sym, keyId, config, mediaVersion, Modifier.weight(1f).fillMaxSize(), isArrow = true) { onKeyTap('a'.code) }
+            // Arrow row (splits under left/right blocks when enabled!)
+            if (config.splitArrowRow) {
+                Row(modifier = Modifier.weight(arrowWeight).fillMaxWidth()) {
+                    Row(modifier = Modifier.weight(0.415f), horizontalArrangement = Arrangement.spacedBy(bGap)) {
+                        PreviewKey("▲", "arrow_up", config, mediaVersion, Modifier.weight(1f).fillMaxSize(), isArrow = true) { onKeyTap('a'.code) }
+                        PreviewKey("▼", "arrow_down", config, mediaVersion, Modifier.weight(1f).fillMaxSize(), isArrow = true) { onKeyTap('a'.code) }
+                    }
+                    Spacer(Modifier.weight(0.17f))
+                    Row(modifier = Modifier.weight(0.415f), horizontalArrangement = Arrangement.spacedBy(bGap)) {
+                        PreviewKey("◀", "arrow_left", config, mediaVersion, Modifier.weight(1f).fillMaxSize(), isArrow = true) { onKeyTap('a'.code) }
+                        PreviewKey("▶", "arrow_right", config, mediaVersion, Modifier.weight(1f).fillMaxSize(), isArrow = true) { onKeyTap('a'.code) }
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier.weight(arrowWeight).fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(bGap)
+                ) {
+                    listOf("▲" to "arrow_up", "▼" to "arrow_down", "◀" to "arrow_left", "▶" to "arrow_right").forEach { (sym, keyId) ->
+                        PreviewKey(sym, keyId, config, mediaVersion, Modifier.weight(1f).fillMaxSize(), isArrow = true) { onKeyTap('a'.code) }
+                    }
                 }
             }
         }
@@ -1058,6 +1091,34 @@ private fun CyberdeckTab(
                     onUpdate(config.copy(numberRowBottomGapDp = it))
                 }
             }
+            StudioSwitch(
+                title = "True Split Spacebar (Left + Right)",
+                subtitle = "Puts ?123 , 😊 [Space] on Left half and [Space] . ✓ on Right half with a clean center gap",
+                checked = config.splitBottomRow,
+                onCheckedChange = { onUpdate(config.copy(splitBottomRow = it)) }
+            )
+            StudioSwitch(
+                title = "Split Arrow Row with Halves",
+                subtitle = "Splits ▲ ▼ onto Left block and ◀ ▶ onto Right block",
+                checked = config.splitArrowRow,
+                onCheckedChange = { onUpdate(config.copy(splitArrowRow = it)) }
+            )
+            StudioSlider(
+                "Bottom row key spacing (😊 , Space . ✓)",
+                "${config.bottomKeyGapDp.roundToInt()} dp",
+                config.bottomKeyGapDp,
+                0f..14f
+            ) {
+                onUpdate(config.copy(bottomKeyGapDp = it))
+            }
+            StudioSlider(
+                "Emoji / comma / enter size",
+                "${(config.bottomFunctionalWidthScale * 100).roundToInt()}%",
+                config.bottomFunctionalWidthScale,
+                0.65f..1.35f
+            ) {
+                onUpdate(config.copy(bottomFunctionalWidthScale = it))
+            }
             if (config.splitShellEnabled) {
                 val shellStyles = listOf(
                     "solid_matte" to "Solid Matte",
@@ -1149,7 +1210,7 @@ private fun CyberdeckTab(
                 StudioSwitch("Wrap number row in shells", "Extends the left/right 3D blocks up around 1-0", config.splitShellIncludeNumbers) {
                     onUpdate(config.copy(splitShellIncludeNumbers = it))
                 }
-                StudioSwitch("Wrap bottom row in shells", "Extends 3D blocks onto spacebar/arrow rows (off keeps spacebar & arrows clean)", config.splitShellIncludeBottom) {
+                StudioSwitch("Wrap unsplit bottom row in shells", "When spacebar is unsplit, extends 3D blocks onto it (split bottom rows always wrap cleanly!)", config.splitShellIncludeBottom) {
                     onUpdate(config.copy(splitShellIncludeBottom = it))
                 }
                 StudioSwitch("Split spacebar center seam", "Adds a subtle crisp seam down the center of the spacebar", config.splitSpacebarSeam) {
