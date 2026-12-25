@@ -55,7 +55,10 @@ import org.futo.inputmethod.latin.AudioAndHapticFeedbackManager;
 import org.futo.inputmethod.latin.Subtypes;
 import org.futo.inputmethod.latin.uix.DynamicThemeProvider;
 import org.futo.inputmethod.latin.uix.studio.StudioKeyPopupHelper;
+import org.futo.inputmethod.latin.uix.studio.StudioBridgeCableRenderer;
+import org.futo.inputmethod.latin.uix.studio.StudioSplitShellRenderer;
 import org.futo.inputmethod.latin.uix.studio.StudioTapRippleController;
+import org.futo.inputmethod.latin.uix.studio.StudioTrackpadController;
 import org.futo.inputmethod.latin.R;
 import org.futo.inputmethod.latin.SuggestedWords;
 import org.futo.inputmethod.latin.common.Constants;
@@ -477,6 +480,11 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         key.onPressed();
         invalidateKey(key);
         StudioTapRippleController.trigger(this, key, getPaddingLeft(), getPaddingTop());
+        final Keyboard kbForPulse = getKeyboard();
+        if (kbForPulse != null) {
+            StudioSplitShellRenderer.notifyTap(key, kbForPulse.mOccupiedWidth);
+            StudioBridgeCableRenderer.notifyTap(key, kbForPulse.mOccupiedWidth);
+        }
         if (withPreview && !key.getNoKeyPreview()) {
             showKeyPreview(key);
         }
@@ -706,6 +714,9 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
     public boolean onTouchEvent(final MotionEvent event) {
         if (getKeyboard() == null) {
             return false;
+        }
+        if (StudioTrackpadController.handleTouchEvent(this, getKeyboard(), event, mKeyboardActionListener)) {
+            return true;
         }
         if (mNonDistinctMultitouchHelper != null) {
             if (event.getPointerCount() > 1 && mTimerHandler.isInKeyRepeat()) {
