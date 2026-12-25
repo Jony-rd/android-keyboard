@@ -59,6 +59,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -67,6 +68,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
@@ -127,6 +129,8 @@ fun StudioDesignerScreen(navController: NavHostController = rememberNavControlle
     var showResetConfirm by remember { mutableStateOf(false) }
     var liveTestValue by remember { mutableStateOf(TextFieldValue("")) }
     val liveTestFocus = remember { FocusRequester() }
+    var collapseMockPreview by remember { mutableStateOf(false) }
+    val keyboardController = LocalSoftwareKeyboardController.current
 
     val keyPhotoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -279,28 +283,30 @@ fun StudioDesignerScreen(navController: NavHostController = rememberNavControlle
     Column(modifier = Modifier.fillMaxSize().imePadding()) {
         ScreenTitle("Studio Designer", showBack = true, navController = navController)
 
-        // Sticky live spaceship/console top bar preview
-        StudioTopBarConsole.PreviewBar(
-            cfg = config,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp)
-                .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp))
-        )
-        Spacer(Modifier.height(3.dp))
-        // Sticky live split-keyboard preview card
-        StudioLivePreviewCard(
-            config = config,
-            mediaVersion = mediaVersion,
-            onKeyTap = { soundCode ->
-                if (config.soundPack != "off" && config.soundPack != "system") {
-                    StudioSoundManager.preview(context, config.soundPack, soundCode)
-                }
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp)
-        )
+        if (!collapseMockPreview) {
+            // Sticky live spaceship/console top bar preview
+            StudioTopBarConsole.PreviewBar(
+                cfg = config,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp)
+                    .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp))
+            )
+            Spacer(Modifier.height(3.dp))
+            // Sticky live split-keyboard preview card
+            StudioLivePreviewCard(
+                config = config,
+                mediaVersion = mediaVersion,
+                onKeyTap = { soundCode ->
+                    if (config.soundPack != "off" && config.soundPack != "system") {
+                        StudioSoundManager.preview(context, config.soundPack, soundCode)
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp)
+            )
+        }
 
         statusMessage?.let { msg ->
             Text(
@@ -514,33 +520,41 @@ fun StudioDesignerScreen(navController: NavHostController = rememberNavControlle
         // Pinned real keyboard test dock so your actual phone keyboard stays open while editing sliders!
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.92f),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.94f),
             tonalElevation = 4.dp
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                    .padding(horizontal = 8.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 OutlinedTextField(
                     value = liveTestValue,
                     onValueChange = { liveTestValue = it },
-                    placeholder = { Text("Tap to test your REAL keyboard live…", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    placeholder = { Text("Tap to open REAL keyboard…", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     singleLine = true,
                     modifier = Modifier
                         .weight(1f)
                         .focusRequester(liveTestFocus)
+                        .onFocusChanged { if (it.isFocused) collapseMockPreview = true }
                 )
                 OutlinedButton(
                     onClick = {
                         val sample = "or "
                         liveTestValue = TextFieldValue(sample, selection = TextRange(sample.length))
+                        collapseMockPreview = true
                         try { liveTestFocus.requestFocus() } catch (_: Exception) {}
+                        keyboardController?.show()
                     }
                 ) {
                     Text("or '", fontSize = 12.sp, maxLines = 1)
+                }
+                OutlinedButton(
+                    onClick = { collapseMockPreview = !collapseMockPreview }
+                ) {
+                    Text(if (collapseMockPreview) "Preview" else "Hide", fontSize = 11.sp, maxLines = 1)
                 }
             }
         }

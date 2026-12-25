@@ -111,15 +111,17 @@ object StudioBridgeCableRenderer {
 
         pulsePath.reset()
 
+        // Maximum upward lift allowed so top arches never clip above KeyboardView!
+        val maxUp = (y - padTop - thick * 0.75f).coerceAtLeast(4f * density)
         when (cfg.bridgeCableStyle) {
-            "top_arc" -> drawTopArc(canvas, xL, xR, y, thick, sag, baseColor, glow, cableShader, density)
-            "s_curve" -> drawSCurve(canvas, xL, xR, y, thick, sag, baseColor, glow, cableShader, density)
+            "top_arc" -> drawTopArc(canvas, xL, xR, y, thick, sag, maxUp, baseColor, glow, cableShader, density)
+            "s_curve" -> drawSCurve(canvas, xL, xR, y, thick, sag, maxUp, baseColor, glow, cableShader, density)
             "coiled_aviator" -> drawCoiledAviator(canvas, xL, xR, y, thick, sag, baseColor, glow, cableShader, density)
-            "braided_dual" -> drawBraidedDual(canvas, xL, xR, y, thick, sag, baseColor, glow, cableShader, density)
-            "neon_tube" -> drawNeonTube(canvas, xL, xR, y, thick, sag, baseColor, glow, cableShader, density)
+            "braided_dual" -> drawBraidedDual(canvas, xL, xR, y, thick, sag, maxUp, baseColor, glow, cableShader, density)
+            "neon_tube" -> drawNeonTube(canvas, xL, xR, y, thick, sag, maxUp, baseColor, glow, cableShader, density)
             "spacebar_bridge" -> drawSpacebarBridge(canvas, xL, xR, y, thick, sag, baseColor, glow, cableShader, density)
             "cyber_ribbon" -> drawCyberRibbon(canvas, xL, xR, y, thick, baseColor, glow, cableShader, density)
-            else -> drawTopArc(canvas, xL, xR, y, thick, sag, baseColor, glow, cableShader, density)
+            else -> drawTopArc(canvas, xL, xR, y, thick, sag, maxUp, baseColor, glow, cableShader, density)
         }
 
         // Realistic machined TRRS/Aviator plugs gripping both inner block edges
@@ -219,10 +221,12 @@ object StudioBridgeCableRenderer {
 
     private fun drawTopArc(
         canvas: Canvas, xL: Float, xR: Float, y: Float,
-        thick: Float, sag: Float, color: Int, glow: Float, photoShader: Shader?, density: Float
+        thick: Float, sag: Float, maxUp: Float, color: Int, glow: Float, photoShader: Shader?, density: Float
     ) {
         val midX = (xL + xR) * 0.5f
-        val bend = (-thick * 3.8f) + (sag * 48f * density)
+        // Quad Bezier apex is at y + 0.5 * ctrlOffset, so ctrlOffset = -2 * maxUp keeps apex inside view!
+        val desiredBend = (-thick * 3.4f) + (sag * 44f * density)
+        val bend = desiredBend.coerceAtLeast(-maxUp * 1.95f)
         path.reset()
         path.moveTo(xL, y)
         path.quadTo(midX, y + bend, xR, y)
@@ -232,10 +236,10 @@ object StudioBridgeCableRenderer {
 
     private fun drawSCurve(
         canvas: Canvas, xL: Float, xR: Float, y: Float,
-        thick: Float, sag: Float, color: Int, glow: Float, photoShader: Shader?, density: Float
+        thick: Float, sag: Float, maxUp: Float, color: Int, glow: Float, photoShader: Shader?, density: Float
     ) {
         val span = xR - xL
-        val amp = thick * 2.8f + sag * 26f * density
+        val amp = (thick * 2.6f + sag * 24f * density).coerceIn(-maxUp * 1.5f, maxUp * 1.6f)
         path.reset()
         path.moveTo(xL, y)
         path.cubicTo(
@@ -353,10 +357,10 @@ object StudioBridgeCableRenderer {
 
     private fun drawNeonTube(
         canvas: Canvas, xL: Float, xR: Float, y: Float,
-        thick: Float, sag: Float, color: Int, glow: Float, photoShader: Shader?, density: Float
+        thick: Float, sag: Float, maxUp: Float, color: Int, glow: Float, photoShader: Shader?, density: Float
     ) {
         val midX = (xL + xR) * 0.5f
-        val lift = (-thick * 3.8f) + (sag * 42f * density)
+        val lift = ((-thick * 3.4f) + (sag * 42f * density)).coerceAtLeast(-maxUp * 1.95f)
         path.reset()
         path.moveTo(xL, y)
         path.quadTo(midX, y + lift, xR, y)
@@ -389,11 +393,11 @@ object StudioBridgeCableRenderer {
 
     private fun drawBraidedDual(
         canvas: Canvas, xL: Float, xR: Float, y: Float,
-        thick: Float, sag: Float, color: Int, glow: Float, photoShader: Shader?, density: Float
+        thick: Float, sag: Float, maxUp: Float, color: Int, glow: Float, photoShader: Shader?, density: Float
     ) {
         val midX = (xL + xR) * 0.5f
         val span = xR - xL
-        val bendA = -thick * 3.1f + sag * 32f * density
+        val bendA = (-thick * 2.9f + sag * 30f * density).coerceAtLeast(-maxUp * 1.75f)
         val bendB = thick * 2.2f + sag * 26f * density
 
         // Crossing twin cables (inspired by Photo 1!)

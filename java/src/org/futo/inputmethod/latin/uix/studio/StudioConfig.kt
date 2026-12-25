@@ -129,7 +129,7 @@ data class StudioDesignConfig(
     val bridgeCableEnabled: Boolean = true,
     // "top_arc", "s_curve", "coiled_aviator", "braided_dual", "neon_tube", "spacebar_bridge", "cyber_ribbon", "none"
     val bridgeCableStyle: String = "top_arc",
-    val bridgeCablePosition: Float = 0.12f, // vertical fraction along split gap (0=top, 1=bottom)
+    val bridgeCablePosition: Float = 0.20f, // vertical fraction along split gap (0=top, 1=bottom)
     val bridgeCableSag: Float = 0.0f, // -1 (high arch) to +1 (deep sag)
     val bridgeCableThicknessDp: Float = 7.0f,
     val bridgeCableGlow: Float = 0.55f,
@@ -315,7 +315,7 @@ object StudioPresets {
                 splitSpacebarSeam = true,
                 bridgeCableEnabled = true,
                 bridgeCableStyle = "top_arc",
-                bridgeCablePosition = 0.12f,
+                bridgeCablePosition = 0.20f,
                 bridgeCableSag = 0.0f,
                 bridgeCableUseAccent = true,
                 bridgeCableColor = 0xFFEA580C.toInt(),

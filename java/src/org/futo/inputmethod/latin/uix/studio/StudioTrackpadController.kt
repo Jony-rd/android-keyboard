@@ -165,11 +165,10 @@ object StudioTrackpadController {
         val ims = findInputMethodService(context)
             ?: findInputMethodService(view.context)
             ?: return false
-        val ic = ims.currentInputConnection ?: return false
+        if (ims.currentInputConnection == null) return false
         val clamped = count.coerceIn(1, 5)
         repeat(clamped) {
-            ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
-            ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
+            ims.sendDownUpKeyEvents(keyCode)
         }
         return true
     }
