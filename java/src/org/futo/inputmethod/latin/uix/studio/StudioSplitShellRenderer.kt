@@ -328,7 +328,7 @@ object StudioSplitShellRenderer {
             val rTopRaw = rk.minOf { it.y }.toFloat()
             val rBotRaw = rk.maxOf { it.y + it.height }.toFloat()
             val rTop = (rTopRaw - if (rowIdx == 0) padPx else padPx * 0.55f).coerceAtLeast(safeTop)
-            val rBot = (rBotRaw + if (rowIdx == sortedBuckets.lastIndex) padPx else padPx * 0.55f).coerceAtMost(maxOccY)
+            val rBot = (rBotRaw + if (rowIdx == sortedBuckets.lastIndex) padPx else padPx * 0.55f).coerceAtMost(maxOccY).coerceAtLeast(rTop + 8f * density)
 
             val lKeys = mutableListOf<Key>()
             val rKeys = mutableListOf<Key>()

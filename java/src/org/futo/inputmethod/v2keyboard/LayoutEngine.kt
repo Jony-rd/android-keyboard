@@ -831,7 +831,7 @@ data class LayoutEngine(
             var rightEntries = rightEntriesRaw
 
             // Duplicate 'y' (first key of right top letter row) onto left split without squeezing!
-            if (studioCfg.splitDuplicateY && idx == firstLetterRowIndex && rightEntries.isNotEmpty()) {
+            if (studioCfg.splitDuplicateY && params.mId.isAlphabetKeyboard() && idx == firstLetterRowIndex && rightEntries.isNotEmpty()) {
                 val firstRightKey = rightEntries.firstOrNull { it is LayoutEntry.Key } as? LayoutEntry.Key
                 val lastLeftKey = leftEntries.lastOrNull { it is LayoutEntry.Key } as? LayoutEntry.Key
                 if (firstRightKey != null && (lastLeftKey == null || lastLeftKey.data.code != firstRightKey.data.code)) {
