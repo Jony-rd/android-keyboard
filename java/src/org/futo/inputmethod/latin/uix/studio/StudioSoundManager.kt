@@ -3,6 +3,8 @@ package org.futo.inputmethod.latin.uix.studio
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.SoundPool
+import android.net.Uri
+import java.io.File
 import org.futo.inputmethod.latin.common.Constants
 import java.util.Random
 
@@ -30,6 +32,7 @@ object StudioSoundManager {
         StudioSoundPackInfo("soft_marble", "Soft Marble", "Full, crisp ceramic pebble tap"),
         StudioSoundPackInfo("felt_whisper", "Felt Whisper", "Gentle cushioned tap for quiet rooms"),
         StudioSoundPackInfo("crisp_tactile", "Crisp Tactile", "Bold snappy modern switch click"),
+        StudioSoundPackInfo("user_custom", "My Custom Sound", "Your own imported .wav / .mp3 / .ogg key tap clip"),
         StudioSoundPackInfo("system", "System Default", "Standard Android keyboard click"),
         StudioSoundPackInfo("off", "Silent", "No tap sound")
     )
@@ -70,17 +73,35 @@ object StudioSoundManager {
             }
         }
 
-        val names = arrayOf("letter.wav", "space.wav", "enter.wav", "delete.wav")
-        val am = context.applicationContext.assets
         var loadedAny = false
-        for (i in names.indices) {
-            try {
-                am.openFd("studio_sounds/$packId/${names[i]}").use { fd ->
-                    soundIds[i] = pool.load(fd, 1)
+        if (packId == "user_custom") {
+            val baseFile = customSoundFile(context, "letter")
+            if (baseFile.exists() && baseFile.length() > 0L) {
+                val id = try { pool.load(baseFile.absolutePath, 1) } catch (_: Exception) { 0 }
+                if (id != 0) {
+                    soundIds[0] = id
                     loadedAny = true
                 }
-            } catch (_: Exception) {
-                soundIds[i] = 0
+            }
+            val names = arrayOf("space", "enter", "delete")
+            for (idx in names.indices) {
+                val f = customSoundFile(context, names[idx])
+                soundIds[idx + 1] = if (f.exists() && f.length() > 0L) {
+                    try { pool.load(f.absolutePath, 1) } catch (_: Exception) { 0 }
+                } else 0
+            }
+        } else {
+            val names = arrayOf("letter.wav", "space.wav", "enter.wav", "delete.wav")
+            val am = context.applicationContext.assets
+            for (i in names.indices) {
+                try {
+                    am.openFd("studio_sounds/$packId/${names[i]}").use { fd ->
+                        soundIds[i] = pool.load(fd, 1)
+                        loadedAny = true
+                    }
+                } catch (_: Exception) {
+                    soundIds[i] = 0
+                }
             }
         }
         loadedPackId = if (loadedAny) packId else null
@@ -163,5 +184,42 @@ object StudioSoundManager {
             val jitter = if (cfg.soundPitchJitter) 1.0f + (random.nextFloat() * 2f - 1f) * 0.028f else 1.0f
             pool.play(id, vol, vol, 1, 0, jitter)
         }
+    }
+
+    // --- User custom .wav / .mp3 / .ogg sound clip importer ---
+
+    private fun soundsDir(context: Context): File {
+        val dir = File(context.applicationContext.filesDir, "studio_sounds")
+        if (!dir.exists()) dir.mkdirs()
+        return dir
+    }
+
+    private fun customSoundFile(context: Context, slotName: String): File =
+        File(soundsDir(context), "custom_${slotName}.audio")
+
+    fun hasCustomSound(context: Context, slotName: String = "letter"): Boolean {
+        val f = customSoundFile(context, slotName)
+        return f.exists() && f.length() > 0L
+    }
+
+    fun saveCustomSound(context: Context, uri: Uri, slotName: String = "letter"): Pair<Boolean, String> {
+        return try {
+            val bytes = context.applicationContext.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                ?: return false to "Could not read that audio file."
+            if (bytes.isEmpty()) return false to "That audio file looks empty."
+            if (bytes.size > 4 * 1024 * 1024) return false to "Please pick a short clip under 4 MB."
+            customSoundFile(context, slotName).writeBytes(bytes)
+            // Force SoundPool reload on next tap
+            loadedPackId = null
+            true to "Custom sound saved! Tap Preview to hear it."
+        } catch (e: Exception) {
+            false to "Could not import sound file: ${e.message ?: "unknown error"}"
+        }
+    }
+
+    fun removeCustomSound(context: Context, slotName: String = "letter") {
+        val f = customSoundFile(context, slotName)
+        if (f.exists()) f.delete()
+        if (loadedPackId == "user_custom") loadedPackId = null
     }
 }

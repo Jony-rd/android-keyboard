@@ -126,6 +126,7 @@ import org.futo.inputmethod.latin.uix.actions.MoreActionsAction
 import androidx.compose.runtime.collectAsState
 import org.futo.inputmethod.latin.uix.actions.PinnedActions
 import org.futo.inputmethod.latin.uix.studio.StudioConfigStore
+import org.futo.inputmethod.latin.uix.studio.StudioSuggestionBar
 import org.futo.inputmethod.latin.uix.studio.StudioMediaStore
 import org.futo.inputmethod.latin.uix.studio.StudioTopBarConsole
 import org.futo.inputmethod.latin.uix.actions.toActionList
@@ -358,10 +359,15 @@ fun RowScope.SuggestionItem(words: SuggestedWords, idx: Int, isPrimary: Boolean,
         false -> suggestionStyleAlternative
     }.copy(color = color).withCustomFont(potentiallyCompatEmojiFont)
 
+    val sCfg = StudioConfigStore.state.collectAsState().value
     Box(
-        modifier = textButtonModifier
-            .weight(1.0f)
-            .fillMaxHeight()
+        modifier = StudioSuggestionBar.wordSlotModifier(
+            textButtonModifier
+                .weight(1.0f)
+                .fillMaxHeight(),
+            sCfg,
+            isAutocorrect
+        )
             .combinedClickable(
                 enabled = word != null,
                 onClick = onClick,
@@ -386,6 +392,8 @@ fun RowScope.SuggestionItem(words: SuggestedWords, idx: Int, isPrimary: Boolean,
 }
 
 @Composable fun RowScope.SuggestionSeparator() {
+    val sCfg = StudioConfigStore.state.collectAsState().value
+    if (sCfg.suggestionBarStyle == "word_pods") return
     Box(
         modifier = Modifier
             .fillMaxHeight(0.66f)
@@ -976,12 +984,18 @@ fun ActionBar(
         if(needToUseExpandableSuggestionUi) return@Column
         ActionSep()
 
+        val barStudioCfg = StudioConfigStore.state.collectAsState().value
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1.0f), color = actionBarColor()
+                .weight(1.0f),
+            color = if (barStudioCfg.suggestionBarStyle == "classic") actionBarColor() else Color.Transparent
         ) {
-            Row(Modifier.safeKeyboardPadding()) {
+            StudioSuggestionBar.BarContainer(
+                cfg = barStudioCfg,
+                modifier = Modifier.fillMaxSize()
+            ) {
+            Row(Modifier.fillMaxSize().safeKeyboardPadding()) {
                 ExpandActionsButton(isActionsExpanded) {
                     toggleActionsExpanded()
 
@@ -1041,9 +1055,12 @@ fun ActionBar(
                     }
                 }
             }
+            }
         }
 
-        ActionSep(true)
+        if (barStudioCfg.suggestionBarStyle == "classic") {
+            ActionSep(true)
+        }
     }
 }
 

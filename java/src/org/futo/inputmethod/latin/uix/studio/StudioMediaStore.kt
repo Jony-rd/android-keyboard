@@ -369,9 +369,8 @@ object StudioMediaStore {
     ): Boolean {
         if (width <= 0 || height <= 0) return false
         val keyId = keyIdForKey(key) ?: return false
-        val rawBmp = getKeyBitmap(context, keyId) ?: return false
+        val bmp = getKeyBitmap(context, keyId) ?: return false
         val cfg = StudioConfigStore.get(context)
-        val bmp = getBlurredCached(context, "k_${keyId}", rawBmp, cfg.keyPhotoBlur)
         val density = context.resources.displayMetrics.density
         val radius = (cfg.glassCornerRadiusDp * density).coerceAtMost(minOf(width, height) / 2f)
 
@@ -386,9 +385,42 @@ object StudioMediaStore {
         clipPath.addRoundRect(dstRect, radius, radius, Path.Direction.CW)
         canvas.clipPath(clipPath)
 
+        drawPaint.isFilterBitmap = true
         drawPaint.alpha = (cfg.keyPhotoOpacity * 255f).toInt().coerceIn(25, 255)
         canvas.drawBitmap(bmp, srcRect, dstRect, drawPaint)
         drawPaint.alpha = 255
+
+        // Razor-sharp keycap finish overlay (ZERO blur so artwork stays ultra-crisp!)
+        when (cfg.keyPhotoFinish) {
+            "sharp_matte" -> {
+                // Soft satin printed-PBT sheen + subtle dark lower edge for tactile depth
+                val sheen = android.graphics.LinearGradient(
+                    dstRect.left, dstRect.top, dstRect.left, dstRect.bottom,
+                    intArrayOf(0x20FFFFFF, 0x00FFFFFF, 0x00000000, 0x26000000),
+                    floatArrayOf(0f, 0.35f, 0.68f, 1f),
+                    android.graphics.Shader.TileMode.CLAMP
+                )
+                drawPaint.shader = sheen
+                canvas.drawRect(dstRect, drawPaint)
+                drawPaint.shader = null
+            }
+            "acrylic_glaze" -> {
+                val gloss = android.graphics.LinearGradient(
+                    dstRect.left, dstRect.top, dstRect.left, dstRect.top + dstRect.height() * 0.48f,
+                    0x44FFFFFF, 0x00FFFFFF,
+                    android.graphics.Shader.TileMode.CLAMP
+                )
+                drawPaint.shader = gloss
+                canvas.drawRect(dstRect, drawPaint)
+                drawPaint.shader = null
+            }
+            "tinted_glass" -> {
+                val tint = cfg.glassTintColor and 0x00FFFFFF
+                drawPaint.color = tint or 0x2A000000
+                canvas.drawRect(dstRect, drawPaint)
+                drawPaint.color = 0xFFFFFFFF.toInt()
+            }
+        }
         canvas.restore()
         return true
     }
@@ -537,7 +569,7 @@ object StudioMediaStore {
             raw = try { BitmapFactory.decodeFile(f.absolutePath) } catch (_: Exception) { null }
             if (raw != null) bitmapCache.put(key, raw)
         }
-        return raw?.let { getBlurredCached(context, if (isLeft) "sl" else "sr", it, blurDp) }
+        return raw
     }
 
     /**
@@ -613,6 +645,80 @@ object StudioMediaStore {
             }
         }
         bmp.setPixels(pixels, 0, w, 0, 0, w, h)
+    }
+
+    // --- Custom photo masked into the Bridge Cable & Center Trackpad ---
+
+    private const val CABLE_PHOTO_FILE = "studio_bridge_cable.png"
+    private const val TRACKPAD_PHOTO_FILE = "studio_trackpad.png"
+
+    private fun cableFile(context: Context): File = File(mediaDir(context), CABLE_PHOTO_FILE)
+    private fun trackpadFile(context: Context): File = File(mediaDir(context), TRACKPAD_PHOTO_FILE)
+
+    fun hasCablePhoto(context: Context): Boolean {
+        val f = cableFile(context)
+        return f.exists() && f.length() > 0L
+    }
+
+    fun saveCablePhoto(context: Context, uri: Uri): Pair<Boolean, String> {
+        val (bmp, err) = decodeUriBitmap(context, uri, 640, 256)
+        if (bmp == null) return false to (err ?: "Could not load that image.")
+        val ok = saveBitmapPng(bmp, cableFile(context))
+        return if (ok) {
+            bitmapCache.evictAll()
+            bumpVersion()
+            true to "Bridge cable artwork applied!"
+        } else false to "Could not save cable graphic."
+    }
+
+    fun removeCablePhoto(context: Context) {
+        val f = cableFile(context)
+        if (f.exists()) f.delete()
+        bitmapCache.evictAll()
+        bumpVersion()
+    }
+
+    fun getCableBitmap(context: Context): Bitmap? {
+        val key = "__bridge_cable__"
+        bitmapCache.get(key)?.let { if (!it.isRecycled) return it }
+        val f = cableFile(context)
+        if (!f.exists()) return null
+        val bmp = try { BitmapFactory.decodeFile(f.absolutePath) } catch (_: Exception) { null }
+        if (bmp != null) bitmapCache.put(key, bmp)
+        return bmp
+    }
+
+    fun hasTrackpadPhoto(context: Context): Boolean {
+        val f = trackpadFile(context)
+        return f.exists() && f.length() > 0L
+    }
+
+    fun saveTrackpadPhoto(context: Context, uri: Uri): Pair<Boolean, String> {
+        val (bmp, err) = decodeUriBitmap(context, uri, 360, 520)
+        if (bmp == null) return false to (err ?: "Could not load that image.")
+        val ok = saveBitmapPng(bmp, trackpadFile(context))
+        return if (ok) {
+            bitmapCache.evictAll()
+            bumpVersion()
+            true to "Center trackpad artwork applied!"
+        } else false to "Could not save trackpad graphic."
+    }
+
+    fun removeTrackpadPhoto(context: Context) {
+        val f = trackpadFile(context)
+        if (f.exists()) f.delete()
+        bitmapCache.evictAll()
+        bumpVersion()
+    }
+
+    fun getTrackpadBitmap(context: Context): Bitmap? {
+        val key = "__trackpad__"
+        bitmapCache.get(key)?.let { if (!it.isRecycled) return it }
+        val f = trackpadFile(context)
+        if (!f.exists()) return null
+        val bmp = try { BitmapFactory.decodeFile(f.absolutePath) } catch (_: Exception) { null }
+        if (bmp != null) bitmapCache.put(key, bmp)
+        return bmp
     }
 
     fun computeCenterCropRect(srcW: Int, srcH: Int, dstW: Float, dstH: Float, out: Rect) {

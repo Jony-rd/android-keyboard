@@ -170,9 +170,18 @@ object StudioTopBarConsole {
             else -> Color.White.copy(alpha = 0.95f)
         }
 
+        val depthPad = if (cfg.topBar3dEnabled && style != "plain") cfg.topBar3dDepthDp.coerceIn(0f, 6f).dp else 0.dp
         Box(
             modifier = modifier
                 .fillMaxHeight()
+                .then(
+                    if (cfg.topBar3dEnabled && style != "plain") {
+                        Modifier
+                            .clip(shape)
+                            .background(Color(0xFF04070E).copy(alpha = 0.92f))
+                            .padding(bottom = depthPad)
+                    } else Modifier
+                )
                 .clip(shape)
                 .background(bgColor)
                 .border(
@@ -190,8 +199,18 @@ object StudioTopBarConsole {
                 painter = painterResource(id = action.icon),
                 contentDescription = stringResource(action.name),
                 tint = if (iconTint == Color.Unspecified) Color.White else iconTint,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(17.dp)
             )
+            if (cfg.topBarLedPips && style != "plain") {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 2.dp)
+                        .size(width = 10.dp, height = 2.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(if (isMoreButton) secondary else primary.copy(alpha = 0.85f))
+                )
+            }
         }
     }
 

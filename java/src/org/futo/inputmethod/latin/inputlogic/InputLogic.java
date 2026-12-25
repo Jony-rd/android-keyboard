@@ -1109,20 +1109,11 @@ public final class InputLogic {
                 if (mWordComposer.isComposingWord()) {
                     commitTyped(inputTransaction.mSettingsValues, LastComposedWord.NOT_A_SEPARATOR);
                 }
-                final int posBefore = mConnection.getExpectedSelectionStart();
                 final String openStr = new String(Character.toChars(codePoint));
-                boolean moved = false;
-                mConnection.beginBatchEdit();
+                // Commit outside conflicting setSelection batch edits and step cursor left with
+                // a real DPAD_LEFT event so Compose TextFields & EditTexts always land inside "|".
                 mConnection.commitText(openStr + closer, 1);
-                if (posBefore >= 0) {
-                    moved = mConnection.setSelection(
-                            posBefore + openStr.length(),
-                            posBefore + openStr.length());
-                }
-                mConnection.endBatchEdit();
-                if (!moved) {
-                    sendDownUpKeyEvent(KeyEvent.KEYCODE_DPAD_LEFT, 0);
-                }
+                sendDownUpKeyEvent(KeyEvent.KEYCODE_DPAD_LEFT, 0);
                 inputTransaction.setDidAffectContents();
                 inputTransaction.requireShiftUpdate(InputTransaction.SHIFT_UPDATE_NOW);
 

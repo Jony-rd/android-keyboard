@@ -87,17 +87,69 @@ data class StudioDesignConfig(
     val liveBgEnabled: Boolean = true,
     val liveBgDimAlpha: Float = 0.28f,
 
-    // Separate left / right split half photos
+    // Separate left / right split half photos (kept razor sharp — clips to 3D stepped shells!)
     val splitHalfBgEnabled: Boolean = true,
     val splitHalfBgOpacity: Float = 0.95f,
-    val splitHalfBgDimAlpha: Float = 0.22f,
-    val splitHalfBgBlur: Float = 0f,
+    val splitHalfBgDimAlpha: Float = 0.18f,
+    val splitHalfBgBlur: Float = 0f, // legacy compat (unused — always razor sharp)
 
-    // Custom photo on individual keys (with frosted/matte blur slider!)
-    val keyPhotoOpacity: Float = 0.90f,
-    val keyPhotoBlur: Float = 0f,
+    // Custom photo on individual keys (sharp keycap finishes — zero blurry smudge!)
+    val keyPhotoOpacity: Float = 0.92f,
+    val keyPhotoBlur: Float = 0f, // legacy compat (unused — always razor sharp)
+    val keyPhotoFinish: String = "sharp_matte", // "sharp_matte", "acrylic_glaze", "tinted_glass", "raw"
     val keyPhotoShowLabel: Boolean = true,
     val keyPhotoGlassOverlay: Boolean = true,
+
+    // 3D Stepped Split Shells + AMOLED Underglow (hugs the real staggered key outline!)
+    val splitShellEnabled: Boolean = true,
+    val splitShellStyle: String = "smoked_acrylic", // "smoked_acrylic", "obsidian_3d", "neon_rim", "photo_fill", "off"
+    val splitShellDepthDp: Float = 5.5f,
+    val splitShellPaddingDp: Float = 4.5f,
+    val splitShellCornerDp: Float = 12f,
+    val splitShellOpacity: Float = 0.72f,
+    val splitShellUnderglow: Float = 0.85f,
+    val splitShellGlowSpreadDp: Float = 14f,
+    val splitShellSyncColors: Boolean = false,
+    val splitShellLeftColor: Int = 0xFF00F0FF.toInt(),
+    val splitShellRightColor: Int = 0xFFFF2A85.toInt(),
+    val splitShellRimWidthDp: Float = 1.6f,
+    val splitShellShowScrews: Boolean = true,
+    val splitShellTapPulse: Boolean = true,
+    val splitSpacebarSeam: Boolean = true,
+
+    // Cosmetic 3D Bridge Cables linking both split halves (custom photo maskable + tap pulse!)
+    val bridgeCableEnabled: Boolean = true,
+    val bridgeCableStyle: String = "coiled_aviator", // "coiled_aviator", "neon_tube", "braided_dual", "cyber_ribbon", "none"
+    val bridgeCablePosition: Float = 0.14f, // vertical fraction along split gap (0=top, 1=bottom)
+    val bridgeCableThicknessDp: Float = 7.5f,
+    val bridgeCableGlow: Float = 0.85f,
+    val bridgeCableUseAccent: Boolean = false,
+    val bridgeCableColor: Int = 0xFFA855F7.toInt(),
+    val bridgeCableTapPulse: Boolean = true,
+    val bridgeCableShowPlugs: Boolean = true,
+    val bridgeCableUsePhoto: Boolean = true,
+
+    // Interactive Center Trackpad Divider (drag to move cursor + live thumb glow!)
+    val trackpadEnabled: Boolean = true,
+    val trackpadStyle: String = "trackpad_strip", // "trackpad_strip", "trackpad_orb", "invisible_gap"
+    val trackpadSensitivity: Float = 1.0f,
+    val trackpadVertical: Boolean = true,
+    val trackpadHaptics: Boolean = true,
+    val trackpadGlow: Float = 0.90f,
+    val trackpadUsePhoto: Boolean = true,
+
+    // Upgraded Suggestion Bar (calmly elevated above the number row!)
+    val suggestionBarStyle: String = "oled_visor", // "oled_visor", "word_pods", "minimal_rim", "classic"
+    val suggestionBarMatchAccent: Boolean = true,
+    val suggestionBarAccentColor: Int = 0xFF00F0FF.toInt(),
+    val suggestionBarOpacity: Float = 0.86f,
+    val suggestionBarBottomGapDp: Float = 3f,
+    val suggestionBarHighlightPrimary: Boolean = true,
+
+    // Upgraded 3D Top Control Console row
+    val topBar3dEnabled: Boolean = true,
+    val topBar3dDepthDp: Float = 2.6f,
+    val topBarLedPips: Boolean = true,
 
     // Smart auto-pair programming brackets/quotes + auto return to ABC
     val smartAutoPairEnabled: Boolean = true,
@@ -140,6 +192,21 @@ data class StudioDesignConfig(
         splitDividerWidthFraction = splitDividerWidthFraction.coerceIn(0.25f, 1.2f),
         splitDividerPhotoOpacity = splitDividerPhotoOpacity.coerceIn(0.1f, 1.0f),
         keyPhotoOpacity = keyPhotoOpacity.coerceIn(0.15f, 1.0f),
+        splitShellDepthDp = splitShellDepthDp.coerceIn(0f, 12f),
+        splitShellPaddingDp = splitShellPaddingDp.coerceIn(1f, 12f),
+        splitShellCornerDp = splitShellCornerDp.coerceIn(4f, 22f),
+        splitShellOpacity = splitShellOpacity.coerceIn(0.15f, 1.0f),
+        splitShellUnderglow = splitShellUnderglow.coerceIn(0f, 1.0f),
+        splitShellGlowSpreadDp = splitShellGlowSpreadDp.coerceIn(4f, 28f),
+        splitShellRimWidthDp = splitShellRimWidthDp.coerceIn(0.5f, 3.5f),
+        bridgeCablePosition = bridgeCablePosition.coerceIn(0.04f, 0.92f),
+        bridgeCableThicknessDp = bridgeCableThicknessDp.coerceIn(3f, 16f),
+        bridgeCableGlow = bridgeCableGlow.coerceIn(0f, 1.0f),
+        trackpadSensitivity = trackpadSensitivity.coerceIn(0.4f, 2.5f),
+        trackpadGlow = trackpadGlow.coerceIn(0f, 1.0f),
+        suggestionBarOpacity = suggestionBarOpacity.coerceIn(0.2f, 1.0f),
+        suggestionBarBottomGapDp = suggestionBarBottomGapDp.coerceIn(0f, 10f),
+        topBar3dDepthDp = topBar3dDepthDp.coerceIn(0f, 6f),
         soundVolume = soundVolume.coerceIn(0f, 1.0f)
     )
 
@@ -163,6 +230,11 @@ data class StudioDesignConfig(
                 splitHalfBgDimAlpha = this.splitHalfBgDimAlpha,
                 splitHalfBgBlur = this.splitHalfBgBlur,
                 keyPhotoBlur = this.keyPhotoBlur,
+                keyPhotoFinish = this.keyPhotoFinish,
+                trackpadEnabled = this.trackpadEnabled,
+                trackpadSensitivity = this.trackpadSensitivity,
+                trackpadVertical = this.trackpadVertical,
+                trackpadHaptics = this.trackpadHaptics,
                 smartAutoPairEnabled = this.smartAutoPairEnabled,
                 smartAutoPairQuotes = this.smartAutoPairQuotes,
                 smartAutoPairBrackets = this.smartAutoPairBrackets,
@@ -203,6 +275,101 @@ data class StudioPreset(
 
 object StudioPresets {
     val all: List<StudioPreset> = listOf(
+        StudioPreset(
+            id = "acrylic_neon_deck",
+            name = "Acrylic Neon Deck",
+            description = "3D smoked acrylic shells, cyan/magenta underglow, coiled cable & strip trackpad",
+            accentHex = 0xFF00F0FF.toInt(),
+            secondaryHex = 0xFFFF2A85.toInt(),
+            config = StudioDesignConfig(
+                splitShellEnabled = true,
+                splitShellStyle = "smoked_acrylic",
+                splitShellDepthDp = 6f,
+                splitShellUnderglow = 0.92f,
+                splitShellGlowSpreadDp = 16f,
+                splitShellSyncColors = false,
+                splitShellLeftColor = 0xFF00F0FF.toInt(),
+                splitShellRightColor = 0xFFFF2A85.toInt(),
+                splitShellShowScrews = true,
+                bridgeCableEnabled = true,
+                bridgeCableStyle = "coiled_aviator",
+                bridgeCablePosition = 0.14f,
+                bridgeCableColor = 0xFFA855F7.toInt(),
+                bridgeCableUseAccent = false,
+                trackpadEnabled = true,
+                trackpadStyle = "trackpad_strip",
+                splitDividerStyle = "trackpad_strip",
+                suggestionBarStyle = "oled_visor",
+                topBarStyle = "spaceship",
+                topBar3dEnabled = true,
+                topBarLedPips = true,
+                keyPhotoFinish = "sharp_matte"
+            )
+        ),
+        StudioPreset(
+            id = "obsidian_amber_orb",
+            name = "Obsidian Amber Orb",
+            description = "Matte 3D stealth shells, warm amber underglow, neon tube cable & orb trackpad",
+            accentHex = 0xFFFF9E2C.toInt(),
+            secondaryHex = 0xFFFF5E00.toInt(),
+            config = StudioDesignConfig(
+                glassTintColor = 0xFFFF9E2C.toInt(),
+                useThemeAccentForGlass = false,
+                splitDividerColor = 0xFFFF9E2C.toInt(),
+                splitDividerSecondaryColor = 0xFFFF5E00.toInt(),
+                splitShellEnabled = true,
+                splitShellStyle = "obsidian_3d",
+                splitShellDepthDp = 7f,
+                splitShellOpacity = 0.88f,
+                splitShellUnderglow = 0.88f,
+                splitShellGlowSpreadDp = 15f,
+                splitShellSyncColors = true,
+                splitShellLeftColor = 0xFFFF9E2C.toInt(),
+                splitShellRightColor = 0xFFFF5E00.toInt(),
+                splitShellShowScrews = true,
+                bridgeCableEnabled = true,
+                bridgeCableStyle = "neon_tube",
+                bridgeCablePosition = 0.18f,
+                bridgeCableUseAccent = true,
+                bridgeCableColor = 0xFFFF9E2C.toInt(),
+                trackpadEnabled = true,
+                trackpadStyle = "trackpad_orb",
+                splitDividerStyle = "trackpad_orb",
+                suggestionBarStyle = "word_pods",
+                suggestionBarMatchAccent = false,
+                suggestionBarAccentColor = 0xFFFF9E2C.toInt(),
+                topBarStyle = "cyber_console",
+                topBar3dEnabled = true,
+                topBarLedPips = true,
+                keyPhotoFinish = "sharp_matte"
+            )
+        ),
+        StudioPreset(
+            id = "easy_tap_comfort",
+            name = "Easy-Tap Comfort",
+            description = "Taller cushioned keys, bigger gaps & wider Delete push to stop mistaps",
+            accentHex = 0xFF38BDF8.toInt(),
+            secondaryHex = 0xFF22D3EE.toInt(),
+            config = StudioDesignConfig(
+                deleteLeftGapDp = 14f,
+                spacebarTopGapDp = 14f,
+                horizontalGapScale = 1.32f,
+                verticalGapScale = 1.30f,
+                rowHeightScale = 1.16f,
+                arrowRowHeightScale = 1.18f,
+                neverSquishLettersForDelete = true,
+                glassRimBrightness = 0.92f,
+                glassHighlightStrength = 0.65f,
+                splitShellEnabled = true,
+                splitShellStyle = "neon_rim",
+                splitShellUnderglow = 0.45f,
+                splitShellDepthDp = 3.5f,
+                suggestionBarStyle = "word_pods",
+                keyPhotoFinish = "sharp_matte",
+                popupStyle = "glass_bubble",
+                tapEffectStyle = "glass_pulse"
+            )
+        ),
         StudioPreset(
             id = "crystal_clear",
             name = "Crystal Clear",

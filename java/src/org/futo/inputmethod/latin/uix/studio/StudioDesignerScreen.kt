@@ -83,6 +83,7 @@ import kotlin.math.roundToInt
 
 private enum class StudioTab(val label: String) {
     Presets("Presets"),
+    Cyberdeck("Cyberdeck"),
     Spacing("Spacing"),
     Glass("Glass"),
     Effects("Effects"),
@@ -205,6 +206,56 @@ fun StudioDesignerScreen(navController: NavHostController = rememberNavControlle
         }
     }
 
+    val cablePhotoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri == null) {
+            statusMessage = "Cable photo cancelled"
+        } else {
+            val (ok, msg) = StudioMediaStore.saveCablePhoto(context, uri)
+            if (ok) {
+                val updated = config.copy(bridgeCableEnabled = true, bridgeCableUsePhoto = true)
+                config = updated
+                scope.launch { StudioConfigStore.save(context, updated) }
+            }
+            statusMessage = msg
+        }
+    }
+
+    val trackpadPhotoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri == null) {
+            statusMessage = "Trackpad photo cancelled"
+        } else {
+            val (ok, msg) = StudioMediaStore.saveTrackpadPhoto(context, uri)
+            if (ok) {
+                val updated = config.copy(trackpadEnabled = true, trackpadUsePhoto = true)
+                config = updated
+                scope.launch { StudioConfigStore.save(context, updated) }
+            }
+            statusMessage = msg
+        }
+    }
+
+    var soundRefreshKey by remember { mutableStateOf(0) }
+    val customSoundPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri == null) {
+            statusMessage = "Sound file cancelled"
+        } else {
+            val (ok, msg) = StudioSoundManager.saveCustomSound(context, uri, "letter")
+            if (ok) {
+                soundRefreshKey++
+                val updated = config.copy(soundPack = "user_custom")
+                config = updated
+                scope.launch { StudioConfigStore.save(context, updated) }
+            }
+            statusMessage = msg
+        }
+    }
+
     fun update(newConfig: StudioDesignConfig) {
         val clean = newConfig.clamped()
         config = clean
@@ -310,6 +361,22 @@ fun StudioDesignerScreen(navController: NavHostController = rememberNavControlle
                     }
                 )
 
+                StudioTab.Cyberdeck -> CyberdeckTab(
+                    config = config,
+                    mediaVersion = mediaVersion,
+                    onUpdate = ::update,
+                    onPickCablePhoto = { cablePhotoPicker.launch(arrayOf("image/*")) },
+                    onRemoveCablePhoto = {
+                        StudioMediaStore.removeCablePhoto(context)
+                        statusMessage = "Removed custom cable graphic"
+                    },
+                    onPickTrackpadPhoto = { trackpadPhotoPicker.launch(arrayOf("image/*")) },
+                    onRemoveTrackpadPhoto = {
+                        StudioMediaStore.removeTrackpadPhoto(context)
+                        statusMessage = "Removed custom trackpad graphic"
+                    }
+                )
+
                 StudioTab.Spacing -> SpacingTab(
                     config = config,
                     hasSavedSizing = hasSavedSizing,
@@ -396,9 +463,21 @@ fun StudioDesignerScreen(navController: NavHostController = rememberNavControlle
 
                 StudioTab.Sounds -> SoundsTab(
                     config = config,
+                    soundRefreshKey = soundRefreshKey,
                     onUpdate = ::update,
                     onTestPack = { packId, code ->
                         StudioSoundManager.preview(context, packId, code)
+                    },
+                    onImportCustomSound = {
+                        customSoundPicker.launch(arrayOf("audio/*"))
+                    },
+                    onRemoveCustomSound = {
+                        StudioSoundManager.removeCustomSound(context, "letter")
+                        soundRefreshKey++
+                        if (config.soundPack == "user_custom") {
+                            update(config.copy(soundPack = "off"))
+                        }
+                        statusMessage = "Removed custom sound clip"
                     }
                 )
             }
@@ -596,6 +675,48 @@ private fun StudioLivePreviewCard(
                 modifier = Modifier.fillMaxSize()
             )
         }
+        if (config.splitShellEnabled && config.splitShellStyle != "off") {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val leftCol = Color(config.splitShellLeftColor)
+                val rightCol = Color(if (config.splitShellSyncColors) config.splitShellLeftColor else config.splitShellRightColor)
+                val glow = config.splitShellUnderglow.coerceIn(0f, 1f)
+                val midW = size.width * 0.43f
+                val gapHalf = size.width * 0.06f
+                // Left 3D stepped shell preview silhouette
+                val lRect = androidx.compose.ui.geometry.Rect(6f * density, 6f * density, midW, size.height - 6f * density)
+                val rRect = androidx.compose.ui.geometry.Rect(size.width * 0.5f + gapHalf, 6f * density, size.width - 6f * density, size.height - 6f * density)
+                if (glow > 0.05f) {
+                    drawRoundRect(
+                        color = leftCol.copy(alpha = 0.22f * glow),
+                        topLeft = lRect.topLeft,
+                        size = lRect.size,
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(12f * density),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 8f * density)
+                    )
+                    drawRoundRect(
+                        color = rightCol.copy(alpha = 0.22f * glow),
+                        topLeft = rRect.topLeft,
+                        size = rRect.size,
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(12f * density),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 8f * density)
+                    )
+                }
+                drawRoundRect(
+                    color = leftCol.copy(alpha = 0.72f),
+                    topLeft = lRect.topLeft,
+                    size = lRect.size,
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(10f * density),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.4f * density)
+                )
+                drawRoundRect(
+                    color = rightCol.copy(alpha = 0.72f),
+                    topLeft = rRect.topLeft,
+                    size = rRect.size,
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(10f * density),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.4f * density)
+                )
+            }
+        }
         Box(modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 8.dp)) {
 
         // Split divider live render right down the center gap
@@ -709,11 +830,8 @@ private fun PreviewKey(
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current.density
-    val photoBmp = remember(keyId, mediaVersion, config.keyPhotoBlur) {
-        val raw = StudioMediaStore.getKeyBitmap(context, keyId)
-        if (raw != null && config.keyPhotoBlur > 0.2f) {
-            StudioMediaStore.getBlurredCached(context, "k_${keyId}", raw, config.keyPhotoBlur)
-        } else raw
+    val photoBmp = remember(keyId, mediaVersion) {
+        StudioMediaStore.getKeyBitmap(context, keyId)
     }
 
     val glassActive = config.glassAllLetters
@@ -808,6 +926,298 @@ private fun PreviewKey(
                 fontWeight = if (isArrow || isEnter) FontWeight.Bold else FontWeight.Medium,
                 maxLines = 1
             )
+        }
+    }
+}
+
+@Composable
+private fun CyberdeckTab(
+    config: StudioDesignConfig,
+    mediaVersion: Int,
+    onUpdate: (StudioDesignConfig) -> Unit,
+    onPickCablePhoto: () -> Unit,
+    onRemoveCablePhoto: () -> Unit,
+    onPickTrackpadPhoto: () -> Unit,
+    onRemoveTrackpadPhoto: () -> Unit
+) {
+    val context = LocalContext.current
+    val hasCablePhoto = remember(mediaVersion) { StudioMediaStore.hasCablePhoto(context) }
+    val hasTrackpadPhoto = remember(mediaVersion) { StudioMediaStore.hasTrackpadPhoto(context) }
+
+    // --- 1. 3D Stepped Split Shells + AMOLED Underglow ---
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f),
+        shape = RoundedCornerShape(14.dp)
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("3D Stepped Split Shells + Underglow", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            Text(
+                "Hugs the real staggered outline of your left and right keys with 3D beveled walls and realistic AMOLED underglow — never a plain straight line.",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            StudioSwitch(
+                title = "Enable 3D split shells",
+                subtitle = "Shows raised sculpted shells and underglow around both halves",
+                checked = config.splitShellEnabled,
+                onCheckedChange = { onUpdate(config.copy(splitShellEnabled = it)) }
+            )
+            if (config.splitShellEnabled) {
+                val shellStyles = listOf(
+                    "smoked_acrylic" to "Smoked Acrylic",
+                    "obsidian_3d" to "Obsidian 3D",
+                    "neon_rim" to "Neon Rim",
+                    "photo_fill" to "Photo Fill",
+                    "off" to "Off"
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    shellStyles.forEach { (id, label) ->
+                        FilterChip(
+                            selected = config.splitShellStyle == id,
+                            onClick = { onUpdate(config.copy(splitShellStyle = id)) },
+                            label = { Text(label, fontSize = 12.sp) }
+                        )
+                    }
+                }
+                StudioSlider("3D wall depth", "${config.splitShellDepthDp.roundToInt()} dp", config.splitShellDepthDp, 0f..12f) {
+                    onUpdate(config.copy(splitShellDepthDp = it))
+                }
+                StudioSlider("Shell padding", "${config.splitShellPaddingDp.roundToInt()} dp", config.splitShellPaddingDp, 1f..12f) {
+                    onUpdate(config.copy(splitShellPaddingDp = it))
+                }
+                StudioSlider("Corner rounding", "${config.splitShellCornerDp.roundToInt()} dp", config.splitShellCornerDp, 4f..22f) {
+                    onUpdate(config.copy(splitShellCornerDp = it))
+                }
+                StudioSlider("Shell opacity", "${(config.splitShellOpacity * 100).roundToInt()}%", config.splitShellOpacity, 0.15f..1f) {
+                    onUpdate(config.copy(splitShellOpacity = it))
+                }
+                StudioSlider("AMOLED underglow", "${(config.splitShellUnderglow * 100).roundToInt()}%", config.splitShellUnderglow, 0f..1f) {
+                    onUpdate(config.copy(splitShellUnderglow = it))
+                }
+                StudioSlider("Glow spread", "${config.splitShellGlowSpreadDp.roundToInt()} dp", config.splitShellGlowSpreadDp, 4f..28f) {
+                    onUpdate(config.copy(splitShellGlowSpreadDp = it))
+                }
+                StudioSlider("Rim thickness", "${(config.splitShellRimWidthDp * 10).roundToInt() / 10f} dp", config.splitShellRimWidthDp, 0.5f..3.5f) {
+                    onUpdate(config.copy(splitShellRimWidthDp = it))
+                }
+                StudioSwitch(
+                    title = "Same glow color on both halves",
+                    subtitle = "Turn off to give Left and Right halves different neon colors",
+                    checked = config.splitShellSyncColors,
+                    onCheckedChange = { onUpdate(config.copy(splitShellSyncColors = it)) }
+                )
+                ColorSwatchRow(
+                    title = if (config.splitShellSyncColors) "Shell & underglow color" else "Left half color",
+                    selectedColor = config.splitShellLeftColor,
+                    onPick = { onUpdate(config.copy(splitShellLeftColor = it)) }
+                )
+                if (!config.splitShellSyncColors) {
+                    ColorSwatchRow(
+                        title = "Right half color",
+                        selectedColor = config.splitShellRightColor,
+                        onPick = { onUpdate(config.copy(splitShellRightColor = it)) }
+                    )
+                }
+                StudioSwitch("Metallic corner hex screws", "Tiny glowing rivets inside the outer shell corners", config.splitShellShowScrews) {
+                    onUpdate(config.copy(splitShellShowScrews = it))
+                }
+                StudioSwitch("Glow pulse when typing", "Boosts the tapped half's underglow softly on each tap", config.splitShellTapPulse) {
+                    onUpdate(config.copy(splitShellTapPulse = it))
+                }
+                StudioSwitch("Split spacebar center seam", "Adds a subtle crisp seam down the center of the spacebar", config.splitSpacebarSeam) {
+                    onUpdate(config.copy(splitSpacebarSeam = it))
+                }
+            }
+        }
+    }
+
+    // --- 2. Cosmetic 3D Bridge Cable + Custom Photo Mask ---
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.28f),
+        shape = RoundedCornerShape(14.dp)
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("3D Bridge Cable (links both splits!)", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            Text(
+                "Pure cosmetic custom-keyboard cable connecting both halves — even supports masking any custom photo right inside the cable shape!",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            StudioSwitch("Show bridge cable", "Links the left and right sculpted shells across the gap", config.bridgeCableEnabled) {
+                onUpdate(config.copy(bridgeCableEnabled = it))
+            }
+            if (config.bridgeCableEnabled) {
+                val cableStyles = listOf(
+                    "coiled_aviator" to "Coiled Aviator",
+                    "neon_tube" to "LED Neon Tube",
+                    "braided_dual" to "Braided Dual",
+                    "cyber_ribbon" to "Cyber Ribbon",
+                    "none" to "Off"
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    cableStyles.forEach { (id, label) ->
+                        FilterChip(
+                            selected = config.bridgeCableStyle == id,
+                            onClick = { onUpdate(config.copy(bridgeCableStyle = id)) },
+                            label = { Text(label, fontSize = 12.sp) }
+                        )
+                    }
+                }
+                StudioSlider("Vertical position", "${(config.bridgeCablePosition * 100).roundToInt()}%", config.bridgeCablePosition, 0.04f..0.92f) {
+                    onUpdate(config.copy(bridgeCablePosition = it))
+                }
+                StudioSlider("Cable thickness", "${config.bridgeCableThicknessDp.roundToInt()} dp", config.bridgeCableThicknessDp, 3f..16f) {
+                    onUpdate(config.copy(bridgeCableThicknessDp = it))
+                }
+                StudioSlider("Cable glow", "${(config.bridgeCableGlow * 100).roundToInt()}%", config.bridgeCableGlow, 0f..1f) {
+                    onUpdate(config.copy(bridgeCableGlow = it))
+                }
+                StudioSwitch("Match shell glow color", "Turn off to give the cable its own color (e.g. purple coil!)", config.bridgeCableUseAccent) {
+                    onUpdate(config.copy(bridgeCableUseAccent = it))
+                }
+                if (!config.bridgeCableUseAccent) {
+                    ColorSwatchRow("Cable color", config.bridgeCableColor) {
+                        onUpdate(config.copy(bridgeCableColor = it))
+                    }
+                }
+                StudioSwitch("Metal plug connectors", "Draws machined jack plugs gripping both split halves", config.bridgeCableShowPlugs) {
+                    onUpdate(config.copy(bridgeCableShowPlugs = it))
+                }
+                StudioSwitch("Energy spark pulse on tap", "Fires a glowing spark across the cable when you tap a key", config.bridgeCableTapPulse) {
+                    onUpdate(config.copy(bridgeCableTapPulse = it))
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = onPickCablePhoto, modifier = Modifier.weight(1f)) {
+                        Text(if (hasCablePhoto) "Change Cable Graphic" else "Add Custom Cable Photo", fontSize = 12.sp, maxLines = 1)
+                    }
+                    if (hasCablePhoto) {
+                        OutlinedButton(onClick = onRemoveCablePhoto) {
+                            Icon(Icons.Default.Delete, contentDescription = "Remove cable photo", modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+                if (hasCablePhoto) {
+                    StudioSwitch("Use custom photo on cable", "Cuts your graphic right inside the coil or tube shape", config.bridgeCableUsePhoto) {
+                        onUpdate(config.copy(bridgeCableUsePhoto = it))
+                    }
+                }
+            }
+        }
+    }
+
+    // --- 3. Interactive Center Trackpad Divider ---
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.50f),
+        shape = RoundedCornerShape(14.dp)
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Center Trackpad Divider (drag to move cursor!)", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            Text(
+                "Hold and slide your thumb in the middle split gap to glide the cursor left/right (and up/down) — lights up live right under your finger.",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            StudioSwitch("Enable center cursor trackpad", "Works smoothly with any divider visual style", config.trackpadEnabled) {
+                onUpdate(config.copy(trackpadEnabled = it))
+            }
+            if (config.trackpadEnabled) {
+                val padStyles = listOf(
+                    "trackpad_strip" to "Glass Strip Pad",
+                    "trackpad_orb" to "Round Orb Pad"
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    padStyles.forEach { (id, label) ->
+                        FilterChip(
+                            selected = config.splitDividerStyle == id,
+                            onClick = { onUpdate(config.copy(trackpadStyle = id, splitDividerStyle = id)) },
+                            label = { Text(label, fontSize = 12.sp) }
+                        )
+                    }
+                }
+                StudioSlider("Cursor speed", "${(config.trackpadSensitivity * 100).roundToInt()}%", config.trackpadSensitivity, 0.4f..2.5f) {
+                    onUpdate(config.copy(trackpadSensitivity = it))
+                }
+                StudioSlider("Touch glow brightness", "${(config.trackpadGlow * 100).roundToInt()}%", config.trackpadGlow, 0f..1f) {
+                    onUpdate(config.copy(trackpadGlow = it))
+                }
+                StudioSwitch("Up / down cursor drag", "Slide vertically in the gap to move across lines too", config.trackpadVertical) {
+                    onUpdate(config.copy(trackpadVertical = it))
+                }
+                StudioSwitch("Subtle haptic ticks", "Gentle tick feel for each cursor step", config.trackpadHaptics) {
+                    onUpdate(config.copy(trackpadHaptics = it))
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = onPickTrackpadPhoto, modifier = Modifier.weight(1f)) {
+                        Text(if (hasTrackpadPhoto) "Change Pad Graphic" else "Add Trackpad Photo", fontSize = 12.sp, maxLines = 1)
+                    }
+                    if (hasTrackpadPhoto) {
+                        OutlinedButton(onClick = onRemoveTrackpadPhoto) {
+                            Icon(Icons.Default.Delete, contentDescription = "Remove pad photo", modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+                if (hasTrackpadPhoto) {
+                    StudioSwitch("Use custom photo inside pad/orb", "Masks your artwork cleanly inside the strip or round puck", config.trackpadUsePhoto) {
+                        onUpdate(config.copy(trackpadUsePhoto = it))
+                    }
+                }
+            }
+        }
+    }
+
+    // --- 4. Elevated Suggestion Bar ---
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.22f),
+        shape = RoundedCornerShape(14.dp)
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Suggestion Bar Style", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            Text(
+                "Cleanly lifts suggested words away from the number row so they read easily without flashy clutter.",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                StudioSuggestionBar.styles.forEach { (id, label) ->
+                    FilterChip(
+                        selected = config.suggestionBarStyle == id,
+                        onClick = { onUpdate(config.copy(suggestionBarStyle = id)) },
+                        label = { Text(label, fontSize = 12.sp) }
+                    )
+                }
+            }
+            if (config.suggestionBarStyle != "classic") {
+                StudioSlider("Bar opacity", "${(config.suggestionBarOpacity * 100).roundToInt()}%", config.suggestionBarOpacity, 0.2f..1f) {
+                    onUpdate(config.copy(suggestionBarOpacity = it))
+                }
+                StudioSlider("Gap above number row", "${config.suggestionBarBottomGapDp.roundToInt()} dp", config.suggestionBarBottomGapDp, 0f..10f) {
+                    onUpdate(config.copy(suggestionBarBottomGapDp = it))
+                }
+                StudioSwitch("Highlight best word", "Adds a subtle glowing underline or crisp rim to the main word", config.suggestionBarHighlightPrimary) {
+                    onUpdate(config.copy(suggestionBarHighlightPrimary = it))
+                }
+                StudioSwitch("Match shell accent color", "Syncs the suggestion bar rim with your left shell glow", config.suggestionBarMatchAccent) {
+                    onUpdate(config.copy(suggestionBarMatchAccent = it))
+                }
+                if (!config.suggestionBarMatchAccent) {
+                    ColorSwatchRow("Suggestion bar accent", config.suggestionBarAccentColor) {
+                        onUpdate(config.copy(suggestionBarAccentColor = it))
+                    }
+                }
+            }
         }
     }
 }
@@ -1052,6 +1462,28 @@ private fun TopBarTab(config: StudioDesignConfig, onUpdate: (StudioDesignConfig)
                 onUpdate(config.copy(topBarAccentColor = it))
             }
         }
+        StudioSwitch(
+            title = "3D raised deck buttons",
+            subtitle = "Gives every top bar button a subtle beveled wall so it feels like real hardware.",
+            checked = config.topBar3dEnabled,
+            onCheckedChange = { onUpdate(config.copy(topBar3dEnabled = it)) }
+        )
+        if (config.topBar3dEnabled) {
+            StudioSlider(
+                "3D bevel depth",
+                "${config.topBar3dDepthDp.roundToInt()} dp",
+                config.topBar3dDepthDp,
+                0f..6f
+            ) {
+                onUpdate(config.copy(topBar3dDepthDp = it))
+            }
+        }
+        StudioSwitch(
+            title = "Glowing bottom LED pips",
+            subtitle = "Adds tiny glowing indicator bars along the bottom of every top console button.",
+            checked = config.topBarLedPips,
+            onCheckedChange = { onUpdate(config.copy(topBarLedPips = it)) }
+        )
     }
 }
 
@@ -1152,6 +1584,8 @@ private fun DividerTab(
     Text("Shown right down the middle gap whenever you type in split portrait mode.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
     val styles = listOf(
+        "trackpad_strip" to "Glass Strip Pad",
+        "trackpad_orb" to "Round Orb Pad",
         "cyberdeck" to "Cyberdeck",
         "fractured" to "Fractured",
         "neon_rail" to "Neon Rail",
@@ -1387,14 +1821,11 @@ private fun PhotosTab(
                 ) {
                     onUpdate(config.copy(splitHalfBgDimAlpha = it))
                 }
-                StudioSlider(
-                    "Frosted / matte blur",
-                    if (config.splitHalfBgBlur < 0.3f) "Sharp" else "${config.splitHalfBgBlur.roundToInt()}",
-                    config.splitHalfBgBlur,
-                    0f..18f
-                ) {
-                    onUpdate(config.copy(splitHalfBgBlur = it))
-                }
+                Text(
+                    "Tip: Switch your 3D Split Shell style to Photo Fill in the Cyberdeck tab to clip these photos to the exact stepped key outline!",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.primary
+                )
             }
         }
     }
@@ -1411,13 +1842,24 @@ private fun PhotosTab(
     StudioSlider("Key photo opacity", "${(config.keyPhotoOpacity * 100).roundToInt()}%", config.keyPhotoOpacity, 0.2f..1f) {
         onUpdate(config.copy(keyPhotoOpacity = it))
     }
-    StudioSlider(
-        "Frosted / matte blur",
-        if (config.keyPhotoBlur < 0.3f) "Sharp" else "${config.keyPhotoBlur.roundToInt()}",
-        config.keyPhotoBlur,
-        0f..18f
+    Text("Sharp Keycap Finish (zero blur!)", fontWeight = FontWeight.Medium, fontSize = 13.sp)
+    val finishes = listOf(
+        "sharp_matte" to "Sharp Matte",
+        "acrylic_glaze" to "Acrylic Glaze",
+        "tinted_glass" to "Tinted Glass",
+        "raw" to "Untouched"
+    )
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        onUpdate(config.copy(keyPhotoBlur = it))
+        finishes.forEach { (id, label) ->
+            FilterChip(
+                selected = config.keyPhotoFinish == id,
+                onClick = { onUpdate(config.copy(keyPhotoFinish = id)) },
+                label = { Text(label, fontSize = 12.sp) }
+            )
+        }
     }
     StudioSwitch("Keep letter/icon visible", "Draws the key label right on top of your photo", config.keyPhotoShowLabel) {
         onUpdate(config.copy(keyPhotoShowLabel = it))
@@ -1719,11 +2161,49 @@ private fun CodingTab(config: StudioDesignConfig, onUpdate: (StudioDesignConfig)
 @Composable
 private fun SoundsTab(
     config: StudioDesignConfig,
+    soundRefreshKey: Int,
     onUpdate: (StudioDesignConfig) -> Unit,
-    onTestPack: (String, Int) -> Unit
+    onTestPack: (String, Int) -> Unit,
+    onImportCustomSound: () -> Unit,
+    onRemoveCustomSound: () -> Unit
 ) {
+    val context = LocalContext.current
+    val hasCustom = remember(soundRefreshKey) { StudioSoundManager.hasCustomSound(context, "letter") }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+        shape = RoundedCornerShape(14.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text("Use Your Own Key Sound (.wav / .mp3 / .ogg)", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            Text(
+                if (hasCustom) "Your custom sound clip is loaded! Tap Preview to test it."
+                else "Drop in any short key-click clip (under 4 MB) — free real mechanical clips are easy to grab on sites like Freesound or Mechvibes.",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onImportCustomSound, modifier = Modifier.weight(1f)) {
+                    Text(if (hasCustom) "Replace Sound" else "Pick Audio File", fontSize = 12.sp, maxLines = 1)
+                }
+                if (hasCustom) {
+                    OutlinedButton(onClick = { onTestPack("user_custom", 'a'.code) }) {
+                        Icon(Icons.Default.PlayArrow, contentDescription = "Preview", modifier = Modifier.size(18.dp))
+                    }
+                    OutlinedButton(onClick = onRemoveCustomSound) {
+                        Icon(Icons.Default.Delete, contentDescription = "Remove", modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+        }
+    }
+
     Text(
-        "Bold, rich tap sounds mastered specifically for phone speakers. This slider controls tap loudness directly (still obeys your phone's silent mode).",
+        "Built-in sound packs below (tap any to preview, or choose Silent / My Custom Sound).",
         fontSize = 12.sp,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )

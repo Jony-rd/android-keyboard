@@ -33,7 +33,7 @@ object StudioSplitDividerRenderer {
         return (color and 0x00FFFFFF) or (a shl 24)
     }
 
-    private fun findSplitGapBounds(keyboard: Keyboard, density: Float): RectF? {
+    internal fun findSplitGapBounds(keyboard: Keyboard, density: Float): RectF? {
         val midX = keyboard.mOccupiedWidth * 0.5f
         if (midX <= 0f) return null
 
@@ -106,8 +106,7 @@ object StudioSplitDividerRenderer {
             }
             if (bottom <= top) return null
             val fallbackHalf = 8f * density
-            rect.set(midX - fallbackHalf, top, midX + fallbackHalf, bottom)
-            return rect
+            return RectF(midX - fallbackHalf, top, midX + fallbackHalf, bottom)
         }
 
         // Need at least 2 split rows if not explicitly flagged split
@@ -120,8 +119,7 @@ object StudioSplitDividerRenderer {
         val center = if (minRight > minLeft) (minLeft + minRight) * 0.5f else midX
         val gapW = (minRight - minLeft).coerceAtLeast(10f * density)
 
-        rect.set(center - gapW * 0.5f, topY, center + gapW * 0.5f, bottomY)
-        return rect
+        return RectF(center - gapW * 0.5f, topY, center + gapW * 0.5f, bottomY)
     }
 
     @JvmStatic
@@ -142,6 +140,7 @@ object StudioSplitDividerRenderer {
         if (bottom <= top + 12f * density) return
 
         drawStyledDivider(canvas, context, cfg, left, top, right, bottom, density)
+        StudioTrackpadController.drawActiveGlow(canvas, context)
     }
 
     fun drawStyledDivider(
@@ -168,6 +167,8 @@ object StudioSplitDividerRenderer {
             "neon_rail" -> drawNeonRail(canvas, left, top, right, bottom, cx, cy, w, h, primary, secondary, glow, density)
             "minimal" -> drawMinimal(canvas, top, bottom, cx, primary, glow, density)
             "photo" -> drawPhoto(canvas, context, cfg, left, top, right, bottom, primary, secondary, glow, density)
+            "trackpad_strip" -> drawTrackpadStrip(canvas, context, cfg, left, top, right, bottom, cx, cy, w, primary, secondary, glow, density)
+            "trackpad_orb" -> drawTrackpadOrb(canvas, context, cfg, cx, cy, w, h, primary, secondary, glow, density)
         }
     }
 
@@ -472,5 +473,133 @@ object StudioSplitDividerRenderer {
             canvas.drawRoundRect(rect, radius, radius, paint)
             paint.shader = null
         }
+    }
+
+    private fun drawTrackpadStrip(
+        canvas: Canvas,
+        context: Context,
+        cfg: StudioDesignConfig,
+        left: Float, top: Float, right: Float, bottom: Float,
+        cx: Float, cy: Float, w: Float,
+        primary: Int, secondary: Int, glow: Float, density: Float
+    ) {
+        val padW = w.coerceAtLeast(10f * density)
+        val pLeft = cx - padW * 0.5f
+        val pRight = cx + padW * 0.5f
+        val radius = padW * 0.48f
+        rect.set(pLeft, top + 6f * density, pRight, bottom - 6f * density)
+
+        // Outer soft glow halo
+        if (glow > 0.04f) {
+            paint.shader = null
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 4.2f * density
+            paint.color = withAlpha(primary, 0.25f * glow)
+            canvas.drawRoundRect(rect, radius, radius, paint)
+        }
+
+        // Custom trackpad photo OR sleek dark glass strip
+        val bmp = if (cfg.trackpadUsePhoto) StudioMediaStore.getTrackpadBitmap(context) else null
+        canvas.save()
+        path.reset()
+        path.addRoundRect(rect, radius, radius, Path.Direction.CW)
+        canvas.clipPath(path)
+        if (bmp != null) {
+            StudioMediaStore.computeCenterCropRect(bmp.width, bmp.height, rect.width(), rect.height(), srcRect)
+            paint.shader = null
+            paint.style = Paint.Style.FILL
+            paint.isFilterBitmap = true
+            canvas.drawBitmap(bmp, srcRect, rect, paint)
+        } else {
+            paint.shader = LinearGradient(pLeft, rect.top, pRight, rect.bottom, 0xE60F172A.toInt(), 0xEE050811.toInt(), Shader.TileMode.CLAMP)
+            paint.style = Paint.Style.FILL
+            canvas.drawRoundRect(rect, radius, radius, paint)
+            paint.shader = null
+            // Subtle tactile grip ticks inside trackpad glass
+            paint.strokeWidth = 1f * density
+            paint.color = withAlpha(0xFFFFFFFF.toInt(), 0.14f)
+            var ty = rect.top + 14f * density
+            while (ty < rect.bottom - 14f * density) {
+                canvas.drawLine(cx - padW * 0.22f, ty, cx + padW * 0.22f, ty, paint)
+                ty += 12f * density
+            }
+        }
+        canvas.restore()
+
+        // Luminous edge rim
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 1.4f * density
+        paint.shader = LinearGradient(cx, rect.top, cx, rect.bottom, withAlpha(primary, 0.90f), withAlpha(secondary, 0.90f), Shader.TileMode.CLAMP)
+        canvas.drawRoundRect(rect, radius, radius, paint)
+        paint.shader = null
+
+        // Subtle glowing center reticle dot (shows users they can drag here!)
+        if (!StudioTrackpadController.isDragging) {
+            paint.style = Paint.Style.FILL
+            paint.color = withAlpha(primary, 0.35f + 0.35f * glow)
+            canvas.drawCircle(cx, cy, 4.8f * density, paint)
+            paint.color = withAlpha(0xFFFFFFFF.toInt(), 0.92f)
+            canvas.drawCircle(cx, cy, 2.0f * density, paint)
+        }
+    }
+
+    private fun drawTrackpadOrb(
+        canvas: Canvas,
+        context: Context,
+        cfg: StudioDesignConfig,
+        cx: Float, cy: Float, w: Float, h: Float,
+        primary: Int, secondary: Int, glow: Float, density: Float
+    ) {
+        val r = minOf(w * 0.62f, h * 0.24f).coerceIn(13f * density, 26f * density)
+        // Subtle vertical spine connecting orb to top & bottom
+        paint.shader = null
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 1.3f * density
+        paint.color = withAlpha(primary, 0.28f * glow)
+        canvas.drawLine(cx, cy - h * 0.42f, cx, cy - r - 4f * density, paint)
+        canvas.drawLine(cx, cy + r + 4f * density, cx, cy + h * 0.42f, paint)
+
+        // Glowing halo rings around circular thumb puck
+        if (glow > 0.04f) {
+            paint.strokeWidth = 6f * density
+            paint.color = withAlpha(primary, 0.20f * glow)
+            canvas.drawCircle(cx, cy, r + 2f * density, paint)
+            paint.strokeWidth = 2.6f * density
+            paint.color = withAlpha(primary, 0.42f * glow)
+            canvas.drawCircle(cx, cy, r + 0.5f * density, paint)
+        }
+
+        // Anodized dark metallic puck body (or custom photo masked into circle!)
+        val bmp = if (cfg.trackpadUsePhoto) StudioMediaStore.getTrackpadBitmap(context) else null
+        canvas.save()
+        path.reset()
+        path.addCircle(cx, cy, r, Path.Direction.CW)
+        canvas.clipPath(path)
+        if (bmp != null) {
+            rect.set(cx - r, cy - r, cx + r, cy + r)
+            StudioMediaStore.computeCenterCropRect(bmp.width, bmp.height, r * 2f, r * 2f, srcRect)
+            paint.shader = null
+            paint.style = Paint.Style.FILL
+            paint.isFilterBitmap = true
+            canvas.drawBitmap(bmp, srcRect, rect, paint)
+        } else {
+            paint.shader = LinearGradient(cx - r, cy - r, cx + r, cy + r, 0xFF1F2736.toInt(), 0xFF0A0D14.toInt(), Shader.TileMode.CLAMP)
+            paint.style = Paint.Style.FILL
+            canvas.drawCircle(cx, cy, r, paint)
+            paint.shader = null
+            // Subtle concentric trackpad groove
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 0.8f * density
+            paint.color = withAlpha(0xFFFFFFFF.toInt(), 0.14f)
+            canvas.drawCircle(cx, cy, r * 0.66f, paint)
+        }
+        canvas.restore()
+
+        // Crisp glowing puck rim
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 1.6f * density
+        paint.shader = LinearGradient(cx - r, cy - r, cx + r, cy + r, withAlpha(primary, 0.96f), withAlpha(secondary, 0.85f), Shader.TileMode.CLAMP)
+        canvas.drawCircle(cx, cy, r, paint)
+        paint.shader = null
     }
 }
