@@ -345,7 +345,7 @@ object StudioSplitShellRenderer {
             if (!hasRealGap && rowIdx > 0 && rowTop < unsplitBottomY) {
                 unsplitBottomY = rowTop
             }
-            if (hasRealGap && lMax != null && rMin != null) {
+            if (hasRealGap) {
                 hasCenterGap = true
                 gapSum += (rMin - lMax)
                 gapCount++
@@ -483,6 +483,7 @@ object StudioSplitShellRenderer {
         )
     }
 
+    @JvmStatic
     fun drawUnderKeys(
         canvas: Canvas,
         keyboard: Keyboard?,

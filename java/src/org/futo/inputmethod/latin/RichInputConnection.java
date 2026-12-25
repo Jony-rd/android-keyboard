@@ -292,7 +292,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
      *
      * @return true if successful
      */
-    private boolean reloadTextCache() {
+    public boolean reloadTextCache() {
         mCommittedTextBeforeComposingText.setLength(0);
         updateConnection();
         // Call upon the inputconnection directly since our own method is using the cache, and
