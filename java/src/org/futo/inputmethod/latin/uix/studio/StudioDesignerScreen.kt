@@ -1030,6 +1030,34 @@ private fun CyberdeckTab(
                 checked = config.splitDuplicateY,
                 onCheckedChange = { onUpdate(config.copy(splitDuplicateY = it)) }
             )
+            Text("Number Row Layout in Split Mode", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            val numRowModes = listOf(
+                "separate_full" to "Separate Top Bar",
+                "fixed_aligned" to "Fixed Unsplit",
+                "split_halves" to "Split With Halves"
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                numRowModes.forEach { (id, label) ->
+                    FilterChip(
+                        selected = config.splitNumberRowMode == id,
+                        onClick = { onUpdate(config.copy(splitNumberRowMode = id)) },
+                        label = { Text(label, fontSize = 12.sp) }
+                    )
+                }
+            }
+            if (config.splitNumberRowMode != "split_halves") {
+                StudioSlider(
+                    "Gap below number row",
+                    "${config.numberRowBottomGapDp.roundToInt()} dp",
+                    config.numberRowBottomGapDp,
+                    0f..22f
+                ) {
+                    onUpdate(config.copy(numberRowBottomGapDp = it))
+                }
+            }
             if (config.splitShellEnabled) {
                 val shellStyles = listOf(
                     "solid_matte" to "Solid Matte",
@@ -1118,6 +1146,12 @@ private fun CyberdeckTab(
                 StudioSwitch("Glow pulse when typing", "Boosts the tapped half's underglow softly on each tap", config.splitShellTapPulse) {
                     onUpdate(config.copy(splitShellTapPulse = it))
                 }
+                StudioSwitch("Wrap number row in shells", "Extends the left/right 3D blocks up around 1-0", config.splitShellIncludeNumbers) {
+                    onUpdate(config.copy(splitShellIncludeNumbers = it))
+                }
+                StudioSwitch("Wrap bottom row in shells", "Extends 3D blocks onto spacebar/arrow rows (off keeps spacebar & arrows clean)", config.splitShellIncludeBottom) {
+                    onUpdate(config.copy(splitShellIncludeBottom = it))
+                }
                 StudioSwitch("Split spacebar center seam", "Adds a subtle crisp seam down the center of the spacebar", config.splitSpacebarSeam) {
                     onUpdate(config.copy(splitSpacebarSeam = it))
                 }
@@ -1164,16 +1198,79 @@ private fun CyberdeckTab(
                         )
                     }
                 }
-                StudioSlider("Vertical position", "${(config.bridgeCablePosition * 100).roundToInt()}%", config.bridgeCablePosition, 0.02f..0.96f) {
-                    onUpdate(config.copy(bridgeCablePosition = it))
+                Text("Draw Layer", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = config.bridgeCableLayer == "front",
+                        onClick = { onUpdate(config.copy(bridgeCableLayer = "front")) },
+                        label = { Text("Over Keys & Gap", fontSize = 12.sp) }
+                    )
+                    FilterChip(
+                        selected = config.bridgeCableLayer == "behind_keys",
+                        onClick = { onUpdate(config.copy(bridgeCableLayer = "behind_keys")) },
+                        label = { Text("Tucked Behind Keys", fontSize = 12.sp) }
+                    )
                 }
-                StudioSlider("Arc / sag bend", "${(config.bridgeCableSag * 100).roundToInt()}%", config.bridgeCableSag, -1f..1f) {
+                StudioSwitch(
+                    "Free 2D X/Y plug anchors (anywhere!)",
+                    "Unlock complete freedom to drag left & right cable ends to any coordinates on the keyboard",
+                    config.bridgeCableCustomAnchors
+                ) {
+                    onUpdate(config.copy(bridgeCableCustomAnchors = it))
+                }
+                if (config.bridgeCableCustomAnchors) {
+                    StudioSlider("Left Plug X", "${(config.bridgeCableStartX * 100).roundToInt()}%", config.bridgeCableStartX, -0.02f..1.02f) {
+                        onUpdate(config.copy(bridgeCableStartX = it))
+                    }
+                    StudioSlider("Left Plug Y", "${(config.bridgeCableStartY * 100).roundToInt()}%", config.bridgeCableStartY, -0.02f..1.02f) {
+                        onUpdate(config.copy(bridgeCableStartY = it))
+                    }
+                    StudioSlider("Right Plug X", "${(config.bridgeCableEndX * 100).roundToInt()}%", config.bridgeCableEndX, -0.02f..1.02f) {
+                        onUpdate(config.copy(bridgeCableEndX = it))
+                    }
+                    StudioSlider("Right Plug Y", "${(config.bridgeCableEndY * 100).roundToInt()}%", config.bridgeCableEndY, -0.02f..1.02f) {
+                        onUpdate(config.copy(bridgeCableEndY = it))
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            onUpdate(config.copy(
+                                bridgeCableStartX = 0.42f,
+                                bridgeCableStartY = 0.25f,
+                                bridgeCableEndX = 0.58f,
+                                bridgeCableEndY = 0.25f,
+                                bridgeCableCurveX = 0f,
+                                bridgeCableCurveY = -22f,
+                                bridgeCableSag = 0f
+                            ))
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Reset Cable Anchors & Curve", fontSize = 12.sp)
+                    }
+                } else {
+                    StudioSlider("Vertical position", "${(config.bridgeCablePosition * 100).roundToInt()}%", config.bridgeCablePosition, -0.15f..1.15f) {
+                        onUpdate(config.copy(bridgeCablePosition = it))
+                    }
+                }
+                StudioSlider("Horizontal curve X", "${config.bridgeCableCurveX.roundToInt()} dp", config.bridgeCableCurveX, -180f..180f) {
+                    onUpdate(config.copy(bridgeCableCurveX = it))
+                }
+                StudioSlider("Vertical arc / sag Y", "${config.bridgeCableCurveY.roundToInt()} dp", config.bridgeCableCurveY, -180f..180f) {
+                    onUpdate(config.copy(bridgeCableCurveY = it))
+                }
+                StudioSlider("Fine length / slack bend", "${(config.bridgeCableSag * 100).roundToInt()}%", config.bridgeCableSag, -2.5f..2.5f) {
                     onUpdate(config.copy(bridgeCableSag = it))
                 }
-                StudioSlider("Cable thickness", "${config.bridgeCableThicknessDp.roundToInt()} dp", config.bridgeCableThicknessDp, 3f..16f) {
+                StudioSlider("Coil / loop count", "${config.bridgeCableCoilCount.roundToInt()}", config.bridgeCableCoilCount, 2f..32f) {
+                    onUpdate(config.copy(bridgeCableCoilCount = it))
+                }
+                StudioSlider("Coil loop width", "${config.bridgeCableCoilWidthDp.roundToInt()} dp", config.bridgeCableCoilWidthDp, 2f..30f) {
+                    onUpdate(config.copy(bridgeCableCoilWidthDp = it))
+                }
+                StudioSlider("Cable thickness", "${config.bridgeCableThicknessDp.roundToInt()} dp", config.bridgeCableThicknessDp, 1.5f..22f) {
                     onUpdate(config.copy(bridgeCableThicknessDp = it))
                 }
-                StudioSlider("Cable glow", "${(config.bridgeCableGlow * 100).roundToInt()}%", config.bridgeCableGlow, 0f..1f) {
+                StudioSlider("Cable glow", "${(config.bridgeCableGlow * 100).roundToInt()}%", config.bridgeCableGlow, 0f..1.4f) {
                     onUpdate(config.copy(bridgeCableGlow = it))
                 }
                 StudioSwitch("Match shell glow color", "Turn off to give the cable its own color (e.g. purple coil!)", config.bridgeCableUseAccent) {
@@ -1184,11 +1281,21 @@ private fun CyberdeckTab(
                         onUpdate(config.copy(bridgeCableColor = it))
                     }
                 }
-                StudioSwitch("Metal plug connectors", "Draws machined jack plugs gripping both split halves", config.bridgeCableShowPlugs) {
+                StudioSwitch("Metal plug connectors", "Draws machined jack plugs gripping both ends", config.bridgeCableShowPlugs) {
                     onUpdate(config.copy(bridgeCableShowPlugs = it))
+                }
+                if (config.bridgeCableShowPlugs) {
+                    StudioSlider("Plug connector size", "${(config.bridgeCablePlugScale * 100).roundToInt()}%", config.bridgeCablePlugScale, 0f..2.5f) {
+                        onUpdate(config.copy(bridgeCablePlugScale = it))
+                    }
                 }
                 StudioSwitch("Energy spark pulse on tap", "Fires a glowing spark across the cable when you tap a key", config.bridgeCableTapPulse) {
                     onUpdate(config.copy(bridgeCableTapPulse = it))
+                }
+                if (config.bridgeCableTapPulse) {
+                    StudioSlider("Spark travel speed", "${config.bridgeCableTapSpeedMs.roundToInt()} ms", config.bridgeCableTapSpeedMs, 100f..950f) {
+                        onUpdate(config.copy(bridgeCableTapSpeedMs = it))
+                    }
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = onPickCablePhoto, modifier = Modifier.weight(1f)) {
@@ -1527,6 +1634,12 @@ private fun TopBarTab(config: StudioDesignConfig, onUpdate: (StudioDesignConfig)
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
     )
+    StudioSlider("Top row height", "${config.topBarHeightDp.roundToInt()} dp", config.topBarHeightDp, 36f..68f) {
+        onUpdate(config.copy(topBarHeightDp = it))
+    }
+    StudioSlider("Top icon size", "${config.topBarIconSizeDp.roundToInt()} dp", config.topBarIconSizeDp, 14f..28f) {
+        onUpdate(config.copy(topBarIconSizeDp = it))
+    }
     StudioSwitch(
         title = "Stretch full screen width",
         subtitle = "Uses the full edge-to-edge screen even in split keyboard mode so buttons are big and easy to tap.",

@@ -378,28 +378,19 @@ public final class RichInputConnection implements PrivateCommandPerformer {
     }
 
     /**
-     * Commits an opening and closing pair (e.g. ' and ') while placing the cursor strictly
-     * between them using Android's InputConnection contract (newCursorPosition = 0 on closer).
-     * Reliable across EditText, Jetpack Compose TextField, and Chrome/WebView inputs.
+     * Moves cursor relative to current position after a buffered commitText(open+close, 1) flush.
+     * Never uses newCursorPosition != 1 so InputConnectionInternalComposingWrapper never throws.
      */
-    public void commitPair(final CharSequence open, final CharSequence closer) {
-        if (DEBUG_BATCH_NESTING) checkBatchEdit();
-        if (DEBUG_PREVIOUS_TEXT) checkConsistencyForDebug();
-        final int openLen = open.length();
-        final int composingLen = mComposingText.length();
-        mCommittedTextBeforeComposingText.append(open);
-        mExpectedSelStart += openLen - composingLen;
-        mExpectedSelEnd = mExpectedSelStart;
-        mComposingText.setLength(0);
-        if (isConnected()) {
-            mIC.beginBatchEdit();
-            try {
-                mIC.commitText(open, 1);
-                mIC.commitText(closer, 0);
-            } finally {
-                mIC.endBatchEdit();
+    public boolean stepCursorInsidePair(final int closeLen) {
+        if (closeLen <= 0 || !isConnected()) return false;
+        final int cur = mExpectedSelStart;
+        if (cur >= closeLen) {
+            final int target = cur - closeLen;
+            if (setSelection(target, target)) {
+                return true;
             }
         }
+        return false;
     }
 
     @Nullable

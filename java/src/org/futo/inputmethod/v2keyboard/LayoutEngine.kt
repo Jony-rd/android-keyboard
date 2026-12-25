@@ -143,6 +143,10 @@ data class LayoutEngine(
     private val density = context.resources.displayMetrics.density
     private val deleteLeftGapPx = studioCfg.deleteLeftGapDp * density
     private val spacebarTopGapPx = studioCfg.spacebarTopGapDp * density
+    private val hasNumberRowActive = rows.any { it.isNumberRow }
+    private val numberRowBottomGapPx = if (layoutParams.size is SplitKeyboardSize && hasNumberRowActive && studioCfg.splitNumberRowMode != "split_halves") {
+        studioCfg.numberRowBottomGapDp * density
+    } else 0.0f
 
 
     private val totalRowHeight = params.mId.mHeight.toFloat()
@@ -152,7 +156,7 @@ data class LayoutEngine(
     private val rowWeightSum = rows.filter { !it.isBottomRow }.sumOf {
         if (it === ArrowRow) it.rowHeight * studioCfg.arrowRowHeightScale else it.rowHeight
     }
-    private val effectiveTotalRowHeight = (totalRowHeight - spacebarTopGapPx).coerceAtLeast(100.0f)
+    private val effectiveTotalRowHeight = (totalRowHeight - spacebarTopGapPx - numberRowBottomGapPx).coerceAtLeast(100.0f)
     private fun computeRowHeight(): Double {
         val normalKeyboardHeight = effectiveTotalRowHeight
         return when(keyboard.bottomRowHeightMode) {
@@ -188,6 +192,7 @@ data class LayoutEngine(
     } else {
         layoutWidth
     }
+    private val numberRowFullWidth = params.mId.mWidth
 
     private val minimumBottomFunctionalKeyWidth = (layoutWidth * keyboard.minimumBottomRowFunctionalKeyWidth)
 
@@ -368,7 +373,8 @@ data class LayoutEngine(
         computedRowWithoutWidths: List<LayoutEntry.Key>,
         widths: Map<KeyWidth, Float>,
         height: Float,
-        splittable: Boolean
+        splittable: Boolean,
+        explicitLayoutWidth: Float
     ): LayoutRow {
         val computedRow = computedRowWithoutWidths.map { key ->
             LayoutEntry.Key(key.data, widths[key.data.width]!!, key.rowSpan)
@@ -376,7 +382,7 @@ data class LayoutEngine(
 
         val totalRowWidth = computedRow.sumOf { it.widthPx.toDouble() }.toFloat()
 
-        val rowLayoutWidth = if(splittable) { layoutWidth } else { unsplitLayoutWidth }
+        val rowLayoutWidth = explicitLayoutWidth
         val entries = mergeDuplicates(computedRow.addGap(rowLayoutWidth - totalRowWidth))
 
         return LayoutRow(
@@ -388,19 +394,26 @@ data class LayoutEngine(
     }
 
     private fun computeRows(rows: List<Row>): List<LayoutRow> {
+        fun isEffectiveSplittable(r: Row): Boolean = when {
+            r.isNumberRow -> isSplitLayout && studioCfg.splitNumberRowMode == "split_halves"
+            else -> r.splittable
+        }
         val rowLayoutWidths = rows.map {
-            if(it.splittable) {
-                layoutWidth
-            } else {
-                unsplitLayoutWidth
+            when {
+                it.isNumberRow && isSplitLayout && studioCfg.splitNumberRowMode == "separate_full" -> numberRowFullWidth
+                isEffectiveSplittable(it) -> layoutWidth
+                else -> unsplitLayoutWidth
             }.toFloat()
         }
 
+        val numberRowRegularWidth = computeRegularKeyWidth(numberRowFullWidth)
         val rowRegularKeyWidths = rows.map {
             // Special case: action row uses regular key width to match the other rows
             if(it.isBottomRow) {
                 bottomRegularKeyWidth
-            } else if(it.splittable) {
+            } else if(it.isNumberRow && isSplitLayout && studioCfg.splitNumberRowMode == "separate_full") {
+                numberRowRegularWidth
+            } else if(isEffectiveSplittable(it)) {
                 regularKeyWidth
             } else {
                 unsplitRegularKeyWidth
@@ -489,7 +502,8 @@ data class LayoutEngine(
                 row,
                 rowWidths[i],
                 height.toFloat(),
-                rows[i].splittable
+                isEffectiveSplittable(rows[i]),
+                rowLayoutWidths[i]
             )
         }
 
@@ -880,6 +894,9 @@ data class LayoutEngine(
             }
             addRow(i, row, currentY.toInt())
             currentY += row.height
+            if (this.rows.getOrNull(i)?.isNumberRow == true && numberRowBottomGapPx > 0.5f) {
+                currentY += numberRowBottomGapPx
+            }
         }
         return currentY.roundToInt()
     }

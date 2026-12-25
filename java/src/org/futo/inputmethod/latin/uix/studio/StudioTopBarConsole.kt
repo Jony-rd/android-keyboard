@@ -202,7 +202,7 @@ object StudioTopBarConsole {
                 painter = painterResource(id = action.icon),
                 contentDescription = stringResource(action.name),
                 tint = if (iconTint == Color.Unspecified) Color.White else iconTint,
-                modifier = Modifier.size(17.dp)
+                modifier = Modifier.size(cfg.topBarIconSizeDp.coerceIn(14f, 28f).dp)
             )
             if (cfg.topBarLedPips && style != "plain") {
                 Box(
@@ -223,7 +223,7 @@ object StudioTopBarConsole {
         val (primary, secondary) = accentColors(cfg)
         val labels = listOf("•••", "↶", "↷", "⊞", "⧉", "📋", "⚙", "🌐")
         val depthPad = if (cfg.topBar3dEnabled && cfg.topBarStyle != "plain") cfg.topBar3dDepthDp.coerceIn(0f, 5f).dp else 0.dp
-        Container(cfg = cfg, modifier = modifier.height(36.dp)) {
+        Container(cfg = cfg, modifier = modifier.height(cfg.topBarHeightDp.coerceIn(36f, 68f).dp)) {
             Row(
                 modifier = Modifier.fillMaxSize(),
                 horizontalArrangement = Arrangement.spacedBy(if (cfg.topBarStyle == "plain") 2.dp else 4.dp),

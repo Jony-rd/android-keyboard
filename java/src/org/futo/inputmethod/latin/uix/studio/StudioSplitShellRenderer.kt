@@ -259,6 +259,10 @@ object StudioSplitShellRenderer {
         return if (isMin) values.minOrNull() ?: 0f else values.maxOrNull() ?: 0f
     }
 
+    private var cachedShellKbId: Int = 0
+    private var cachedShellSig: Int = 0
+    private var cachedShellGeom: ShellGeometry? = null
+
     fun computeGeometry(
         keyboard: Keyboard,
         padLeft: Int,
@@ -266,11 +270,47 @@ object StudioSplitShellRenderer {
         cfg: StudioDesignConfig,
         density: Float
     ): ShellGeometry? {
+        val kbId = System.identityHashCode(keyboard)
+        var sig = keyboard.mOccupiedWidth * 31 + keyboard.mOccupiedHeight
+        sig = sig * 31 + padLeft
+        sig = sig * 31 + padTop
+        sig = sig * 31 + (cfg.splitShellPaddingDp * 100f).toInt()
+        sig = sig * 31 + (cfg.splitShellDepthDp * 100f).toInt()
+        sig = sig * 31 + (cfg.splitShellCornerDp * 100f).toInt()
+        sig = sig * 31 + (cfg.splitShellRimWidthDp * 100f).toInt()
+        sig = sig * 31 + cfg.splitNumberRowMode.hashCode()
+        sig = sig * 31 + (if (cfg.splitShellIncludeNumbers) 1 else 0)
+        sig = sig * 31 + (if (cfg.splitShellIncludeBottom) 2 else 0)
+        if (kbId == cachedShellKbId && sig == cachedShellSig && cachedShellGeom != null) {
+            return cachedShellGeom
+        }
+        val computed = computeGeometryUncached(keyboard, padLeft, padTop, cfg, density)
+        cachedShellKbId = kbId
+        cachedShellSig = sig
+        cachedShellGeom = computed
+        return computed
+    }
+
+    private fun computeGeometryUncached(
+        keyboard: Keyboard,
+        padLeft: Int,
+        padTop: Int,
+        cfg: StudioDesignConfig,
+        density: Float
+    ): ShellGeometry? {
         val occW = keyboard.mOccupiedWidth.toFloat()
+        if (occW <= 0f) return null
         val midX = occW * 0.5f
-        if (midX <= 0f) return null
         val keys = keyboard.sortedKeys
         if (keys.isEmpty()) return null
+
+        // Locate spacebar row Y so we NEVER wrap the full-width spacebar or bottom arrow row in split blocks
+        var spaceRowY = Float.MAX_VALUE
+        for (k in keys) {
+            if (k.code == Constants.CODE_SPACE || k.width > occW * 0.25f) {
+                if (k.y < spaceRowY) spaceRowY = k.y.toFloat()
+            }
+        }
 
         val rowBuckets = HashMap<Int, MutableList<Key>>()
         for (k in keys) {
@@ -299,8 +339,9 @@ object StudioSplitShellRenderer {
         var gapSum = 0f
         var gapCount = 0
 
-        // First pass: measure natural split gap width from letter rows so spacebar row splits to match!
         for ((_, rk) in sortedBuckets) {
+            val rowTop = rk.minOf { it.y }.toFloat()
+            if (spaceRowY < Float.MAX_VALUE && rowTop >= spaceRowY - 4f * density) continue
             val crosses = rk.any { it.x < midX - tol && it.x + it.width > midX + tol }
             if (crosses) continue
             val lMax = rk.filter { it.x + it.width <= midX + tol }.maxOfOrNull { it.drawX + it.drawWidth }?.toFloat()
@@ -324,11 +365,26 @@ object StudioSplitShellRenderer {
         for ((rowIdx, entry) in sortedBuckets.withIndex()) {
             val rk = entry.value
             if (rk.isEmpty()) continue
-            val isSpaceRow = rk.any { it.code == Constants.CODE_SPACE }
             val rTopRaw = rk.minOf { it.y }.toFloat()
             val rBotRaw = rk.maxOf { it.y + it.height }.toFloat()
-            val rTop = (rTopRaw - if (rowIdx == 0) padPx else padPx * 0.55f).coerceAtLeast(safeTop)
-            val rBot = (rBotRaw + if (rowIdx == sortedBuckets.lastIndex) padPx else padPx * 0.55f).coerceAtMost(maxOccY).coerceAtLeast(rTop + 8f * density)
+            val isBottomOrArrow = spaceRowY < Float.MAX_VALUE && rTopRaw >= spaceRowY - 4f * density
+            val isSpaceRow = rk.any { it.code == Constants.CODE_SPACE || it.width > occW * 0.25f }
+
+            if (isBottomOrArrow && !cfg.splitShellIncludeBottom) continue
+
+            val isTopNumberRow = (rowIdx == 0) && rk.size >= 8 &&
+                rk.count { it.code in '0'.code..'9'.code } >= 6
+            if (isTopNumberRow && !cfg.splitShellIncludeNumbers && cfg.splitNumberRowMode != "split_halves") {
+                val lMaxN = rk.filter { it.x + it.width <= midX + tol }.maxOfOrNull { it.drawX + it.drawWidth }?.toFloat()
+                val rMinN = rk.filter { it.x >= midX - tol }.minOfOrNull { it.drawX }?.toFloat()
+                if (lMaxN == null || rMinN == null || (rMinN - lMaxN) < 6f * density) {
+                    continue
+                }
+            }
+
+            val rTop = (rTopRaw - if (leftRowsRaw.isEmpty()) padPx else padPx * 0.55f).coerceAtLeast(safeTop)
+            val rBot = (rBotRaw + if (isBottomOrArrow || rowIdx == sortedBuckets.lastIndex) padPx else padPx * 0.55f)
+                .coerceAtMost(maxOccY).coerceAtLeast(rTop + 8f * density)
 
             val lKeys = mutableListOf<Key>()
             val rKeys = mutableListOf<Key>()
@@ -342,7 +398,6 @@ object StudioSplitShellRenderer {
                 val kr = (k.drawX + k.drawWidth).toFloat()
                 val crossesCenter = kl < midX - tol && kr > midX + tol
                 if (crossesCenter) {
-                    // Wide spacebar: split visually into two crisp halves matching the upper blocks!
                     lOuter = min(lOuter, kl)
                     lInner = maxOf(lInner, midX - virtualHalfGap)
                     rInner = min(rInner, midX + virtualHalfGap)
@@ -372,7 +427,7 @@ object StudioSplitShellRenderer {
                 rightRowsRaw.add(RowSpan(rTop, rBot, outerClamped, innerClamped))
                 rightKeys.addAll(rKeys)
             }
-            if (!isSpaceRow) {
+            if (!isBottomOrArrow) {
                 letterTop = min(letterTop, rTopRaw)
                 letterBot = maxOf(letterBot, rBotRaw)
             }
@@ -380,8 +435,6 @@ object StudioSplitShellRenderer {
 
         if (leftRowsRaw.isEmpty() || rightRowsRaw.isEmpty()) return null
 
-        // Snap outer walls slightly so tiny 1-2dp jitter doesn't create awkward micro-steps,
-        // while keeping intentional steps (e.g. Delete push-right or arrow row)!
         val lOuterMin = computeOuterSnap(leftRowsRaw.map { it.outer }, isMin = true)
         val rOuterMax = computeOuterSnap(rightRowsRaw.map { it.outer }, isMin = false)
         val leftRows = leftRowsRaw.map {
@@ -391,7 +444,6 @@ object StudioSplitShellRenderer {
             it.copy(outer = if (abs(it.outer - rOuterMax) < 10f * density) rOuterMax else it.outer)
         }
 
-        // Sharp 4-5dp default corner radius (capped neatly so steps never melt into blobs!)
         val cornerPx = (cfg.splitShellCornerDp * density).coerceIn(2f * density, 14f * density)
         val (leftPath, leftScrews) = buildLeftShellPolygon(leftRows, cornerPx)
         val (rightPath, rightScrews) = buildRightShellPolygon(rightRows, cornerPx)
@@ -431,7 +483,6 @@ object StudioSplitShellRenderer {
         )
     }
 
-    @JvmStatic
     fun drawUnderKeys(
         canvas: Canvas,
         keyboard: Keyboard?,

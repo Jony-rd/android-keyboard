@@ -712,7 +712,7 @@ fun ActionItems(onSelect: (Action) -> Unit, onLongSelect: (Action) -> Unit) {
                                 action = act,
                                 onSelect = onSelect,
                                 onLongSelect = onLongSelect,
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.weight(1f).fillMaxHeight(),
                                 isMoreButton = (idx == 0)
                             )
                         }
@@ -729,7 +729,7 @@ fun ActionItems(onSelect: (Action) -> Unit, onLongSelect: (Action) -> Unit) {
                                 action = allRowActions[idx],
                                 onSelect = onSelect,
                                 onLongSelect = onLongSelect,
-                                modifier = Modifier.width(48.dp),
+                                modifier = Modifier.width(50.dp).fillMaxHeight(),
                                 isMoreButton = (idx == 0)
                             )
                         }
@@ -952,29 +952,28 @@ fun ActionBar(
     val oldActionBar = useDataStore(OldStyleActionsBar)
 
     val useDoubleHeight = isActionsExpanded && oldActionBar.value == false
+    val barStudioCfg = StudioConfigStore.state.collectAsState().value
+    val topRowHeight = barStudioCfg.topBarHeightDp.coerceIn(36f, 68f).dp
+    val totalColHeight = when {
+        needToUseExpandableSuggestionUi && useDoubleHeight -> topRowHeight
+        needToUseExpandableSuggestionUi -> 0.dp
+        useDoubleHeight -> topRowHeight + ActionBarHeight
+        else -> ActionBarHeight
+    }
 
     Column(Modifier
-        .height(
-            ActionBarHeight * (if (useDoubleHeight) 2 else 1).let {
-                if(needToUseExpandableSuggestionUi) {
-                    it - 1
-                } else {
-                    it
-                }
-            }
-        )
+        .height(totalColHeight)
         .semantics {
             testTag = "ActionBar"
             testTagsAsResourceId = true
         }) {
         if(isActionsExpanded && !oldActionBar.value) {
             ActionSep()
-            val topCtx = LocalContext.current
-            val topStyle = StudioConfigStore.state.collectAsState().value.let { StudioConfigStore.get(topCtx).topBarStyle }
+            val topStyle = barStudioCfg.topBarStyle
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1.0f),
+                    .height(topRowHeight),
                 color = if (topStyle == "plain") LocalKeyboardScheme.current.keyboardSurfaceDim else Color.Transparent
             ) {
                 ActionItems(onActionActivated, onActionAltActivated)
@@ -983,8 +982,6 @@ fun ActionBar(
 
         if(needToUseExpandableSuggestionUi) return@Column
         ActionSep()
-
-        val barStudioCfg = StudioConfigStore.state.collectAsState().value
         Surface(
             modifier = Modifier
                 .fillMaxWidth()

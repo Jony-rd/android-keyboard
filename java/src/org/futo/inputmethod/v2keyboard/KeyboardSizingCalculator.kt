@@ -531,7 +531,12 @@ class KeyboardSizingCalculator(val context: Context, val uixManager: UixManager)
                     settings.mIsArrowRowEnabled -> 1.5 * studioCfg.arrowRowHeightScale
                     else -> 0.0
                 }
-        val spacebarExtraPx = (studioCfg.spacebarTopGapDp * displayMetrics.density)
+        val numRowGapExtraPx = if (
+            savedSettings.currentMode == KeyboardMode.Split &&
+            settings.mIsNumberRowEnabled &&
+            studioCfg.splitNumberRowMode != "split_halves"
+        ) (studioCfg.numberRowBottomGapDp * displayMetrics.density) else 0.0f
+        val spacebarExtraPx = (studioCfg.spacebarTopGapDp * displayMetrics.density) + numRowGapExtraPx
         val recommendedHeight = numRows * singularRowHeight + spacebarExtraPx + padding.bottom
 
         val foldState = foldStateProvider.foldState.feature
@@ -584,7 +589,7 @@ class KeyboardSizingCalculator(val context: Context, val uixManager: UixManager)
                     singleRowHeight = singularRowHeight.roundToInt(),
                     padding = adjPad,
                     splitLayoutWidth = (displayWidth * savedSettings.splitWidthFraction).toInt()
-                        .coerceInLoosely(dp(48), if (studioCfg.splitFullEdge) displayWidth else displayWidth * 9 / 10),
+                        .coerceInLoosely(dp(48), displayWidth),
                     deleteRightExtraPx = delExtra
                 )
             }
@@ -648,11 +653,14 @@ class KeyboardSizingCalculator(val context: Context, val uixManager: UixManager)
         return 40.0f
     }
 
+    fun calculateTopActionBarHeightDp(): Float = StudioConfigStore.get(context).topBarHeightDp
+
     fun calculateTotalActionBarHeightPx(): Int =
         when {
             uixManager.actionsExpanded
                     && (uixManager.currWindowActionWindow.value == null)
-                    && (context.getSetting(OldStyleActionsBar) == false) -> dp(2 * calculateSuggestionBarHeightDp())
+                    && (context.getSetting(OldStyleActionsBar) == false) ->
+                dp(calculateTopActionBarHeightDp() + calculateSuggestionBarHeightDp())
             else -> dp(calculateSuggestionBarHeightDp())
         }
 }

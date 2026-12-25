@@ -432,6 +432,7 @@ class LatinIME : InputMethodServiceCompose(), LatinIMELegacy.SuggestionStripCont
         }
 
         launchJob {
+            var prevLayoutSig: String? = null
             combine(
                 getSettingFlow(HiddenKeysSetting),
                 getSettingFlow(KeyBordersSetting),
@@ -440,13 +441,20 @@ class LatinIME : InputMethodServiceCompose(), LatinIMELegacy.SuggestionStripCont
                 StudioMediaStore.version
             ) { _, _, _, rawStudio, _ -> rawStudio }.collect { rawStudio ->
                     StudioConfigStore.updateCacheFromRaw(rawStudio)
-                    drawableProvider?.let { provider ->
-                        if(provider is BasicThemeProvider) {
-                            activeThemeOption?.obtainColors?.let { f ->
-                                updateDrawableProvider(f(this@LatinIME))
-                                invalidateKeyboard()
+                    val cfg = StudioConfigStore.get(this@LatinIME)
+                    val layoutSig = "${cfg.splitDuplicateY}|${cfg.splitFullEdge}|${cfg.splitNumberRowMode}|${cfg.numberRowBottomGapDp}|${cfg.deleteLeftGapDp}|${cfg.spacebarTopGapDp}|${cfg.horizontalGapScale}|${cfg.verticalGapScale}|${cfg.rowHeightScale}|${cfg.arrowRowHeightScale}|${cfg.topBarHeightDp}|${cfg.neverSquishLettersForDelete}"
+                    val needsRelayout = prevLayoutSig != null && prevLayoutSig != layoutSig
+                    prevLayoutSig = layoutSig
+
+                    withContext(Dispatchers.Main) {
+                        drawableProvider?.let { provider ->
+                            if(provider is BasicThemeProvider) {
+                                activeThemeOption?.obtainColors?.let { f ->
+                                    updateDrawableProvider(f(this@LatinIME))
+                                }
                             }
                         }
+                        invalidateKeyboard(refreshSettings = needsRelayout)
                     }
                 }
         }

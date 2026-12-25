@@ -33,27 +33,37 @@ object StudioSplitDividerRenderer {
         return (color and 0x00FFFFFF) or (a shl 24)
     }
 
+    @Volatile private var cachedKbIdentity: Int = 0
+    @Volatile private var cachedOccW: Int = -1
+    @Volatile private var cachedOccH: Int = -1
+    @Volatile private var cachedDensity: Float = -1f
+    @Volatile private var cachedResult: RectF? = null
+
     internal fun findSplitGapBounds(keyboard: Keyboard, density: Float): RectF? {
         val midX = keyboard.mOccupiedWidth * 0.5f
         if (midX <= 0f) return null
+        val kbId = System.identityHashCode(keyboard)
+        if (kbId == cachedKbIdentity && keyboard.mOccupiedWidth == cachedOccW &&
+            keyboard.mOccupiedHeight == cachedOccH && density == cachedDensity) {
+            return cachedResult?.let { RectF(it) }
+        }
 
         val keys = keyboard.sortedKeys
-        // Collect per-row horizontal spans so we only inspect rows that genuinely have a center gap
-        data class RowGap(val leftEdge: Float, val rightEdge: Float, val top: Float, val bottom: Float)
-        val rowsMap = HashMap<Int, MutableList<org.futo.inputmethod.keyboard.Key>>()
-        val spaceRowBuckets = HashSet<Int>()
+        // Stop cleanly ABOVE the Spacebar row & Arrow row so divider NEVER touches English or < ^ v >
+        var cutoffY = Float.MAX_VALUE
         for (i in keys.indices) {
             val k = keys[i]
-            if (k.code == Constants.CODE_SPACE) {
-                spaceRowBuckets.add((k.y / 8) * 8)
+            if (k.code == Constants.CODE_SPACE || k.width > keyboard.mOccupiedWidth * 0.25f) {
+                if (k.y < cutoffY) cutoffY = k.y.toFloat()
             }
         }
+
+        data class RowGap(val leftEdge: Float, val rightEdge: Float, val top: Float, val bottom: Float)
+        val rowsMap = HashMap<Int, MutableList<org.futo.inputmethod.keyboard.Key>>()
         for (i in keys.indices) {
             val k = keys[i]
+            if (cutoffY < Float.MAX_VALUE && k.y >= cutoffY - 4f * density) continue
             val rowBucket = (k.y / 8) * 8
-            // Skip the entire spacebar row & bottom arrow row so the divider stops cleanly above the spacebar photo!
-            if (rowBucket in spaceRowBuckets) continue
-            if (k.width > keyboard.mOccupiedWidth * 0.22f) continue
             rowsMap.getOrPut(rowBucket) { mutableListOf() }.add(k)
         }
 
@@ -87,39 +97,47 @@ object StudioSplitDividerRenderer {
             }
             if (!crossesCenter && hasLeft && hasRight) {
                 val w = rightEdge - leftEdge
-                // Must be a real split gap (at least ~6dp)
+                // Must be a real split gap (at least ~6dp — skips independent full-width number bar!)
                 if (w >= 6f * density) {
                     gaps.add(RowGap(leftEdge, rightEdge, top, bottom))
                 }
             }
         }
 
-        // Fallback for very tight split keyboards whose mIsSplitLayout flag is true
-        if (gaps.isEmpty()) {
-            if (!keyboard.mId.mIsSplitLayout) return null
-            var top = Float.MAX_VALUE
-            var bottom = 0f
-            for (k in keys) {
-                if (k.code == Constants.CODE_SPACE || k.width > keyboard.mOccupiedWidth * 0.22f) continue
-                if (k.y < top) top = k.y.toFloat()
-                if (k.y + k.height > bottom) bottom = (k.y + k.height).toFloat()
+        val out: RectF? = if (gaps.isEmpty()) {
+            if (!keyboard.mId.mIsSplitLayout) null
+            else {
+                var top = Float.MAX_VALUE
+                var bottom = 0f
+                for (k in keys) {
+                    if (cutoffY < Float.MAX_VALUE && k.y >= cutoffY - 4f * density) continue
+                    if (k.y < top) top = k.y.toFloat()
+                    if (k.y + k.height > bottom) bottom = (k.y + k.height).toFloat()
+                }
+                if (bottom <= top) null
+                else {
+                    val fallbackHalf = 8f * density
+                    RectF(midX - fallbackHalf, top, midX + fallbackHalf, bottom)
+                }
             }
-            if (bottom <= top) return null
-            val fallbackHalf = 8f * density
-            return RectF(midX - fallbackHalf, top, midX + fallbackHalf, bottom)
+        } else if (!keyboard.mId.mIsSplitLayout && gaps.size < 2) {
+            null
+        } else {
+            val minLeft = gaps.maxOf { it.leftEdge }
+            val minRight = gaps.minOf { it.rightEdge }
+            val topY = gaps.minOf { it.top }
+            val bottomY = gaps.maxOf { it.bottom }
+            val center = if (minRight > minLeft) (minLeft + minRight) * 0.5f else midX
+            val gapW = (minRight - minLeft).coerceAtLeast(10f * density)
+            RectF(center - gapW * 0.5f, topY, center + gapW * 0.5f, bottomY)
         }
 
-        // Need at least 2 split rows if not explicitly flagged split
-        if (!keyboard.mId.mIsSplitLayout && gaps.size < 2) return null
-
-        val minLeft = gaps.maxOf { it.leftEdge }
-        val minRight = gaps.minOf { it.rightEdge }
-        val topY = gaps.minOf { it.top }
-        val bottomY = gaps.maxOf { it.bottom }
-        val center = if (minRight > minLeft) (minLeft + minRight) * 0.5f else midX
-        val gapW = (minRight - minLeft).coerceAtLeast(10f * density)
-
-        return RectF(center - gapW * 0.5f, topY, center + gapW * 0.5f, bottomY)
+        cachedKbIdentity = kbId
+        cachedOccW = keyboard.mOccupiedWidth
+        cachedOccH = keyboard.mOccupiedHeight
+        cachedDensity = density
+        cachedResult = out?.let { RectF(it) }
+        return out
     }
 
     @JvmStatic
