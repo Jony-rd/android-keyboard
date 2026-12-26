@@ -228,8 +228,9 @@ fun BoxScope.KeyboardBackground(
     val liveBgFile = if (!useThumbnail && studioBgCfg.liveBgEnabled) {
         remember(studioMediaVer, studioBgCfg.liveBgEnabled) { StudioMediaStore.getLiveBackgroundFile(bgCtx) }
     } else null
-    val hasSplitBg = remember(studioMediaVer, studioBgCfg.splitHalfBgEnabled) {
-        !useThumbnail && studioBgCfg.splitHalfBgEnabled && StudioMediaStore.hasAnySplitHalfPhoto(bgCtx)
+    val isSplitSize = computedSize is SplitKeyboardSize
+    val hasSplitBg = remember(studioMediaVer, studioBgCfg.splitHalfBgEnabled, isSplitSize) {
+        !useThumbnail && isSplitSize && studioBgCfg.splitHalfBgEnabled && StudioMediaStore.hasAnySplitHalfPhoto(bgCtx)
     }
     if (liveBgFile != null || hasSplitBg) {
         if (liveBgFile != null) {

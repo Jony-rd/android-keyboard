@@ -954,7 +954,7 @@ fun ActionBar(
     val useDoubleHeight = isActionsExpanded && oldActionBar.value == false
     val barStudioCfg = StudioConfigStore.state.collectAsState().value
     val topRowHeight = barStudioCfg.topBarHeightDp.coerceIn(36f, 68f).dp
-    val sugBarHeight = if (barStudioCfg.suggestionBarStyle == "classic") ActionBarHeight else maxOf(ActionBarHeight, barStudioCfg.suggestionBarHeightDp.coerceIn(34f, 58f).dp)
+    val sugBarHeight = if (barStudioCfg.suggestionBarStyle == "classic") ActionBarHeight else barStudioCfg.suggestionBarHeightDp.coerceIn(34f, 58f).dp
     val totalColHeight = when {
         needToUseExpandableSuggestionUi && useDoubleHeight -> topRowHeight
         needToUseExpandableSuggestionUi -> 0.dp

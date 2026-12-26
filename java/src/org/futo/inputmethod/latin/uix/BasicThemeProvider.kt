@@ -439,42 +439,60 @@ class BasicThemeProvider(val context: Context, val colorScheme: KeyboardColorSch
         val enterKeyBackground = if(expertMode) { functionalKeyColor } else { primary }
         val enterKeyForeground = if(expertMode) { onBackgroundThird } else { onPrimary }
 
-        colors[R.styleable.Keyboard_Key_keyTextColor] = onKeyColor
-        colors[R.styleable.Keyboard_Key_keyTextInactivatedColor] = onKeyColorHalf
-        colors[R.styleable.Keyboard_Key_keyPressedTextColor] = onPrimary
         val studioCfg = StudioConfigStore.get(context)
+        val glassActiveTop = studioCfg.glassAllLetters && !expertMode
+        val sculptedActiveTop = studioCfg.keycap3dEnabled && !glassActiveTop && !expertMode
+        fun autoContrast(bg: Int): Int {
+            val lum = (0.299f * ((bg ushr 16) and 0xFF) + 0.587f * ((bg ushr 8) and 0xFF) + 0.114f * (bg and 0xFF)) / 255f
+            return if (lum > 0.60f) 0xFF0F172A.toInt() else 0xFFF8FAFC.toInt()
+        }
+        val effOnKeyColor = if (sculptedActiveTop && studioCfg.keycap3dUseCustomColor) studioCfg.keycap3dTextColor else onKeyColor
+        val effOnKeyHalf = if (sculptedActiveTop && studioCfg.keycap3dUseCustomColor) {
+            (effOnKeyColor and 0x00FFFFFF) or (0x99 shl 24)
+        } else onKeyColorHalf
+        val effEnterFg = if (sculptedActiveTop && studioCfg.keycap3dUseCustomColor) autoContrast(studioCfg.keycap3dEnterColor) else enterKeyForeground
+        val effFuncFg = if (sculptedActiveTop && studioCfg.keycap3dUseCustomColor) autoContrast(studioCfg.keycap3dFuncColor) else onKeyColor
+        val effSpaceFg = if (sculptedActiveTop && studioCfg.keycap3dUseCustomColor) autoContrast(studioCfg.keycap3dSpaceColor) else effOnKeyColor
+        val effSpaceHalf = if (sculptedActiveTop && studioCfg.keycap3dUseCustomColor) {
+            (effSpaceFg and 0x00FFFFFF) or (0xAA shl 24)
+        } else effOnKeyHalf
+        val effPressedFg = if (sculptedActiveTop && studioCfg.keycap3dUseCustomColor) autoContrast(studioCfg.keycap3dColor) else onPrimary
+
+        colors[R.styleable.Keyboard_Key_keyTextColor] = effOnKeyColor
+        colors[R.styleable.Keyboard_Key_keyTextInactivatedColor] = effOnKeyHalf
+        colors[R.styleable.Keyboard_Key_keyPressedTextColor] = effPressedFg
         colors[R.styleable.Keyboard_Key_keyTextShadowColor] = if (studioCfg.glassTextShadow && studioCfg.glassAllLetters) 0xB3000000.toInt() else 0
-        colors[R.styleable.Keyboard_Key_actionKeyTextColor] = enterKeyForeground
-        colors[R.styleable.Keyboard_Key_functionalTextColor] = onKeyColor
-        colors[R.styleable.Keyboard_Key_keyHintLetterColor] = onKeyColorHalf
-        colors[R.styleable.Keyboard_Key_keyHintLabelColor] = onKeyColorHalf
-        colors[R.styleable.Keyboard_Key_keyShiftedLetterHintInactivatedColor] = onKeyColorHalf
-        colors[R.styleable.Keyboard_Key_keyShiftedLetterHintActivatedColor] = onKeyColorHalf
-        colors[R.styleable.MainKeyboardView_languageOnSpacebarTextColor] = onKeyColorHalf
+        colors[R.styleable.Keyboard_Key_actionKeyTextColor] = effEnterFg
+        colors[R.styleable.Keyboard_Key_functionalTextColor] = effFuncFg
+        colors[R.styleable.Keyboard_Key_keyHintLetterColor] = effOnKeyHalf
+        colors[R.styleable.Keyboard_Key_keyHintLabelColor] = effOnKeyHalf
+        colors[R.styleable.Keyboard_Key_keyShiftedLetterHintInactivatedColor] = effOnKeyHalf
+        colors[R.styleable.Keyboard_Key_keyShiftedLetterHintActivatedColor] = effOnKeyHalf
+        colors[R.styleable.MainKeyboardView_languageOnSpacebarTextColor] = effSpaceHalf
         colors[R.styleable.MainKeyboardView_gestureTrailColor] = primary
         colors[R.styleable.MainKeyboardView_slidingKeyInputPreviewColor] = primary
 
-        addIcon(KeyboardIconsSet.NAME_SHIFT_KEY, R.drawable.shift, onKeyColor)
-        addIcon(KeyboardIconsSet.NAME_SHIFT_KEY_SHIFTED, R.drawable.shiftshifted, onKeyColor)
-        addIcon(KeyboardIconsSet.NAME_DELETE_KEY, R.drawable.delete, onKeyColor)
-        addIcon(KeyboardIconsSet.NAME_SETTINGS_KEY, R.drawable.settings, onKeyColor)
-        addIcon(KeyboardIconsSet.NAME_SPACE_KEY, null, onKeyColor)
-        addIcon(KeyboardIconsSet.NAME_SPACE_KEY_FOR_NUMBER_LAYOUT, R.drawable.space, onKeyColor)
-        addIcon(KeyboardIconsSet.NAME_ENTER_KEY, R.drawable.sym_keyboard_return_lxx_light, enterKeyForeground)
-        addIcon(KeyboardIconsSet.NAME_GO_KEY, R.drawable.sym_keyboard_go_lxx_light, enterKeyForeground)
-        addIcon(KeyboardIconsSet.NAME_SEARCH_KEY, R.drawable.sym_keyboard_search_lxx_light, enterKeyForeground)
-        addIcon(KeyboardIconsSet.NAME_SEND_KEY, R.drawable.sym_keyboard_send_lxx_light, enterKeyForeground)
-        addIcon(KeyboardIconsSet.NAME_NEXT_KEY, R.drawable.sym_keyboard_next_lxx_light, enterKeyForeground)
-        addIcon(KeyboardIconsSet.NAME_DONE_KEY, R.drawable.sym_keyboard_done_lxx_light, enterKeyForeground)
-        addIcon(KeyboardIconsSet.NAME_PREVIOUS_KEY, R.drawable.sym_keyboard_previous_lxx_light, enterKeyForeground)
-        addIcon(KeyboardIconsSet.NAME_TAB_KEY, R.drawable.sym_keyboard_tab_holo_dark, onKeyColor) // TODO: Correct tint
+        addIcon(KeyboardIconsSet.NAME_SHIFT_KEY, R.drawable.shift, effFuncFg)
+        addIcon(KeyboardIconsSet.NAME_SHIFT_KEY_SHIFTED, R.drawable.shiftshifted, effFuncFg)
+        addIcon(KeyboardIconsSet.NAME_DELETE_KEY, R.drawable.delete, effFuncFg)
+        addIcon(KeyboardIconsSet.NAME_SETTINGS_KEY, R.drawable.settings, effFuncFg)
+        addIcon(KeyboardIconsSet.NAME_SPACE_KEY, null, effSpaceFg)
+        addIcon(KeyboardIconsSet.NAME_SPACE_KEY_FOR_NUMBER_LAYOUT, R.drawable.space, effSpaceFg)
+        addIcon(KeyboardIconsSet.NAME_ENTER_KEY, R.drawable.sym_keyboard_return_lxx_light, effEnterFg)
+        addIcon(KeyboardIconsSet.NAME_GO_KEY, R.drawable.sym_keyboard_go_lxx_light, effEnterFg)
+        addIcon(KeyboardIconsSet.NAME_SEARCH_KEY, R.drawable.sym_keyboard_search_lxx_light, effEnterFg)
+        addIcon(KeyboardIconsSet.NAME_SEND_KEY, R.drawable.sym_keyboard_send_lxx_light, effEnterFg)
+        addIcon(KeyboardIconsSet.NAME_NEXT_KEY, R.drawable.sym_keyboard_next_lxx_light, effEnterFg)
+        addIcon(KeyboardIconsSet.NAME_DONE_KEY, R.drawable.sym_keyboard_done_lxx_light, effEnterFg)
+        addIcon(KeyboardIconsSet.NAME_PREVIOUS_KEY, R.drawable.sym_keyboard_previous_lxx_light, effEnterFg)
+        addIcon(KeyboardIconsSet.NAME_TAB_KEY, R.drawable.sym_keyboard_tab_holo_dark, effFuncFg) // TODO: Correct tint
         addIcon(KeyboardIconsSet.NAME_ZWNJ_KEY, R.drawable.sym_keyboard_zwnj_lxx_dark, onKeyColor)
         addIcon(KeyboardIconsSet.NAME_ZWJ_KEY, R.drawable.sym_keyboard_zwj_lxx_dark, onPrimary)
         addIcon(KeyboardIconsSet.NAME_NUMPAD, R.drawable.numpad, onKeyColor)
         addIcon(KeyboardIconsSet.NAME_JAPANESE_KEY, R.drawable.japanesekey, onKeyColor)
 
         addIcon(KeyboardIconsSet.NAME_EMOJI_ACTION_KEY, R.drawable.smile, onPrimary)
-        addIcon(KeyboardIconsSet.NAME_EMOJI_NORMAL_KEY, R.drawable.smile, onKeyColor)
+        addIcon(KeyboardIconsSet.NAME_EMOJI_NORMAL_KEY, R.drawable.smile, effFuncFg)
 
         // Add by name (action_emoji)
         AllActionsMap.forEach { (i, it) ->
@@ -576,7 +594,7 @@ class BasicThemeProvider(val context: Context, val colorScheme: KeyboardColorSch
                 makeSculptedStyle(
                     cornerRadius = keyCornerRadius,
                     foreground = sTextCol,
-                    foregroundPressed = 0xFFFFFFFF.toInt(),
+                    foregroundPressed = autoContrast(sKeyBase),
                     baseColor = sKeyBase,
                     accentColor = studioCfg.splitShellLeftColor,
                     style = studioCfg.keycap3dStyle,
@@ -623,8 +641,8 @@ class BasicThemeProvider(val context: Context, val colorScheme: KeyboardColorSch
             KeyVisualStyle.Functional to if (sculptedActive) {
                 makeSculptedStyle(
                     cornerRadius = keyCornerRadius,
-                    foreground = sTextCol,
-                    foregroundPressed = 0xFFFFFFFF.toInt(),
+                    foreground = effFuncFg,
+                    foregroundPressed = effFuncFg,
                     baseColor = sFuncBase,
                     accentColor = studioCfg.splitShellLeftColor,
                     style = studioCfg.keycap3dStyle,
@@ -661,8 +679,8 @@ class BasicThemeProvider(val context: Context, val colorScheme: KeyboardColorSch
             KeyVisualStyle.StickyOff to if (sculptedActive) {
                 makeSculptedStyle(
                     cornerRadius = keyCornerRadius,
-                    foreground = sTextCol,
-                    foregroundPressed = 0xFFFFFFFF.toInt(),
+                    foreground = effFuncFg,
+                    foregroundPressed = effFuncFg,
                     baseColor = sFuncBase,
                     accentColor = studioCfg.splitShellLeftColor,
                     style = studioCfg.keycap3dStyle,
@@ -708,8 +726,8 @@ class BasicThemeProvider(val context: Context, val colorScheme: KeyboardColorSch
             KeyVisualStyle.Spacebar to when {
                 sculptedActive -> makeSculptedStyle(
                     cornerRadius = spaceCornerRadius,
-                    foreground = sTextCol,
-                    foregroundPressed = sTextCol,
+                    foreground = effSpaceFg,
+                    foregroundPressed = effSpaceFg,
                     baseColor = sSpaceBase,
                     accentColor = studioCfg.splitShellLeftColor,
                     style = studioCfg.keycap3dStyle,

@@ -448,7 +448,7 @@ data class LayoutEngine(
                     effPairScale = 0f
                 }
                 if (rawFuncsW > maxNonSpaceW && rawFuncsW > 1f) {
-                    effScale = (maxNonSpaceW / rawFuncsW).coerceIn(0.45f, 1f)
+                    effScale = (maxNonSpaceW / rawFuncsW).coerceIn(0.30f, 1f)
                 }
             }
             val actualFuncsW = funcs.sumOf { (it.widthPx * keyScaleFor(it) * effScale).toDouble() }.toFloat()
@@ -529,7 +529,7 @@ data class LayoutEngine(
                                 effPairScale = 0f
                             }
                             if (rawFuncsW > maxNonSpaceW && rawFuncsW > 1f) {
-                                effScale = (maxNonSpaceW / rawFuncsW).coerceIn(0.45f, 1f)
+                                effScale = (maxNonSpaceW / rawFuncsW).coerceIn(0.30f, 1f)
                             }
                         }
                         val actualFuncsW = nonSpaceKeys.sumOf { (it.widthPx * keyScaleFor(it) * effScale).toDouble() }.toFloat()

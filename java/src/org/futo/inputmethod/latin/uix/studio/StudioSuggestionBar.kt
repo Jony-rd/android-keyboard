@@ -124,8 +124,8 @@ object StudioSuggestionBar {
                             if (cfg.suggestionBarMonitorCables) {
                                 val lx = size.width * 0.14f
                                 val rx = size.width * 0.86f
-                                drawLine(cColor.copy(alpha = 0.72f), Offset(lx, size.height - 2.dp.toPx()), Offset(lx - 8.dp.toPx(), size.height + 6.dp.toPx()), strokeWidth = 2.2.dp.toPx(), cap = StrokeCap.Round)
-                                drawLine(cColor.copy(alpha = 0.72f), Offset(rx, size.height - 2.dp.toPx()), Offset(rx + 8.dp.toPx(), size.height + 6.dp.toPx()), strokeWidth = 2.2.dp.toPx(), cap = StrokeCap.Round)
+                                drawLine(cColor.copy(alpha = 0.78f), Offset(lx, size.height - 4.dp.toPx()), Offset(lx - 9.dp.toPx(), size.height - 0.5.dp.toPx()), strokeWidth = 2.2.dp.toPx(), cap = StrokeCap.Round)
+                                drawLine(cColor.copy(alpha = 0.78f), Offset(rx, size.height - 4.dp.toPx()), Offset(rx + 9.dp.toPx(), size.height - 0.5.dp.toPx()), strokeWidth = 2.2.dp.toPx(), cap = StrokeCap.Round)
                             }
                         }
                         .padding(bottom = 3.dp)
@@ -260,7 +260,7 @@ object StudioSuggestionBar {
         val op = cfg.suggestionBarOpacity.coerceIn(0.20f, 1.0f)
         val podTop = tintedSurface(accent, if (isAutocorrect) 1.55f else 1.08f)
         val podBot = tintedSurface(accent, if (isAutocorrect) 0.88f else 0.62f)
-        val slotGap = (cfg.suggestionBarGapDp * 0.5f).coerceIn(0.5f, 4.5f).dp
+        val slotGap = (cfg.suggestionBarGapDp * 0.5f).coerceIn(0f, 5.0f).dp
         return when (cfg.suggestionBarStyle) {
             "quad_monitors" -> {
                 val shape = RoundedCornerShape(6.dp)
@@ -294,7 +294,7 @@ object StudioSuggestionBar {
                     Color.White.copy(alpha = 0.20f)
                 }
                 base
-                    .padding(horizontal = 2.dp, vertical = 2.dp)
+                    .padding(horizontal = slotGap, vertical = 2.dp)
                     .clip(shape)
                     .background(Color(0xFF04060A).copy(alpha = 0.92f))
                     .padding(bottom = 2.8.dp)

@@ -271,6 +271,7 @@ public class KeyboardView extends View {
         if (canvas.isHardwareAccelerated()) {
             onDrawKeyboard(canvas);
             StudioTapRippleController.draw(this, canvas, getResources().getDisplayMetrics().density);
+            StudioTapRippleController.drawFeedback(this, canvas, getKeyboard(), getPaddingLeft(), getPaddingTop(), getResources().getDisplayMetrics().density);
             return;
         }
 
@@ -285,6 +286,7 @@ public class KeyboardView extends View {
         }
         canvas.drawBitmap(mOffscreenBuffer, 0.0f, 0.0f, null);
         StudioTapRippleController.draw(this, canvas, getResources().getDisplayMetrics().density);
+            StudioTapRippleController.drawFeedback(this, canvas, getKeyboard(), getPaddingLeft(), getPaddingTop(), getResources().getDisplayMetrics().density);
     }
 
     private boolean maybeAllocateOffscreenBuffer() {

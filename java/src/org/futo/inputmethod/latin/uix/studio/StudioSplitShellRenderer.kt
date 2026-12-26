@@ -1,6 +1,7 @@
 package org.futo.inputmethod.latin.uix.studio
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -261,6 +262,10 @@ object StudioSplitShellRenderer {
     private var cachedShellKbId: Int = 0
     private var cachedShellSig: Int = 0
     private var cachedShellGeom: ShellGeometry? = null
+    private var cachedLeftFillBmp: Bitmap? = null
+    private var cachedRightFillBmp: Bitmap? = null
+    private var cachedLeftFillSig: Int = 0
+    private var cachedRightFillSig: Int = 0
 
     fun computeGeometry(
         keyboard: Keyboard,
@@ -322,12 +327,12 @@ object StudioSplitShellRenderer {
         val safeX = (rimHalf + 0.6f * density).coerceAtLeast(0.8f)
         val safeTop = (rimHalf + 0.6f * density).coerceAtLeast(0.8f)
         val maxOccX = (occW - safeX).coerceAtLeast(safeX + 20f)
-        val maxOccY = (keyboard.mOccupiedHeight - depthPx - 0.5f * density).coerceAtLeast(safeTop + 20f)
+        val maxOccY = (keyboard.mOccupiedHeight + 4f * density).coerceAtLeast(safeTop + 20f)
 
         // Helper: find the TRUE split gap between left & right keys in a row (even when Left 'Y' pushes past midX!)
         fun partitionRowByGap(rk: List<Key>): Pair<List<Key>, List<Key>>? {
             if (rk.size < 2) return null
-            val sorted = rk.sortedBy { it.x }
+            val sorted = rk.sortedBy { it.drawX }
             var bestIdx = -1
             var bestGap = -1f
             for (i in 0 until sorted.size - 1) {
@@ -342,7 +347,7 @@ object StudioSplitShellRenderer {
                     }
                 }
             }
-            if (bestIdx < 0 || bestGap < 4.5f * density) return null
+            if (bestIdx < 0 || bestGap < 1.5f * density) return null
             return sorted.subList(0, bestIdx + 1) to sorted.subList(bestIdx + 1, sorted.size)
         }
 
@@ -391,7 +396,7 @@ object StudioSplitShellRenderer {
             val isTopNumberRow = (rowIdx == 0) && rk.size >= 8 &&
                 rk.count { it.code in '0'.code..'9'.code } >= 6
             val part = rowPartitions[rowIdx]
-            if (isTopNumberRow && !cfg.splitShellIncludeNumbers && cfg.splitNumberRowMode != "split_halves" && part == null) {
+            if (isTopNumberRow && !cfg.splitShellIncludeNumbers) {
                 continue
             }
 
@@ -532,7 +537,7 @@ object StudioSplitShellRenderer {
         context: Context,
         viewForAnim: View? = null
     ) {
-        if (keyboard == null) return
+        if (keyboard == null || !keyboard.mId.mIsSplitLayout) return
         val cfg = StudioConfigStore.get(context)
         if (!cfg.splitShellEnabled || cfg.splitShellStyle == "off") return
         val density = context.resources.displayMetrics.density
@@ -558,8 +563,9 @@ object StudioSplitShellRenderer {
             padLeft, padTop, rightAccent, leftAccent, isLeft = false, cfg = cfg, density = density,
             tapPulse = if (!lastTapLeft) pulseAmt else pulseAmt * 0.25f
         )
-        drawEdgeAccessories(canvas, geom.leftBounds, isLeft = true, cfg = cfg, occW = keyboard.mOccupiedWidth.toFloat() + padLeft, density = density)
-        drawEdgeAccessories(canvas, geom.rightBounds, isLeft = false, cfg = cfg, occW = keyboard.mOccupiedWidth.toFloat() + padLeft, density = density)
+        val fullW = (viewForAnim?.width?.toFloat() ?: 0f).let { if (it > 1f) it else (keyboard.mOccupiedWidth.toFloat() + padLeft * 2f) }
+        drawEdgeAccessories(canvas, geom.leftBounds, isLeft = true, cfg = cfg, occW = fullW, density = density)
+        drawEdgeAccessories(canvas, geom.rightBounds, isLeft = false, cfg = cfg, occW = fullW, density = density)
     }
 
     /**
@@ -797,20 +803,47 @@ object StudioSplitShellRenderer {
         canvas.save()
         canvas.clipPath(shellPath)
 
+        val mediaVer = StudioMediaStore.version.value
+        val bw = bounds.width().toInt().coerceAtLeast(1)
+        val bh = bounds.height().toInt().coerceAtLeast(1)
+        var fillSig = ((bw * 31 + bh) * 31 + bounds.left.toInt()) * 31 + bounds.top.toInt()
+        fillSig = fillSig * 31 + cfg.splitShellStyle.hashCode()
+        fillSig = fillSig * 31 + bodyBase
+        fillSig = fillSig * 31 + accent
+        fillSig = fillSig * 31 + otherAccent
+        fillSig = fillSig * 31 + (opacity * 100f).toInt()
+        fillSig = fillSig * 31 + (if (cfg.splitShellRgbKeys) 1 else 0)
+        fillSig = fillSig * 31 + (if (cfg.splitHalfBgEnabled) 1 else 0)
+        fillSig = fillSig * 31 + cfg.splitHalfPhotoWrapMode.hashCode()
+        fillSig = fillSig * 31 + (cfg.splitHalfBgBlur * 10f).toInt()
+        fillSig = fillSig * 31 + (cfg.splitHalfBgOpacity * 100f).toInt()
+        fillSig = fillSig * 31 + (cfg.splitHalfBgDimAlpha * 100f).toInt()
+        fillSig = fillSig * 31 + mediaVer
+        fillSig = fillSig * 31 + halfKeys.size
+
+        val prevBmp = if (isLeft) cachedLeftFillBmp else cachedRightFillBmp
+        val prevSig = if (isLeft) cachedLeftFillSig else cachedRightFillSig
+        val cachedBmp = if (prevBmp != null && !prevBmp.isRecycled && prevSig == fillSig && prevBmp.width == bw && prevBmp.height == bh) {
+            prevBmp
+        } else {
+            prevBmp?.recycle()
+            val newBmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
+            val offCanvas = Canvas(newBmp)
+            offCanvas.translate(-bounds.left, -bounds.top)
         when (cfg.splitShellStyle) {
             "photo_fill" -> {
-                val bmp = StudioMediaStore.getSplitHalfBitmap(context, isLeft, 0f)
+                val bmp = StudioMediaStore.getSplitHalfBitmap(context, isLeft, cfg.splitHalfBgBlur)
                 if (bmp != null) {
                     StudioMediaStore.computeCenterCropRect(bmp.width, bmp.height, bounds.width(), bounds.height(), srcRect)
                     paint.shader = null
                     paint.style = Paint.Style.FILL
                     paint.isFilterBitmap = true
                     paint.alpha = (opacity * 255f).toInt().coerceIn(45, 255)
-                    canvas.drawBitmap(bmp, srcRect, bounds, paint)
+                    offCanvas.drawBitmap(bmp, srcRect, bounds, paint)
                     paint.alpha = 255
                     if (cfg.splitHalfBgDimAlpha > 0.01f) {
                         paint.color = withAlpha(0xFF000000.toInt(), cfg.splitHalfBgDimAlpha)
-                        canvas.drawRect(bounds, paint)
+                        offCanvas.drawRect(bounds, paint)
                     }
                 } else {
                     drawSolidMatteFill(canvas, bounds, bodyBase, opacity)
@@ -827,7 +860,7 @@ object StudioSplitShellRenderer {
                     withAlpha(darken(bodyBase, 0.72f), opacity),
                     Shader.TileMode.CLAMP
                 )
-                canvas.drawRect(bounds, paint)
+                offCanvas.drawRect(bounds, paint)
                 paint.shader = null
                 // Fine horizontal brushed aluminum grain lines
                 paint.style = Paint.Style.STROKE
@@ -840,7 +873,7 @@ object StudioSplitShellRenderer {
                     } else {
                         withAlpha(0xFF000000.toInt(), 0.08f)
                     }
-                    canvas.drawLine(bounds.left, gy, bounds.right, gy, paint)
+                    offCanvas.drawLine(bounds.left, gy, bounds.right, gy, paint)
                     gy += 2.2f * density
                     rowIdx++
                 }
@@ -848,7 +881,7 @@ object StudioSplitShellRenderer {
             "carbon_weave" -> {
                 paint.style = Paint.Style.FILL
                 paint.color = withAlpha(darken(bodyBase, 0.55f), opacity)
-                canvas.drawRect(bounds, paint)
+                offCanvas.drawRect(bounds, paint)
                 // Tactile carbon-fiber diagonal twill weave
                 val step = 6.5f * density
                 paint.style = Paint.Style.STROKE
@@ -861,7 +894,7 @@ object StudioSplitShellRenderer {
                     } else {
                         withAlpha(0xFF000000.toInt(), 0.22f)
                     }
-                    canvas.drawLine(
+                    offCanvas.drawLine(
                         bounds.left + offset, bounds.top,
                         bounds.left + offset - bounds.height() * 0.65f, bounds.bottom,
                         paint
@@ -878,7 +911,7 @@ object StudioSplitShellRenderer {
                     withAlpha(darken(bodyBase, 0.68f), opacity),
                     Shader.TileMode.CLAMP
                 )
-                canvas.drawRect(bounds, paint)
+                offCanvas.drawRect(bounds, paint)
                 paint.shader = null
                 // Warm horizontal wood grain waves
                 paint.style = Paint.Style.STROKE
@@ -891,7 +924,7 @@ object StudioSplitShellRenderer {
                     } else {
                         withAlpha(lighten(bodyBase, 0.24f), 0.10f)
                     }
-                    canvas.drawLine(bounds.left, wy, bounds.right, wy + (if (wIdx % 2 == 0) 1.8f else -1.5f) * density, paint)
+                    offCanvas.drawLine(bounds.left, wy, bounds.right, wy + (if (wIdx % 2 == 0) 1.8f else -1.5f) * density, paint)
                     wy += (4.8f + (wIdx % 3) * 1.4f) * density
                     wIdx++
                 }
@@ -904,13 +937,13 @@ object StudioSplitShellRenderer {
                     withAlpha(0xFF0A0D12.toInt(), opacity),
                     Shader.TileMode.CLAMP
                 )
-                canvas.drawRect(bounds, paint)
+                offCanvas.drawRect(bounds, paint)
                 paint.shader = null
             }
             "neon_rim" -> {
                 paint.style = Paint.Style.FILL
                 paint.color = withAlpha(0xFF050810.toInt(), (opacity * 0.42f).coerceIn(0.12f, 0.52f))
-                canvas.drawRect(bounds, paint)
+                offCanvas.drawRect(bounds, paint)
             }
             else -> { // "smoked_acrylic"
                 paint.style = Paint.Style.FILL
@@ -920,25 +953,25 @@ object StudioSplitShellRenderer {
                     withAlpha(darken(bodyBase, 0.52f), opacity * 0.94f),
                     Shader.TileMode.CLAMP
                 )
-                canvas.drawRect(bounds, paint)
+                offCanvas.drawRect(bounds, paint)
                 paint.shader = null
             }
         }
 
         // True Split-Block Vinyl Wrap: clip Left/Right custom photo strictly to THIS stepped block body!
         if (cfg.splitShellStyle != "photo_fill" && cfg.splitHalfBgEnabled && cfg.splitHalfPhotoWrapMode == "block_wrap") {
-            val wrapBmp = StudioMediaStore.getSplitHalfBitmap(context, isLeft, 0f)
+            val wrapBmp = StudioMediaStore.getSplitHalfBitmap(context, isLeft, cfg.splitHalfBgBlur)
             if (wrapBmp != null) {
                 StudioMediaStore.computeCenterCropRect(wrapBmp.width, wrapBmp.height, bounds.width(), bounds.height(), srcRect)
                 paint.shader = null
                 paint.style = Paint.Style.FILL
                 paint.isFilterBitmap = true
                 paint.alpha = (cfg.splitHalfBgOpacity.coerceIn(0.15f, 1.0f) * 255f).toInt()
-                canvas.drawBitmap(wrapBmp, srcRect, bounds, paint)
+                offCanvas.drawBitmap(wrapBmp, srcRect, bounds, paint)
                 paint.alpha = 255
                 if (cfg.splitHalfBgDimAlpha > 0.01f) {
                     paint.color = withAlpha(0xFF000000.toInt(), cfg.splitHalfBgDimAlpha)
-                    canvas.drawRect(bounds, paint)
+                    offCanvas.drawRect(bounds, paint)
                 }
             }
         }
@@ -947,7 +980,7 @@ object StudioSplitShellRenderer {
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = 4.5f * density
         paint.color = withAlpha(0xFF000000.toInt(), 0.26f)
-        canvas.drawPath(shellPath, paint)
+        offCanvas.drawPath(shellPath, paint)
 
         // Top subtle surface sheen (makes flat deck feel molded/anodized instead of flat rectangle)
         paint.style = Paint.Style.FILL
@@ -957,7 +990,7 @@ object StudioSplitShellRenderer {
             withAlpha(0xFFFFFFFF.toInt(), 0f),
             Shader.TileMode.CLAMP
         )
-        canvas.drawRect(bounds, paint)
+        offCanvas.drawRect(bounds, paint)
         paint.shader = null
 
         // 5. Optional soft per-key underglow bleeding beneath keycaps (like Photo 2!)
@@ -970,14 +1003,26 @@ object StudioSplitShellRenderer {
                 val rad = (k.drawWidth * 0.72f).coerceAtLeast(12f * density)
                 paint.shader = RadialGradient(
                     kx, ky, rad,
-                    withAlpha(keyGlowCol, 0.34f + tapPulse * 0.14f),
+                    withAlpha(keyGlowCol, 0.34f),
                     withAlpha(keyGlowCol, 0f),
                     Shader.TileMode.CLAMP
                 )
-                canvas.drawCircle(kx, ky, rad, paint)
+                offCanvas.drawCircle(kx, ky, rad, paint)
             }
             paint.shader = null
         }
+            if (isLeft) {
+                cachedLeftFillBmp = newBmp
+                cachedLeftFillSig = fillSig
+            } else {
+                cachedRightFillBmp = newBmp
+                cachedRightFillSig = fillSig
+            }
+            newBmp
+        }
+        paint.shader = null
+        paint.alpha = 255
+        canvas.drawBitmap(cachedBmp, bounds.left, bounds.top, paint)
 
         // Crisp inner top catch-light bevel inside the shell rim
         depthMatrix.setTranslate(0f, 1.2f * density)
