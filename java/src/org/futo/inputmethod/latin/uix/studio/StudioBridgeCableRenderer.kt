@@ -215,7 +215,8 @@ object StudioBridgeCableRenderer {
                     paint.color = withAlpha(0xFFFFFFFF.toInt(), (gAlpha * 0.82f).coerceAtMost(0.95f))
                     canvas.drawPath(pulsePath, paint)
                 }
-                viewForAnim?.postInvalidateOnAnimation()
+                // Do NOT spam continuous 60-120fps full-keyboard redraws while idle!
+                // Ambient glow still renders crisply on every draw/tap without delaying typing or suggestions.
             }
 
             if (cfg.bridgeCableTapPulse && totalLen > 1f) {

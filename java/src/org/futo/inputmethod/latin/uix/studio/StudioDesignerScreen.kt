@@ -1169,6 +1169,79 @@ private fun CyberdeckTab(
                     onUpdate(config.copy(edgeAccessoryGlow = it))
                 }
             }
+
+            // Full-Width Outer-Margin Cooling Vents, Heat-Pipes & Spinning ARGB Fans!
+            Box(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).height(1.dp).background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)))
+            Text("Spinning ARGB Fans & Cooling Vents (Full-Width Layer)", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            Text(
+                "Sits freely in the outer left/right strips with zero clipping! Runs on its own light layer so it won't slow down typing.",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            StudioSwitch("Enable side fans & vents", "Shows chunky exhaust vents, heat-pipes, or spinning ARGB fans in the outer margins", config.sideFanEnabled) {
+                onUpdate(config.copy(sideFanEnabled = it))
+            }
+            if (config.sideFanEnabled) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(92.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xFF0A0D12))
+                ) {
+                    StudioDeckOverlay.SideRigPreview(config, modifier = Modifier.fillMaxSize())
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(
+                        "cyber_vents_fan" to "Vent + ARGB Fan",
+                        "argb_fan" to "ARGB Fan",
+                        "dual_mini_fans" to "Dual Mini Fans",
+                        "industrial_vent" to "Cooling Vents",
+                        "heatpipe_vent" to "Heat-Pipes",
+                        "off" to "Off"
+                    ).forEach { (id, label) ->
+                        FilterChip(
+                            selected = config.sideFanStyle == id,
+                            onClick = { onUpdate(config.copy(sideFanStyle = id)) },
+                            label = { Text(label, fontSize = 12.sp) }
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf("both" to "Both Sides", "left" to "Left Only", "right" to "Right Only").forEach { (id, label) ->
+                        FilterChip(
+                            selected = config.sideFanSides == id,
+                            onClick = { onUpdate(config.copy(sideFanSides = id)) },
+                            label = { Text(label, fontSize = 12.sp) }
+                        )
+                    }
+                }
+                StudioSwitch("Rainbow ARGB ring", "Off = matches your Accessory Glow color above", config.sideFanArgb) {
+                    onUpdate(config.copy(sideFanArgb = it))
+                }
+                StudioSlider("Fan / vent size", "${config.sideFanSizeDp.roundToInt()} dp", config.sideFanSizeDp, 20f..64f) {
+                    onUpdate(config.copy(sideFanSizeDp = it))
+                }
+                StudioSlider("Fan spin speed (0 = still)", "${String.format("%.2f", config.sideFanSpeed)}x", config.sideFanSpeed, 0f..2.0f) {
+                    onUpdate(config.copy(sideFanSpeed = it))
+                }
+                StudioSlider("Vertical position (Y)", "${(config.sideFanY * 100).roundToInt()}%", config.sideFanY, 0.28f..0.88f) {
+                    onUpdate(config.copy(sideFanY = it))
+                }
+                StudioSlider("Edge offset (X)", "${config.sideFanOffsetXDp.roundToInt()} dp", config.sideFanOffsetXDp, -16f..28f) {
+                    onUpdate(config.copy(sideFanOffsetXDp = it))
+                }
+                StudioSlider("Fan / vent glow", "${(config.sideFanGlow * 100).roundToInt()}%", config.sideFanGlow, 0f..1f) {
+                    onUpdate(config.copy(sideFanGlow = it))
+                }
+            }
+
             StudioSwitch(
                 title = "Duplicate 'Y' on left split",
                 subtitle = "Places a naturally sized Y right next to T (no squeezing)",
@@ -2016,6 +2089,13 @@ private fun TopBarTab(config: StudioDesignConfig, onUpdate: (StudioDesignConfig)
             StudioSwitch("Enable custom cables", "Shows all your custom braided coils across the keyboard", config.customCablesEnabled) {
                 onUpdate(config.copy(customCablesEnabled = it))
             }
+            if (config.customCablesEnabled) {
+                StudioSwitch(
+                    "Connect across monitor seam (full-width layer)",
+                    "Lets cables plug straight into the top monitors AND reach outer phone edges with zero invisible cutoff!",
+                    config.customCablesOverlayMode
+                ) { onUpdate(config.copy(customCablesOverlayMode = it)) }
+            }
 
             if (config.customCablesEnabled) {
                 Row(
@@ -2035,8 +2115,8 @@ private fun TopBarTab(config: StudioDesignConfig, onUpdate: (StudioDesignConfig)
                             val newItem = CustomCableItem(
                                 id = "c_${System.currentTimeMillis() % 100000}",
                                 style = "braided_coil",
-                                startX = 0.25f, startY = 0.0f,
-                                endX = 0.22f, endY = 0.42f,
+                                startX = 0.25f, startY = 0.26f,
+                                endX = 0.22f, endY = 0.56f,
                                 curveX = -18f, curveY = 12f,
                                 coilCount = 7, coilWidthDp = 11f,
                                 thicknessDp = 3.5f, plugStyle = "usb_c",
@@ -2132,6 +2212,24 @@ private fun TopBarTab(config: StudioDesignConfig, onUpdate: (StudioDesignConfig)
                             FilterChip(
                                 selected = active.plugStyle == id,
                                 onClick = { updateCable { it.copy(plugStyle = id) } },
+                                label = { Text(label, fontSize = 12.sp) }
+                            )
+                        }
+                    }
+                    Text("Plug angle (keeps connector straight!)", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(
+                            "auto" to "Straight Auto",
+                            "vertical" to "Vertical",
+                            "horizontal" to "Horizontal",
+                            "follow" to "Follow Wire"
+                        ).forEach { (id, label) ->
+                            FilterChip(
+                                selected = active.plugAngle == id,
+                                onClick = { updateCable { it.copy(plugAngle = id) } },
                                 label = { Text(label, fontSize = 12.sp) }
                             )
                         }

@@ -31,38 +31,39 @@ data class CustomCableItem(
     val coilWidthDp: Float = 11f,
     val thicknessDp: Float = 3.8f,
     val plugStyle: String = "usb_c", // "usb_c", "hdmi", "aviator", "bare"
+    val plugAngle: String = "auto", // "auto", "vertical", "horizontal", "follow"
     val color: Int = 0xFF22D3EE.toInt(),
     val glow: Float = 0.35f
 )
 
 fun defaultCustomCables(): List<CustomCableItem> = listOf(
-    // 1. Top-left monitor -> left Q/A side (matches user's top-left yellow coil!)
+    // 1. Left monitor bezel -> left outer Q/A side (crosses the monitor-to-keyboard seam cleanly!)
     CustomCableItem(
         id = "tl", style = "braided_coil",
-        startX = 0.13f, startY = 0.00f, endX = 0.06f, endY = 0.42f,
-        curveX = -32f, curveY = 6f, coilCount = 7, coilWidthDp = 12f,
-        thicknessDp = 3.6f, plugStyle = "usb_c", color = 0xFFFACC15.toInt(), glow = 0.25f
+        startX = 0.14f, startY = 0.26f, endX = 0.07f, endY = 0.58f,
+        curveX = -28f, curveY = 8f, coilCount = 7, coilWidthDp = 11f,
+        thicknessDp = 3.5f, plugStyle = "usb_c", plugAngle = "auto", color = 0xFFFACC15.toInt(), glow = 0.28f
     ),
-    // 2. Top-center monitor -> center split gap / Y (matches user's center yellow coil!)
+    // 2. Center monitor bezel -> center split gap / Y
     CustomCableItem(
         id = "tc", style = "braided_coil",
-        startX = 0.47f, startY = 0.00f, endX = 0.51f, endY = 0.38f,
-        curveX = 16f, curveY = 8f, coilCount = 7, coilWidthDp = 10f,
-        thicknessDp = 3.4f, plugStyle = "usb_c", color = 0xFFF59E0B.toInt(), glow = 0.30f
+        startX = 0.47f, startY = 0.26f, endX = 0.50f, endY = 0.52f,
+        curveX = 14f, curveY = 6f, coilCount = 6, coilWidthDp = 9f,
+        thicknessDp = 3.4f, plugStyle = "usb_c", plugAngle = "auto", color = 0xFFF59E0B.toInt(), glow = 0.30f
     ),
-    // 3. Top-right monitor -> right P/L side (matches user's top-right yellow coil!)
+    // 3. Right monitor bezel -> right outer P/L side
     CustomCableItem(
         id = "tr", style = "braided_coil",
-        startX = 0.87f, startY = 0.00f, endX = 0.94f, endY = 0.46f,
-        curveX = 32f, curveY = 10f, coilCount = 8, coilWidthDp = 12f,
-        thicknessDp = 3.6f, plugStyle = "hdmi", color = 0xFFFACC15.toInt(), glow = 0.25f
+        startX = 0.86f, startY = 0.26f, endX = 0.93f, endY = 0.60f,
+        curveX = 28f, curveY = 10f, coilCount = 7, coilWidthDp = 11f,
+        thicknessDp = 3.5f, plugStyle = "hdmi", plugAngle = "auto", color = 0xFFFACC15.toInt(), glow = 0.28f
     ),
-    // 4. Lower-left vertical edge braided coil (matches user's bottom-left yellow coil!)
+    // 4. Lower-left vertical margin braided coil
     CustomCableItem(
         id = "bl", style = "braided_coil",
-        startX = 0.04f, startY = 0.58f, endX = 0.04f, endY = 0.89f,
-        curveX = -18f, curveY = 0f, coilCount = 6, coilWidthDp = 9f,
-        thicknessDp = 3.4f, plugStyle = "bare", color = 0xFFEAB308.toInt(), glow = 0.25f
+        startX = 0.04f, startY = 0.70f, endX = 0.04f, endY = 0.94f,
+        curveX = -14f, curveY = 0f, coilCount = 5, coilWidthDp = 8f,
+        thicknessDp = 3.2f, plugStyle = "bare", plugAngle = "vertical", color = 0xFFEAB308.toInt(), glow = 0.26f
     )
 )
 
@@ -324,7 +325,18 @@ data class StudioDesignConfig(
     val suggestionBarTopAddon: String = "auto", // "auto", "knobs", "handle", "antennas", "dongles", "none"
     // Add/remove-able multi-cable braided coils anywhere on the keyboard canvas
     val customCablesEnabled: Boolean = true,
+    val customCablesOverlayMode: Boolean = true, // draws in full-width overlay across BOTH monitors & keys!
     val customCables: List<CustomCableItem> = defaultCustomCables(),
+    // Full-width outer-margin cooling vents, heat-pipes & spinning ARGB fans!
+    val sideFanEnabled: Boolean = true,
+    val sideFanStyle: String = "cyber_vents_fan", // "argb_fan", "dual_mini_fans", "industrial_vent", "heatpipe_vent", "cyber_vents_fan", "off"
+    val sideFanSides: String = "both", // "both", "left", "right"
+    val sideFanSizeDp: Float = 30.0f,
+    val sideFanSpeed: Float = 0.85f,
+    val sideFanY: Float = 0.62f,
+    val sideFanOffsetXDp: Float = 2.0f,
+    val sideFanArgb: Boolean = true,
+    val sideFanGlow: Float = 0.68f,
 
     // Center trackpad manual positioning
     val trackpadOffsetXDp: Float = 0.0f,
@@ -416,6 +428,11 @@ data class StudioDesignConfig(
         suggestionBarScreenGlow = suggestionBarScreenGlow.coerceIn(0f, 1f),
         suggestionBarHeadroomDp = suggestionBarHeadroomDp.coerceIn(0f, 18f),
         suggestionBarCurveDeg = suggestionBarCurveDeg.coerceIn(0f, 24f),
+        sideFanSizeDp = sideFanSizeDp.coerceIn(20f, 64f),
+        sideFanSpeed = sideFanSpeed.coerceIn(0f, 2.0f),
+        sideFanY = sideFanY.coerceIn(0.28f, 0.88f),
+        sideFanOffsetXDp = sideFanOffsetXDp.coerceIn(-16f, 28f),
+        sideFanGlow = sideFanGlow.coerceIn(0f, 1f),
         suggestionBarCableThicknessDp = suggestionBarCableThicknessDp.coerceIn(1.5f, 6.5f),
         suggestionBarCableSagDp = suggestionBarCableSagDp.coerceIn(-8f, 24f),
         suggestionBarCableCoilCount = suggestionBarCableCoilCount.coerceIn(4, 18),
@@ -985,6 +1002,97 @@ object StudioPresets {
                 edgeStyle = "usb_glow_bars", edgeColor = 0xFF38BDF8.toInt(),
                 sugStyle = "floating_glass", sugAccent = 0xFF38BDF8.toInt(), topStyle = "transparent", topOpacity = 0.15f,
                 shellDepth = 7.0f, keyDepth = 4.6f, sugGap = 0.5f, sound = "soft_marble"
+            )
+        ),
+        StudioPreset(
+            id = "argb_cooling_rig",
+            name = "23. ARGB Cooling Rig",
+            description = "Spinning rainbow ARGB fans + chunky side exhaust vents + 4 braided yellow coils linking monitors to keys",
+            accentHex = 0xFF22D3EE.toInt(),
+            secondaryHex = 0xFFFACC15.toInt(),
+            config = baseSolid(
+                shellStyle = "cyberdeck_beveled", body = 0xFF10151E.toInt(), rim = 0xFF22D3EE.toInt(),
+                rightRim = 0xFFA855F7.toInt(), keyStyle = "sculpted_matte", keyColor = 0xFF18202C.toInt(),
+                funcColor = 0xFF111827.toInt(), enterColor = 0xFF10B981.toInt(), spaceColor = 0xFF131A24.toInt(),
+                textColor = 0xFFF8FAFC.toInt(), cableStyle = "coiled_aviator", cableColor = 0xFF22D3EE.toInt(),
+                edgeStyle = "plug_stub", edgeColor = 0xFF22D3EE.toInt(), sugStyle = "quad_monitors",
+                sugAccent = 0xFFF97316.toInt(), sideMargin = 32f, shellDepth = 7.5f, keyDepth = 4.8f,
+                sound = "creamy_thock"
+            ).copy(
+                sideFanEnabled = true, sideFanStyle = "cyber_vents_fan", sideFanArgb = true,
+                sideFanSizeDp = 32f, sideFanSpeed = 1.0f, sideFanGlow = 0.85f,
+                customCablesEnabled = true, customCablesOverlayMode = true,
+                customCables = defaultCustomCables(),
+                suggestionBarHideExpandButton = true, suggestionBarFullWidth = true
+            )
+        ),
+        StudioPreset(
+            id = "yellow_coil_quad",
+            name = "24. Yellow Coil Quad",
+            description = "Orange-framed 3D Quad Monitors + straight USB/HDMI plugs + yellow braided coils + dual mini fans",
+            accentHex = 0xFFFACC15.toInt(),
+            secondaryHex = 0xFFEA580C.toInt(),
+            config = baseSolid(
+                shellStyle = "cyberdeck_beveled", body = 0xFF1B1917.toInt(), rim = 0xFFEA580C.toInt(),
+                rightRim = 0xFFFACC15.toInt(), keyStyle = "sculpted_matte", keyColor = 0xFF272420.toInt(),
+                funcColor = 0xFF1C1917.toInt(), enterColor = 0xFFEA580C.toInt(), spaceColor = 0xFF211E1B.toInt(),
+                textColor = 0xFFFEF3C7.toInt(), cableStyle = "coiled_aviator", cableColor = 0xFFFACC15.toInt(),
+                edgeStyle = "vent_grilles", edgeColor = 0xFFEA580C.toInt(), sugStyle = "quad_monitors",
+                sugAccent = 0xFFFACC15.toInt(), sideMargin = 30f, shellDepth = 7.5f, keyDepth = 4.8f,
+                sound = "clacky_mech"
+            ).copy(
+                sideFanEnabled = true, sideFanStyle = "dual_mini_fans", sideFanArgb = false,
+                sideFanSizeDp = 30f, sideFanSpeed = 0.9f, sideFanGlow = 0.72f,
+                customCablesEnabled = true, customCablesOverlayMode = true,
+                customCables = defaultCustomCables(),
+                suggestionBarTiltDeg = 20f, suggestionBarCurveDeg = 12f,
+                suggestionBarHideExpandButton = true, suggestionBarFullWidth = true
+            )
+        ),
+        StudioPreset(
+            id = "industrial_vent_crt",
+            name = "25. Industrial Vent CRT",
+            description = "Retro CRT with top rotary knobs + chunky louvered cooling exhausts + copper heat-pipe vibe",
+            accentHex = 0xFFF59E0B.toInt(),
+            secondaryHex = 0xFF64748B.toInt(),
+            config = baseSolid(
+                shellStyle = "brushed_frame", body = 0xFF1E2228.toInt(), rim = 0xFFF59E0B.toInt(),
+                keyStyle = "sculpted_matte", keyColor = 0xFF262B33.toInt(), funcColor = 0xFF1B1F26.toInt(),
+                enterColor = 0xFFD97706.toInt(), spaceColor = 0xFF20252D.toInt(), textColor = 0xFFF1F5F9.toInt(),
+                cableStyle = "braided_dual", cableColor = 0xFFF59E0B.toInt(),
+                edgeStyle = "plug_stub", edgeColor = 0xFFF59E0B.toInt(), sugStyle = "crt_top_knobs",
+                sugAccent = 0xFFF59E0B.toInt(), sideMargin = 28f, shellDepth = 7.5f, keyDepth = 4.6f,
+                sound = "retro_buckling"
+            ).copy(
+                sideFanEnabled = true, sideFanStyle = "industrial_vent", sideFanArgb = false,
+                sideFanSizeDp = 30f, sideFanSpeed = 0f, sideFanGlow = 0.78f,
+                suggestionBarScreenTint = "amber_crt",
+                customCablesEnabled = true, customCablesOverlayMode = true,
+                customCables = defaultCustomCables(),
+                suggestionBarHideExpandButton = true, suggestionBarFullWidth = true
+            )
+        ),
+        StudioPreset(
+            id = "stealth_red_fan",
+            name = "26. Stealth Heatpipe Fan",
+            description = "Matte-black gaming deck with crimson ARGB fans, copper heat-pipe glow & dual red/orange braided coils",
+            accentHex = 0xFFDC2626.toInt(),
+            secondaryHex = 0xFFFB923C.toInt(),
+            config = baseSolid(
+                shellStyle = "stealth_carbon", body = 0xFF0A0C10.toInt(), rim = 0xFFDC2626.toInt(),
+                keyStyle = "sculpted_matte", keyColor = 0xFF12151C.toInt(), funcColor = 0xFF0D0F14.toInt(),
+                enterColor = 0xFFDC2626.toInt(), spaceColor = 0xFF101318.toInt(), textColor = 0xFFF8FAFC.toInt(),
+                cableStyle = "coiled_aviator", cableColor = 0xFFDC2626.toInt(),
+                edgeStyle = "plug_stub", edgeColor = 0xFFDC2626.toInt(), sugStyle = "hex_truss_case",
+                sugAccent = 0xFFDC2626.toInt(), sideMargin = 32f, shellDepth = 7.5f, keyDepth = 4.8f,
+                sound = "creamy_thock"
+            ).copy(
+                sideFanEnabled = true, sideFanStyle = "argb_fan", sideFanArgb = false,
+                sideFanSizeDp = 34f, sideFanSpeed = 1.25f, sideFanGlow = 0.90f,
+                suggestionBarScreenTint = "warm_fire",
+                customCablesEnabled = true, customCablesOverlayMode = true,
+                customCables = defaultCustomCables().map { it.copy(color = 0xFFEF4444.toInt()) },
+                suggestionBarHideExpandButton = true, suggestionBarFullWidth = true
             )
         )
     )
