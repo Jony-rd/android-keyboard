@@ -17,6 +17,56 @@ import org.futo.inputmethod.latin.uix.setSetting
  * keyboard lock, and sound options. Saved as one JSON string in DataStore.
  */
 @Serializable
+data class CustomCableItem(
+    val id: String = "c1",
+    val enabled: Boolean = true,
+    val style: String = "braided_coil", // "braided_coil", "coiled", "thick_usb", "dual_wire", "ribbon"
+    val startX: Float = 0.14f,
+    val startY: Float = 0.00f,
+    val endX: Float = 0.06f,
+    val endY: Float = 0.42f,
+    val curveX: Float = -26f,
+    val curveY: Float = 10f,
+    val coilCount: Int = 8,
+    val coilWidthDp: Float = 11f,
+    val thicknessDp: Float = 3.8f,
+    val plugStyle: String = "usb_c", // "usb_c", "hdmi", "aviator", "bare"
+    val color: Int = 0xFF22D3EE.toInt(),
+    val glow: Float = 0.35f
+)
+
+fun defaultCustomCables(): List<CustomCableItem> = listOf(
+    // 1. Top-left monitor -> left Q/A side (matches user's top-left yellow coil!)
+    CustomCableItem(
+        id = "tl", style = "braided_coil",
+        startX = 0.13f, startY = 0.00f, endX = 0.06f, endY = 0.42f,
+        curveX = -32f, curveY = 6f, coilCount = 7, coilWidthDp = 12f,
+        thicknessDp = 3.6f, plugStyle = "usb_c", color = 0xFFFACC15.toInt(), glow = 0.25f
+    ),
+    // 2. Top-center monitor -> center split gap / Y (matches user's center yellow coil!)
+    CustomCableItem(
+        id = "tc", style = "braided_coil",
+        startX = 0.47f, startY = 0.00f, endX = 0.51f, endY = 0.38f,
+        curveX = 16f, curveY = 8f, coilCount = 7, coilWidthDp = 10f,
+        thicknessDp = 3.4f, plugStyle = "usb_c", color = 0xFFF59E0B.toInt(), glow = 0.30f
+    ),
+    // 3. Top-right monitor -> right P/L side (matches user's top-right yellow coil!)
+    CustomCableItem(
+        id = "tr", style = "braided_coil",
+        startX = 0.87f, startY = 0.00f, endX = 0.94f, endY = 0.46f,
+        curveX = 32f, curveY = 10f, coilCount = 8, coilWidthDp = 12f,
+        thicknessDp = 3.6f, plugStyle = "hdmi", color = 0xFFFACC15.toInt(), glow = 0.25f
+    ),
+    // 4. Lower-left vertical edge braided coil (matches user's bottom-left yellow coil!)
+    CustomCableItem(
+        id = "bl", style = "braided_coil",
+        startX = 0.04f, startY = 0.58f, endX = 0.04f, endY = 0.89f,
+        curveX = -18f, curveY = 0f, coilCount = 6, coilWidthDp = 9f,
+        thicknessDp = 3.4f, plugStyle = "bare", color = 0xFFEAB308.toInt(), glow = 0.25f
+    )
+)
+
+@Serializable
 data class StudioDesignConfig(
     // Anti-mistap spacing & key sizing
     val deleteLeftGapDp: Float = 8f,
@@ -182,7 +232,7 @@ data class StudioDesignConfig(
     val trackpadUsePhoto: Boolean = true,
 
     // Upgraded Suggestion Bar (elevated 3D visor/pods with independent warm/cozy color!)
-    val suggestionBarStyle: String = "ultrawide_visor", // "oled_visor", "word_pods", "minimal_rim", "classic"
+    val suggestionBarStyle: String = "quad_monitors", // "quad_monitors", "crt_amber", "classic"
     val suggestionBarMatchAccent: Boolean = false,
     val suggestionBarAccentColor: Int = 0xFFEA580C.toInt(),
     val suggestionBarOpacity: Float = 0.86f,
@@ -258,6 +308,17 @@ data class StudioDesignConfig(
     val suggestionBarCableOffsetXDp: Float = 0.0f,
     val suggestionBarCableGlow: Float = 0.25f,
     val suggestionBarCableColor: Int = 0xFF202630.toInt(),
+    // 3D angled desk-monitor tilt & real backlit screen physics
+    val suggestionBarFullWidth: Boolean = true,
+    val suggestionBarTiltDeg: Float = 22.0f,
+    val suggestionBarScreenBrightness: Float = 0.95f,
+    val suggestionBarScreenTint: String = "cyber_teal",
+    val suggestionBarScreenScanlines: Boolean = true,
+    val suggestionBarScreenGlow: Float = 0.48f,
+    val suggestionBarScreenGlare: Boolean = true,
+    // Add/remove-able multi-cable braided coils anywhere on the keyboard canvas
+    val customCablesEnabled: Boolean = true,
+    val customCables: List<CustomCableItem> = defaultCustomCables(),
 
     // Center trackpad manual positioning
     val trackpadOffsetXDp: Float = 0.0f,
@@ -343,7 +404,10 @@ data class StudioDesignConfig(
         topBarBgOpacity = topBarBgOpacity.coerceIn(0f, 1f),
         topBarKeyGapDp = topBarKeyGapDp.coerceIn(0f, 10f),
         suggestionBarGapDp = suggestionBarGapDp.coerceIn(0f, 10f),
-        suggestionBarHeightDp = suggestionBarHeightDp.coerceIn(34f, 66f),
+        suggestionBarHeightDp = suggestionBarHeightDp.coerceIn(34f, 68f),
+        suggestionBarTiltDeg = suggestionBarTiltDeg.coerceIn(0f, 38f),
+        suggestionBarScreenBrightness = suggestionBarScreenBrightness.coerceIn(0.25f, 1.4f),
+        suggestionBarScreenGlow = suggestionBarScreenGlow.coerceIn(0f, 1f),
         suggestionBarCableThicknessDp = suggestionBarCableThicknessDp.coerceIn(1.5f, 6.5f),
         suggestionBarCableSagDp = suggestionBarCableSagDp.coerceIn(-8f, 24f),
         suggestionBarCableCoilCount = suggestionBarCableCoilCount.coerceIn(4, 18),

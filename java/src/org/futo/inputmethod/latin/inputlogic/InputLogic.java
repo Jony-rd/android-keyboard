@@ -1127,7 +1127,7 @@ public final class InputLogic {
             final boolean prevIsWhitespace = before1 != null && before1.length() > 0
                     && Character.isWhitespace(before1.charAt(before1.length() - 1));
             final CharSequence effectiveBefore = (hadPhantomSpace && !prevIsWhitespace) ? " " : before1;
-            final Character closer = StudioAutoPairHelper.closingCharFor(studioCtx, codePoint, effectiveBefore);
+            final Character closer = StudioAutoPairHelper.closingCharFor(studioCtx, codePoint, effectiveBefore, after1);
             if (closer != null) {
                 if (mWordComposer.isComposingWord()) {
                     commitTyped(inputTransaction.mSettingsValues, LastComposedWord.NOT_A_SEPARATOR);

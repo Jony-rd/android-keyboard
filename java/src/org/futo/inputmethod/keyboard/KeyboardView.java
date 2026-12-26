@@ -45,6 +45,7 @@ import org.futo.inputmethod.latin.uix.studio.StudioDesignConfig;
 import org.futo.inputmethod.latin.uix.studio.StudioMediaStore;
 import org.futo.inputmethod.latin.uix.studio.StudioSplitDividerRenderer;
 import org.futo.inputmethod.latin.uix.studio.StudioBridgeCableRenderer;
+import org.futo.inputmethod.latin.uix.studio.StudioCustomCablesRenderer;
 import org.futo.inputmethod.latin.uix.studio.StudioSplitShellRenderer;
 import org.futo.inputmethod.latin.uix.studio.StudioTapRippleController;
 import org.futo.inputmethod.latin.uix.theme.KeyOutline;
@@ -369,6 +370,7 @@ public class KeyboardView extends View {
         if (!StudioBridgeCableRenderer.isBehindKeys(getContext())) {
             StudioBridgeCableRenderer.draw(canvas, keyboard, getPaddingLeft(), getPaddingTop(), getContext(), this);
         }
+        StudioCustomCablesRenderer.drawAll(canvas, keyboard, getContext(), this);
         mInvalidatedKeys.clear();
         mInvalidateAllKeys = false;
     }

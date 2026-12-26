@@ -64,6 +64,14 @@ object StudioAutoPairHelper {
         context: Context?,
         codePoint: Int,
         textBeforeCursor: CharSequence?
+    ): Char? = closingCharFor(context, codePoint, textBeforeCursor, null)
+
+    @JvmStatic
+    fun closingCharFor(
+        context: Context?,
+        codePoint: Int,
+        textBeforeCursor: CharSequence?,
+        textAfterCursor: CharSequence?
     ): Char? {
         if (context == null) return null
         val cfg = StudioConfigStore.get(context)
@@ -74,9 +82,18 @@ object StudioAutoPairHelper {
         } else {
             null
         }
+        val nextChar: Char? = if (!textAfterCursor.isNullOrEmpty()) {
+            textAfterCursor[0]
+        } else {
+            null
+        }
 
-        // Single quote after a letter/digit is an apostrophe contraction (don't, it's, I'm) -> do not double.
-        if (codePoint == '\''.code && prevChar != null && Character.isLetterOrDigit(prevChar)) {
+        // Single quote adjacent to a letter/digit (don't, it's, OR |test -> 'test) should stay single.
+        if (codePoint == '\''.code && (
+                (prevChar != null && Character.isLetterOrDigit(prevChar)) ||
+                (nextChar != null && Character.isLetterOrDigit(nextChar))
+            )
+        ) {
             return null
         }
 

@@ -1139,6 +1139,7 @@ private fun CyberdeckTab(
             }
             Text("Edge Hardware Accessories (fills side margins!)", fontSize = 13.sp, fontWeight = FontWeight.Medium)
             val edgeStyles = listOf(
+                "plug_stub" to "Side Plug Stub",
                 "usb_glow_bars" to "USB Glow Bars",
                 "side_cables" to "Side Cables",
                 "dual_usb_ports" to "Dual USB-C Ports",
@@ -1897,93 +1898,211 @@ private fun TopBarTab(config: StudioDesignConfig, onUpdate: (StudioDesignConfig)
                 onUpdate(config.copy(suggestionBarBottomGapDp = it))
             }
 
+            StudioSwitch(
+                "Push ^ and clipboard to screen edges",
+                "Gives the 3D monitors the full width of your phone screen!",
+                config.suggestionBarFullWidth
+            ) { onUpdate(config.copy(suggestionBarFullWidth = it)) }
+
             if (config.suggestionBarStyle != "classic") {
-                StudioSlider("Display height", "${config.suggestionBarHeightDp.roundToInt()} dp", config.suggestionBarHeightDp, 34f..66f) {
-                    onUpdate(config.copy(suggestionBarHeightDp = it))
+                StudioSlider("3D Tilt Angle (leans monitor back!)", "${config.suggestionBarTiltDeg.roundToInt()}°", config.suggestionBarTiltDeg, 0f..38f) {
+                    onUpdate(config.copy(suggestionBarTiltDeg = it))
                 }
-                StudioSlider("Display opacity", "${(config.suggestionBarOpacity * 100).roundToInt()}%", config.suggestionBarOpacity, 0.2f..1f) {
-                    onUpdate(config.copy(suggestionBarOpacity = it))
+                StudioSlider("Display height", "${config.suggestionBarHeightDp.roundToInt()} dp", config.suggestionBarHeightDp, 34f..68f) {
+                    onUpdate(config.copy(suggestionBarHeightDp = it))
                 }
                 StudioSlider("Gap between monitor pods", "${String.format("%.1f", config.suggestionBarGapDp)} dp", config.suggestionBarGapDp, 0f..10f) {
                     onUpdate(config.copy(suggestionBarGapDp = it))
                 }
-                ColorSwatchRow("Monitor chassis / frame color", config.suggestionBarChassisColor) {
-                    onUpdate(config.copy(suggestionBarChassisColor = it))
-                }
-                StudioSwitch("Corner bolts, vents & LEDs", "Adds hardware screws, cooling slits, voltage badges, and power dots", config.suggestionBarBoltsEnabled) {
-                    onUpdate(config.copy(suggestionBarBoltsEnabled = it))
-                }
-                StudioSwitch("Glass sheen & scanlines", "Adds subtle diagonal LCD/CRT reflection and phosphor lines", config.suggestionBarSheenEnabled) {
-                    onUpdate(config.copy(suggestionBarSheenEnabled = it))
-                }
-                StudioSwitch("Highlight best word", "Marks the active suggestion monitor with an accent rim or LED", config.suggestionBarHighlightPrimary) {
-                    onUpdate(config.copy(suggestionBarHighlightPrimary = it))
-                }
-                StudioSwitch("Match shell accent color", "Syncs monitor rim glow with your left split shell", config.suggestionBarMatchAccent) {
-                    onUpdate(config.copy(suggestionBarMatchAccent = it))
-                }
-                if (!config.suggestionBarMatchAccent) {
-                    ColorSwatchRow("Monitor screen accent", config.suggestionBarAccentColor) {
-                        onUpdate(config.copy(suggestionBarAccentColor = it))
-                    }
+                StudioSlider("Chassis opacity", "${(config.suggestionBarOpacity * 100).roundToInt()}%", config.suggestionBarOpacity, 0.25f..1f) {
+                    onUpdate(config.copy(suggestionBarOpacity = it))
                 }
 
-                // Full Attachable Monitor Cable Controls!
                 Box(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).height(1.dp).background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)))
-                Text("Monitor Cables & Plugs", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                StudioSwitch("Attach cables to monitors", "Draws real jumper & side-port cables with plug boots (on by default)", config.suggestionBarMonitorCables) {
-                    onUpdate(config.copy(suggestionBarMonitorCables = it))
+                Text("Screen Physics (inside each display)", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                Text("Screen phosphor tint", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    StudioSuggestionBar.screenTints.forEach { (id, label) ->
+                        FilterChip(
+                            selected = config.suggestionBarScreenTint == id,
+                            onClick = { onUpdate(config.copy(suggestionBarScreenTint = id)) },
+                            label = { Text(label, fontSize = 12.sp) }
+                        )
+                    }
                 }
-                if (config.suggestionBarMonitorCables) {
+                StudioSlider("Screen brightness (LCD backlight)", "${(config.suggestionBarScreenBrightness * 100).roundToInt()}%", config.suggestionBarScreenBrightness, 0.25f..1.4f) {
+                    onUpdate(config.copy(suggestionBarScreenBrightness = it))
+                }
+                StudioSlider("Inner backlight bloom / glow", "${(config.suggestionBarScreenGlow * 100).roundToInt()}%", config.suggestionBarScreenGlow, 0f..1f) {
+                    onUpdate(config.copy(suggestionBarScreenGlow = it))
+                }
+                StudioSwitch("CRT scanlines", "Fine dark horizontal lines inside the glass screen", config.suggestionBarScreenScanlines) {
+                    onUpdate(config.copy(suggestionBarScreenScanlines = it))
+                }
+                StudioSwitch("Glass glare reflection", "Diagonal specular shine across the monitor glass", config.suggestionBarScreenGlare) {
+                    onUpdate(config.copy(suggestionBarScreenGlare = it))
+                }
+                StudioSwitch("Corner bolts & status LEDs", "Hardware screws + live green/tint power LED dots", config.suggestionBarBoltsEnabled) {
+                    onUpdate(config.copy(suggestionBarBoltsEnabled = it))
+                }
+                ColorSwatchRow("Monitor chassis / bezel color", config.suggestionBarChassisColor) {
+                    onUpdate(config.copy(suggestionBarChassisColor = it))
+                }
+                StudioSwitch("Highlight best word", "Lights up the main monitor's rim and LED dot", config.suggestionBarHighlightPrimary) {
+                    onUpdate(config.copy(suggestionBarHighlightPrimary = it))
+                }
+            }
+        }
+    }
+
+    // --- 2b. Multi-Cable Braided Coil Studio (Add / Remove / Position ANY cable anywhere!) ---
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.26f),
+        shape = RoundedCornerShape(14.dp)
+    ) {
+        var selectedIdx by remember { mutableStateOf(0) }
+        val cables = config.customCables
+        val safeIdx = selectedIdx.coerceIn(0, (cables.size - 1).coerceAtLeast(0))
+
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Custom Keyboard Cables (Add / Move / Remove)", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            Text(
+                "Add twisty braided coils anywhere across the keyboard — from monitors down into keys, center split gap, or along outer edges!",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            StudioSwitch("Enable custom cables", "Shows all your custom braided coils across the keyboard", config.customCablesEnabled) {
+                onUpdate(config.copy(customCablesEnabled = it))
+            }
+
+            if (config.customCablesEnabled) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    cables.forEachIndexed { idx, _ ->
+                        FilterChip(
+                            selected = safeIdx == idx,
+                            onClick = { selectedIdx = idx },
+                            label = { Text("Cable ${idx + 1}", fontSize = 12.sp) }
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            val newItem = CustomCableItem(
+                                id = "c_${System.currentTimeMillis() % 100000}",
+                                style = "braided_coil",
+                                startX = 0.25f, startY = 0.0f,
+                                endX = 0.22f, endY = 0.42f,
+                                curveX = -18f, curveY = 12f,
+                                coilCount = 7, coilWidthDp = 11f,
+                                thicknessDp = 3.5f, plugStyle = "usb_c",
+                                color = 0xFFFACC15.toInt(), glow = 0.25f
+                            )
+                            val updated = cables + newItem
+                            selectedIdx = updated.size - 1
+                            onUpdate(config.copy(customCables = updated))
+                        }
+                    ) { Text("+ Add Cable", fontSize = 12.sp) }
+                }
+
+                if (cables.isNotEmpty()) {
+                    val active = cables[safeIdx]
+                    fun updateCable(mod: (CustomCableItem) -> CustomCableItem) {
+                        val next = cables.toMutableList()
+                        next[safeIdx] = mod(active)
+                        onUpdate(config.copy(customCables = next))
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                val next = cables.toMutableList()
+                                next.removeAt(safeIdx)
+                                selectedIdx = (safeIdx - 1).coerceAtLeast(0)
+                                onUpdate(config.copy(customCables = next))
+                            }
+                        ) { Text("Remove Cable ${safeIdx + 1}", fontSize = 12.sp) }
+                        OutlinedButton(
+                            onClick = {
+                                selectedIdx = 0
+                                onUpdate(config.copy(customCables = defaultCustomCables()))
+                            }
+                        ) { Text("Reset 4 Defaults", fontSize = 12.sp) }
+                    }
+
+                    Text("Cable style", fontSize = 13.sp, fontWeight = FontWeight.Medium)
                     Row(
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        StudioSuggestionBar.cableStyles.forEach { (id, label) ->
+                        listOf(
+                            "braided_coil" to "Braided Coil",
+                            "coiled" to "Aviator Coil",
+                            "thick_usb" to "Thick USB",
+                            "dual_wire" to "Dual Wire",
+                            "ribbon" to "Flat Ribbon"
+                        ).forEach { (id, label) ->
                             FilterChip(
-                                selected = config.suggestionBarCableStyle == id,
-                                onClick = { onUpdate(config.copy(suggestionBarCableStyle = id)) },
+                                selected = active.style == id,
+                                onClick = { updateCable { it.copy(style = id) } },
                                 label = { Text(label, fontSize = 12.sp) }
                             )
                         }
                     }
-                    if (config.suggestionBarCableStyle != "off") {
-                        StudioSwitch("Drop cables down to keyboard", "Routes cables from the monitors down toward your number row", config.suggestionBarCableDropToKeys) {
-                            onUpdate(config.copy(suggestionBarCableDropToKeys = it))
+
+                    StudioSlider("Start X", "${(active.startX * 100).roundToInt()}%", active.startX, -0.04f..1.04f) { v ->
+                        updateCable { it.copy(startX = v) }
+                    }
+                    StudioSlider("Start Y", "${(active.startY * 100).roundToInt()}%", active.startY, -0.04f..1.04f) { v ->
+                        updateCable { it.copy(startY = v) }
+                    }
+                    StudioSlider("End X", "${(active.endX * 100).roundToInt()}%", active.endX, -0.04f..1.04f) { v ->
+                        updateCable { it.copy(endX = v) }
+                    }
+                    StudioSlider("End Y", "${(active.endY * 100).roundToInt()}%", active.endY, -0.04f..1.04f) { v ->
+                        updateCable { it.copy(endY = v) }
+                    }
+                    StudioSlider("Curve X (side bend)", "${active.curveX.roundToInt()} dp", active.curveX, -90f..90f) { v ->
+                        updateCable { it.copy(curveX = v) }
+                    }
+                    StudioSlider("Curve Y (sag / arch)", "${active.curveY.roundToInt()} dp", active.curveY, -90f..90f) { v ->
+                        updateCable { it.copy(curveY = v) }
+                    }
+                    if (active.style == "braided_coil" || active.style == "coiled") {
+                        StudioSlider("Coil count", "${active.coilCount}", active.coilCount.toFloat(), 3f..20f) { v ->
+                            updateCable { it.copy(coilCount = v.roundToInt()) }
                         }
-                        Text("Connector plug style", fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                        Row(
-                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            StudioSuggestionBar.plugStyles.forEach { (id, label) ->
-                                FilterChip(
-                                    selected = config.suggestionBarCablePlugStyle == id,
-                                    onClick = { onUpdate(config.copy(suggestionBarCablePlugStyle = id)) },
-                                    label = { Text(label, fontSize = 12.sp) }
-                                )
-                            }
+                        StudioSlider("Coil loop width", "${active.coilWidthDp.roundToInt()} dp", active.coilWidthDp, 3f..22f) { v ->
+                            updateCable { it.copy(coilWidthDp = v) }
                         }
-                        StudioSlider("Cable thickness", "${String.format("%.1f", config.suggestionBarCableThicknessDp)} dp", config.suggestionBarCableThicknessDp, 1.5f..6.5f) {
-                            onUpdate(config.copy(suggestionBarCableThicknessDp = it))
+                    }
+                    StudioSlider("Thickness", "${String.format("%.1f", active.thicknessDp)} dp", active.thicknessDp, 1.5f..10f) { v ->
+                        updateCable { it.copy(thicknessDp = v) }
+                    }
+                    Text("Plug boot", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf("usb_c" to "USB-C", "hdmi" to "HDMI", "aviator" to "Aviator", "bare" to "Bare").forEach { (id, label) ->
+                            FilterChip(
+                                selected = active.plugStyle == id,
+                                onClick = { updateCable { it.copy(plugStyle = id) } },
+                                label = { Text(label, fontSize = 12.sp) }
+                            )
                         }
-                        StudioSlider("Cable curve / sag", "${config.suggestionBarCableSagDp.roundToInt()} dp", config.suggestionBarCableSagDp, -8f..24f) {
-                            onUpdate(config.copy(suggestionBarCableSagDp = it))
-                        }
-                        if (config.suggestionBarCableStyle == "coiled") {
-                            StudioSlider("Coil count", "${config.suggestionBarCableCoilCount}", config.suggestionBarCableCoilCount.toFloat(), 4f..18f) {
-                                onUpdate(config.copy(suggestionBarCableCoilCount = it.roundToInt()))
-                            }
-                        }
-                        StudioSlider("Cable horizontal position", "${config.suggestionBarCableOffsetXDp.roundToInt()} dp", config.suggestionBarCableOffsetXDp, -28f..28f) {
-                            onUpdate(config.copy(suggestionBarCableOffsetXDp = it))
-                        }
-                        StudioSlider("Cable glow", "${(config.suggestionBarCableGlow * 100).roundToInt()}%", config.suggestionBarCableGlow, 0f..1f) {
-                            onUpdate(config.copy(suggestionBarCableGlow = it))
-                        }
-                        ColorSwatchRow("Cable color", config.suggestionBarCableColor) {
-                            onUpdate(config.copy(suggestionBarCableColor = it))
-                        }
+                    }
+                    StudioSlider("Cable glow", "${(active.glow * 100).roundToInt()}%", active.glow, 0f..1f) { v ->
+                        updateCable { it.copy(glow = v) }
+                    }
+                    ColorSwatchRow("Cable color", active.color) { c ->
+                        updateCable { it.copy(color = c) }
                     }
                 }
             }

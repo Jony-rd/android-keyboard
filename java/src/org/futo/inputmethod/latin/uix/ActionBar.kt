@@ -983,7 +983,7 @@ fun ActionBar(
     val useDoubleHeight = isActionsExpanded && oldActionBar.value == false
     val barStudioCfg = StudioConfigStore.state.collectAsState().value
     val topRowHeight = barStudioCfg.topBarHeightDp.coerceIn(36f, 68f).dp
-    val sugBarHeight = if (barStudioCfg.suggestionBarStyle == "classic") ActionBarHeight else barStudioCfg.suggestionBarHeightDp.coerceIn(34f, 66f).dp
+    val sugBarHeight = if (barStudioCfg.suggestionBarStyle == "classic") ActionBarHeight else barStudioCfg.suggestionBarHeightDp.coerceIn(34f, 68f).dp
     val sugBottomGap = barStudioCfg.suggestionBarBottomGapDp.coerceIn(0f, 24f).dp
     val totalColHeight = when {
         needToUseExpandableSuggestionUi && useDoubleHeight -> topRowHeight
@@ -1023,7 +1023,7 @@ fun ActionBar(
                 cfg = barStudioCfg,
                 modifier = Modifier.fillMaxSize()
             ) {
-            Row(Modifier.fillMaxSize().safeKeyboardPadding()) {
+            Row(if (barStudioCfg.suggestionBarFullWidth) Modifier.fillMaxSize().padding(horizontal = 2.dp) else Modifier.fillMaxSize().safeKeyboardPadding()) {
                 ExpandActionsButton(isActionsExpanded) {
                     toggleActionsExpanded()
 
