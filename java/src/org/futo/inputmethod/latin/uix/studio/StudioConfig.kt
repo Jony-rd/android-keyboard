@@ -80,8 +80,15 @@ data class StudioDesignConfig(
     val tapEffectSize: Float = 1.2f,
     val tapEffectAlpha: Float = 0.85f,
     val tapEffectDurationMs: Float = 360f,
-    // "glass_bubble", "neon_chip", "minimal_float", "classic", "hidden"
-    val popupStyle: String = "glass_bubble",
+    // "keycap_3d", "hud_reticle", "typewriter_stamp", "desk_bubble", "crt_chip",
+    // "ribbon_banner", "holo_prism", "gauge_dial", "comic_pop", "stealth_rim", "classic", "hidden"
+    val popupStyle: String = "keycap_3d",
+    val popupDurationMs: Float = 380f,
+    val popupScale: Float = 1.12f,
+    val popupRiseDp: Float = 10f,
+    val popupBgOpacity: Float = 0.94f,
+    val popupUseThemeAccent: Boolean = true,
+    val popupAccentColor: Int = 0xFF1F6E73.toInt(),
 
     // Live animated GIF / photo keyboard background
     val liveBgEnabled: Boolean = true,
@@ -242,6 +249,11 @@ data class StudioDesignConfig(
     val trackpadOffsetYDp: Float = 0.0f,
     val trackpadWidthDp: Float = 22.0f,
 
+    // Small unique tactile typing feedback features
+    val activeRowHighlightEnabled: Boolean = true,
+    val splitGapBeaconEnabled: Boolean = true,
+    val typingEnergyBarEnabled: Boolean = true,
+
     // Satisfying tap sound packs
     // "creamy_thock", "water_drop", "soft_marble", "felt_whisper", "crisp_tactile", "system", "off"
     val soundPack: String = "creamy_thock",
@@ -320,6 +332,10 @@ data class StudioDesignConfig(
         trackpadOffsetXDp = trackpadOffsetXDp.coerceIn(-90f, 90f),
         trackpadOffsetYDp = trackpadOffsetYDp.coerceIn(-90f, 90f),
         trackpadWidthDp = trackpadWidthDp.coerceIn(12f, 52f),
+        popupDurationMs = popupDurationMs.coerceIn(120f, 900f),
+        popupScale = popupScale.coerceIn(0.8f, 1.7f),
+        popupRiseDp = popupRiseDp.coerceIn(0f, 28f),
+        popupBgOpacity = popupBgOpacity.coerceIn(0.35f, 1.0f),
         soundVolume = soundVolume.coerceIn(0f, 1.0f)
     )
 
@@ -369,6 +385,20 @@ data class StudioDesignConfig(
                 smartAutoPairSwitchToAbc = this.smartAutoPairSwitchToAbc,
                 smartAutoPairSkipCloser = this.smartAutoPairSkipCloser,
                 smartAutoPairDeleteBoth = this.smartAutoPairDeleteBoth,
+                splitSpacebarStickOutDp = this.splitSpacebarStickOutDp,
+                topBarBgOpacity = this.topBarBgOpacity,
+                topBarKeyGapDp = this.topBarKeyGapDp,
+                suggestionBarGapDp = this.suggestionBarGapDp,
+                suggestionBarHeightDp = this.suggestionBarHeightDp,
+                trackpadOffsetXDp = this.trackpadOffsetXDp,
+                trackpadOffsetYDp = this.trackpadOffsetYDp,
+                trackpadWidthDp = this.trackpadWidthDp,
+                popupDurationMs = this.popupDurationMs,
+                popupScale = this.popupScale,
+                popupRiseDp = this.popupRiseDp,
+                activeRowHighlightEnabled = this.activeRowHighlightEnabled,
+                splitGapBeaconEnabled = this.splitGapBeaconEnabled,
+                typingEnergyBarEnabled = this.typingEnergyBarEnabled,
                 soundPack = this.soundPack,
                 soundVolume = this.soundVolume,
                 soundPitchJitter = this.soundPitchJitter
@@ -664,7 +694,7 @@ object StudioPresets {
             config = baseSolid(
                 shellStyle = "cozy_wood", body = 0xFF23252A.toInt(), rim = 0xFF9E5A34.toInt(),
                 keyStyle = "pillowed_toy", keyColor = 0xFF2E323A.toInt(), funcColor = 0xFF1F2227.toInt(),
-                enterColor = 0xFFF43F5E.toInt(), spaceColor = 0xFFE2E0D8.toInt(), textColor = 0xFFF8FAFC.toInt(),
+                enterColor = 0xFFF43F5E.toInt(), spaceColor = 0xFF3A3F4B.toInt(), textColor = 0xFFF8FAFC.toInt(),
                 cableStyle = "zip_tied_loom", cableColor = 0xFFF43F5E.toInt(),
                 edgeStyle = "side_cables", edgeColor = 0xFF9E5A34.toInt(),
                 sugStyle = "industrial_rack", sugAccent = 0xFFF43F5E.toInt(), topStyle = "desk_switches",
@@ -744,7 +774,7 @@ object StudioPresets {
             secondaryHex = 0xFFEFE6D5.toInt(),
             config = baseSolid(
                 shellStyle = "solid_matte", body = 0xFF2D4739.toInt(), rim = 0xFF86EFAC.toInt(),
-                keyStyle = "pillowed_toy", keyColor = 0xFFEFE6D5.toInt(), funcColor = 0xFF496A57.toInt(),
+                keyStyle = "pillowed_toy", keyColor = 0xFFEFE6D5.toInt(), funcColor = 0xFFB8CEBE.toInt(),
                 enterColor = 0xFFD97706.toInt(), spaceColor = 0xFFE5DBCA.toInt(), textColor = 0xFF1F2937.toInt(),
                 cableStyle = "coiled_aviator", cableColor = 0xFF86EFAC.toInt(),
                 edgeStyle = "side_cables", edgeColor = 0xFFEFE6D5.toInt(),
@@ -809,7 +839,7 @@ object StudioPresets {
             secondaryHex = 0xFFFBCFE8.toInt(),
             config = baseSolid(
                 shellStyle = "solid_matte", body = 0xFF3B1F2E.toInt(), rim = 0xFFF472B6.toInt(),
-                keyStyle = "pillowed_toy", keyColor = 0xFFFCE7F3.toInt(), funcColor = 0xFF9D4B6D.toInt(),
+                keyStyle = "pillowed_toy", keyColor = 0xFFFCE7F3.toInt(), funcColor = 0xFFF5B8D2.toInt(),
                 enterColor = 0xFFDB2777.toInt(), spaceColor = 0xFFFBCFE8.toInt(), textColor = 0xFF3B0764.toInt(),
                 cableStyle = "braided_dual", cableColor = 0xFFF472B6.toInt(),
                 edgeStyle = "usb_glow_bars", edgeColor = 0xFFF472B6.toInt(),

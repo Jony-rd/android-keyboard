@@ -136,7 +136,7 @@ object StudioSplitDividerRenderer {
 
     @JvmStatic
     fun draw(canvas: Canvas, keyboard: Keyboard?, paddingLeft: Int, paddingTop: Int, context: Context) {
-        if (keyboard == null) return
+        if (keyboard == null || !keyboard.mId.mIsSplitLayout) return
         val cfg = StudioConfigStore.get(context)
         if (cfg.splitDividerStyle == "none") return
 

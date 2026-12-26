@@ -78,6 +78,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.futo.inputmethod.latin.uix.settings.ScreenTitle
 import org.futo.inputmethod.latin.uix.getSettingBlocking
@@ -268,10 +269,15 @@ fun StudioDesignerScreen(navController: NavHostController = rememberNavControlle
         }
     }
 
+    var pendingSaveJob by remember { mutableStateOf<Job?>(null) }
     fun update(newConfig: StudioDesignConfig) {
         val clean = newConfig.clamped()
         config = clean
-        scope.launch { StudioConfigStore.save(context, clean) }
+        pendingSaveJob?.cancel()
+        pendingSaveJob = scope.launch {
+            kotlinx.coroutines.delay(140)
+            StudioConfigStore.save(context, clean)
+        }
     }
 
     LaunchedEffect(statusMessage) {
@@ -937,11 +943,19 @@ private fun PreviewKey(
                 cornerRadiusPx = cornerDp * density,
                 depthPx = config.keycap3dDepthDp * density * 0.65f,
                 bevelStrength = config.keycap3dBevel,
-                baseColor = when {
-                    isEnter -> config.keycap3dEnterColor
-                    isSpacebar -> config.keycap3dSpaceColor
-                    isFunctional -> config.keycap3dFuncColor
-                    else -> config.keycap3dColor
+                baseColor = if (config.keycap3dUseCustomColor) {
+                    when {
+                        isEnter -> config.keycap3dEnterColor
+                        isSpacebar -> config.keycap3dSpaceColor
+                        isFunctional -> config.keycap3dFuncColor
+                        else -> config.keycap3dColor
+                    }
+                } else {
+                    when {
+                        isEnter -> config.splitShellLeftColor
+                        isFunctional -> 0xFF1F2733.toInt()
+                        else -> 0xFF283240.toInt()
+                    }
                 },
                 accentColor = config.splitShellLeftColor,
                 pressed = false,
@@ -977,11 +991,26 @@ private fun PreviewKey(
     val fgColor = if (usesArrowStyle) {
         Color(StudioArrowKeyHelper.resolveForegroundColor(config, 0xFF22D3EE.toInt(), 0xFFFFFFFF.toInt()))
     } else if (config.keycap3dEnabled && !glassActive) {
-        if (isEnter) {
-            val c = config.keycap3dEnterColor
-            val lum = (0.299f * ((c ushr 16) and 0xFF) + 0.587f * ((c ushr 8) and 0xFF) + 0.114f * (c and 0xFF)) / 255f
-            if (lum > 0.62f) Color(0xFF0F172A) else Color.White
-        } else Color(config.keycap3dTextColor)
+        val bgCol = if (config.keycap3dUseCustomColor) {
+            when {
+                isEnter -> config.keycap3dEnterColor
+                isSpacebar -> config.keycap3dSpaceColor
+                isFunctional -> config.keycap3dFuncColor
+                else -> config.keycap3dColor
+            }
+        } else {
+            when {
+                isEnter -> config.splitShellLeftColor
+                isFunctional -> 0xFF1F2733.toInt()
+                else -> 0xFF283240.toInt()
+            }
+        }
+        val lum = (0.299f * ((bgCol ushr 16) and 0xFF) + 0.587f * ((bgCol ushr 8) and 0xFF) + 0.114f * (bgCol and 0xFF)) / 255f
+        if (!config.keycap3dUseCustomColor || isEnter || isFunctional || isSpacebar) {
+            if (lum > 0.60f) Color(0xFF0F172A) else Color.White
+        } else {
+            Color(config.keycap3dTextColor)
+        }
     } else {
         Color.White
     }
@@ -2510,24 +2539,17 @@ private fun EffectsTab(config: StudioDesignConfig, onUpdate: (StudioDesignConfig
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text("Key Press Popup", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            Text("Key Press Popup (10 Unique Styles!)", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
             Text(
-                "Replace the plain default popup bubble when you press a key with a sleek glass or neon chip.",
+                "Floats cleanly ABOVE your thumb with custom linger duration so you can actually SEE every key you tap!",
                 fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            val popups = listOf(
-                "glass_bubble" to "Glass Bubble",
-                "neon_chip" to "Neon Chip",
-                "minimal_float" to "Float Letter",
-                "classic" to "Classic",
-                "hidden" to "Hidden"
             )
             Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                popups.forEach { (id, label) ->
+                StudioKeyPopupHelper.styles.forEach { (id, label) ->
                     FilterChip(
                         selected = config.popupStyle == id,
                         onClick = { onUpdate(config.copy(popupStyle = id)) },
@@ -2535,14 +2557,100 @@ private fun EffectsTab(config: StudioDesignConfig, onUpdate: (StudioDesignConfig
                     )
                 }
             }
+            if (config.popupStyle != "classic" && config.popupStyle != "hidden") {
+                val pAccent = StudioKeyPopupHelper.resolveAccent(config)
+                val pFg = Color(StudioKeyPopupHelper.resolveForegroundColor(config.popupStyle, pAccent))
+                val pDens = LocalDensity.current.density
+                val pDrawable = remember(config.popupStyle, pAccent, config.popupBgOpacity, pDens) {
+                    StudioKeyPopupHelper.buildDrawable(config.popupStyle, pAccent, config.popupBgOpacity, pDens, 0)
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(82.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xFF0A0D12)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier.size(width = (52f * config.popupScale.coerceIn(0.8f, 1.45f)).dp, height = (54f * config.popupScale.coerceIn(0.8f, 1.45f)).dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            pDrawable.setBounds(0, 0, size.width.toInt(), size.height.toInt())
+                            pDrawable.draw(drawContext.canvas.nativeCanvas)
+                        }
+                        Text("Q", color = pFg, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                StudioSlider(
+                    "Stay visible (linger + fade)",
+                    "${config.popupDurationMs.roundToInt()} ms",
+                    config.popupDurationMs,
+                    120f..900f
+                ) { onUpdate(config.copy(popupDurationMs = it)) }
+                StudioSlider(
+                    "Popup size",
+                    "${String.format("%.2f", config.popupScale)}x",
+                    config.popupScale,
+                    0.8f..1.7f
+                ) { onUpdate(config.copy(popupScale = it)) }
+                StudioSlider(
+                    "Float height above key",
+                    "${config.popupRiseDp.roundToInt()} dp",
+                    config.popupRiseDp,
+                    0f..28f
+                ) { onUpdate(config.copy(popupRiseDp = it)) }
+                StudioSlider(
+                    "Popup solidity",
+                    "${(config.popupBgOpacity * 100).roundToInt()}%",
+                    config.popupBgOpacity,
+                    0.35f..1.0f
+                ) { onUpdate(config.copy(popupBgOpacity = it)) }
+                StudioSwitch(
+                    "Match popup accent to split color",
+                    "Turn off to choose any custom popup accent color.",
+                    config.popupUseThemeAccent
+                ) { onUpdate(config.copy(popupUseThemeAccent = it)) }
+                if (!config.popupUseThemeAccent) {
+                    ColorSwatchRow("Popup accent color", config.popupAccentColor) {
+                        onUpdate(config.copy(popupAccentColor = it))
+                    }
+                }
+            }
             val desc = when (config.popupStyle) {
-                "glass_bubble" -> "Crisp frosted crystal bubble with top shine and subtle rim."
-                "neon_chip" -> "Dark glass badge with a glowing rim matched to your accent color."
-                "minimal_float" -> "Clean floating letter right above your thumb — no bulky box!"
+                "keycap_3d" -> "Miniature floating 3D sculpted keycap rising off your desk."
+                "hud_reticle" -> "Cyberdeck targeting reticle with crisp L-shaped corner brackets."
+                "typewriter_stamp" -> "Warm vintage ivory & brass double-ring stamp seal."
+                "desk_bubble" -> "Plump glossy rounded bubble with bright top ridge."
+                "crt_chip" -> "Retro glowing terminal readout chip with phosphor scanlines."
+                "ribbon_banner" -> "Sharp angled pennant tag with accent header stripe."
+                "holo_prism" -> "Cut-corner chamfered prism plate with dual bevels."
+                "gauge_dial" -> "Instrument tile featuring a bright bottom LED bar."
+                "comic_pop" -> "Bold graphic card with thick border and crisp hard shadow."
+                "stealth_rim" -> "Minimal matte obsidian chip with sharp top edge light."
                 "hidden" -> "No popup bubble at all — cleanest look with tap ripple glow."
                 else -> "Standard built-in keyboard popup."
             }
             Text(desc, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+            Box(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).height(1.dp).background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)))
+            Text("Bonus Cyberdeck Feedback", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            StudioSwitch(
+                "Active Row Laser Guide",
+                "Flashes a razor-thin glowing rail under the exact row you just tapped.",
+                config.activeRowHighlightEnabled
+            ) { onUpdate(config.copy(activeRowHighlightEnabled = it)) }
+            StudioSwitch(
+                "Center Gap Typing Beacon",
+                "Pulses a tiny cyberdeck diamond inside the split gap with every keystroke.",
+                config.splitGapBeaconEnabled
+            ) { onUpdate(config.copy(splitGapBeaconEnabled = it)) }
+            StudioSwitch(
+                "Live Typing Speed LED Bar",
+                "Thin dynamic light bar along the top edge that expands & glows faster as you type.",
+                config.typingEnergyBarEnabled
+            ) { onUpdate(config.copy(typingEnergyBarEnabled = it)) }
         }
     }
 }

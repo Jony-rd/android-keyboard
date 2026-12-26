@@ -67,7 +67,8 @@ object StudioTrackpadController {
         val cx = gap.centerX() + padLeft + cfg.trackpadOffsetXDp * density
         val cy = gap.centerY() + padTop + cfg.trackpadOffsetYDp * density
         val halfW = (cfg.trackpadWidthDp.coerceIn(12f, 52f) * density) * 0.5f
-        val halfH = if (cfg.trackpadStyle == "trackpad_orb") {
+        val isOrb = cfg.splitDividerStyle == "trackpad_orb" || (cfg.splitDividerStyle != "trackpad_strip" && cfg.trackpadStyle == "trackpad_orb")
+        val halfH = if (isOrb) {
             maxOf(halfW * 1.15f, 18f * density)
         } else {
             ((gap.height() * 0.5f) - 4f * density).coerceAtLeast(24f * density)

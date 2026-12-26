@@ -155,7 +155,9 @@ object StudioTopBarConsole {
             "glass_dock" -> Color.White.copy(alpha = maxOf(0.08f, op * 0.16f))
             else -> Color.Transparent
         }
-        val iconTint = if (style == "plain") Color.White else if (isMoreButton && (style == "desk_switches" || style == "sculpted_3d")) Color(0xFF0B0E14) else if (isMoreButton) primary else Color(0xFFF1F5F9)
+        val primaryLum = 0.299f * primary.red + 0.587f * primary.green + 0.114f * primary.blue
+        val moreFg = if (primaryLum > 0.58f) Color(0xFF0B0E14) else Color(0xFFF8FAFC)
+        val iconTint = if (style == "plain") Color.White else if (isMoreButton && (style == "desk_switches" || style == "sculpted_3d")) moreFg else if (isMoreButton) primary else Color(0xFFF1F5F9)
 
         Box(
             modifier = modifier
@@ -245,7 +247,7 @@ object StudioTopBarConsole {
                     Box(modifier = mod, contentAlignment = Alignment.Center) {
                         Text(
                             text = sym,
-                            color = if (isFirst && (cfg.topBarStyle == "desk_switches" || cfg.topBarStyle == "sculpted_3d")) Color(0xFF0B0E14) else if (isFirst && cfg.topBarStyle != "plain") primary else Color.White,
+                            color = if (isFirst && (cfg.topBarStyle == "desk_switches" || cfg.topBarStyle == "sculpted_3d")) (if (0.299f * primary.red + 0.587f * primary.green + 0.114f * primary.blue > 0.58f) Color(0xFF0B0E14) else Color(0xFFF8FAFC)) else if (isFirst && cfg.topBarStyle != "plain") primary else Color.White,
                             fontSize = TextUnit(11f, TextUnitType.Sp)
                         )
                         if (cfg.topBarLedPips && cfg.topBarStyle != "plain" && cfg.topBarStyle != "transparent") {

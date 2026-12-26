@@ -16,13 +16,8 @@ import android.graphics.drawable.Drawable
  * beveled top face, concave/pillowed shading, grounded contact shadow, and realistic
  * press travel straight down into the keyboard tray.
  *
- * Styles:
- * - "sculpted_matte": Soft matte PBT keycap with crisp bevel & solid side wall
- * - "beveled_pbt":    Sharp cherry-profile angled top bevel with matte grain rim
- * - "pillowed_toy":   Plump, rounded, soft-domed tactile keycap with thick glossy lip
- * - "machined_metal": Anodized brushed aluminum cap with sharp metallic top sheen
- * - "retro_dish":     Classic terminal keycap with subtle concave center finger-dish
- * - "flat_solid":     Clean opaque matte flat cap with hairline border
+ * Performance: caches all Linear/RadialGradient shaders by bounds so steady-state
+ * typing allocates ZERO objects per frame.
  */
 class SculptedKeycapDrawable(
     private val style: String,
@@ -43,6 +38,18 @@ class SculptedKeycapDrawable(
     private val innerRect = RectF()
     private val shadowRect = RectF()
 
+    // Cached shaders keyed by bounds (zero allocations per frame while typing!)
+    private var cL = 0
+    private var cT = 0
+    private var cR = 0
+    private var cB = 0
+    private var hasCache = false
+    private var skirtGrad: Shader? = null
+    private var cheekGrad: Shader? = null
+    private var topGrad: Shader? = null
+    private var contourGrad: Shader? = null
+    private var rimGrad: Shader? = null
+
     private fun withAlpha(color: Int, alpha: Float): Int {
         val a = (alpha.coerceIn(0f, 1f) * 255f).toInt().coerceIn(0, 255)
         return (color and 0x00FFFFFF) or (a shl 24)
@@ -59,12 +66,154 @@ class SculptedKeycapDrawable(
     private fun darken(color: Int, factor: Float): Int = mix(0xFF000000.toInt(), color, factor)
     private fun lighten(color: Int, amount: Float): Int = mix(color, 0xFFFFFFFF.toInt(), amount)
 
+    private fun ensureShaders(
+        b: Rect,
+        bodyColor: Int,
+        bev: Float,
+        effDepth: Float,
+        remainingSkirt: Float
+    ) {
+        if (hasCache && b.left == cL && b.top == cT && b.right == cR && b.bottom == cB) return
+        cL = b.left; cT = b.top; cR = b.right; cB = b.bottom
+        hasCache = true
+
+        if (style != "flat_solid" && remainingSkirt > 0.4f) {
+            val wallDark = darken(bodyColor, if (style == "pillowed_toy") 0.68f else 0.56f)
+            val wallMid = darken(bodyColor, if (style == "machined_metal") 0.72f else 0.66f)
+            val wallDeep = darken(bodyColor, 0.38f)
+            skirtGrad = LinearGradient(
+                skirtRect.left, skirtRect.top, skirtRect.left, skirtRect.bottom,
+                intArrayOf(wallMid, wallDark, wallDeep),
+                floatArrayOf(0f, 0.62f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            cheekGrad = if (bev > 0.12f) {
+                LinearGradient(
+                    skirtRect.left, skirtRect.bottom, skirtRect.right, skirtRect.bottom,
+                    intArrayOf(
+                        withAlpha(0xFFFFFFFF.toInt(), 0.18f * bev),
+                        withAlpha(0xFF000000.toInt(), 0.26f),
+                        withAlpha(0xFFFFFFFF.toInt(), 0.16f * bev)
+                    ),
+                    floatArrayOf(0f, 0.5f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+            } else null
+        } else {
+            skirtGrad = null
+            cheekGrad = null
+        }
+
+        val topLight = lighten(bodyColor, when (style) {
+            "pillowed_toy" -> 0.18f * (0.4f + 0.6f * bev)
+            "machined_metal" -> 0.22f * (0.4f + 0.6f * bev)
+            "beveled_pbt" -> 0.13f * (0.4f + 0.6f * bev)
+            else -> 0.10f * (0.4f + 0.6f * bev)
+        })
+        val topBot = darken(bodyColor, when (style) {
+            "pillowed_toy" -> 0.90f
+            "machined_metal" -> 0.84f
+            "retro_dish" -> 0.94f
+            else -> 0.88f
+        })
+        topGrad = LinearGradient(
+            topRect.left, topRect.top,
+            if (style == "machined_metal") topRect.right else topRect.left,
+            topRect.bottom,
+            topLight, topBot, Shader.TileMode.CLAMP
+        )
+
+        contourGrad = when (style) {
+            "pillowed_toy" -> {
+                val inset = minOf(topRect.width(), topRect.height()) * 0.10f
+                innerRect.set(
+                    topRect.left + inset,
+                    topRect.top + inset * 0.7f,
+                    topRect.right - inset,
+                    topRect.bottom - inset * 1.15f
+                )
+                if (innerRect.width() > 2f && innerRect.height() > 2f) {
+                    RadialGradient(
+                        innerRect.centerX(), topRect.top + topRect.height() * 0.28f,
+                        maxOf(innerRect.width(), innerRect.height()) * 0.68f,
+                        intArrayOf(
+                            withAlpha(0xFFFFFFFF.toInt(), 0.28f * bev),
+                            withAlpha(0xFFFFFFFF.toInt(), 0.0f)
+                        ),
+                        floatArrayOf(0f, 1f),
+                        Shader.TileMode.CLAMP
+                    )
+                } else null
+            }
+            "retro_dish" -> {
+                val insetX = topRect.width() * 0.13f
+                val insetY = topRect.height() * 0.14f
+                innerRect.set(
+                    topRect.left + insetX,
+                    topRect.top + insetY * 0.85f,
+                    topRect.right - insetX,
+                    topRect.bottom - insetY * 1.15f
+                )
+                if (innerRect.width() > 2f && innerRect.height() > 2f) {
+                    LinearGradient(
+                        innerRect.left, innerRect.top, innerRect.left, innerRect.bottom,
+                        darken(bodyColor, 0.80f),
+                        lighten(bodyColor, 0.06f * bev),
+                        Shader.TileMode.CLAMP
+                    )
+                } else null
+            }
+            "beveled_pbt" -> {
+                val inset = minOf(topRect.width(), topRect.height()) * 0.09f
+                innerRect.set(
+                    topRect.left + inset,
+                    topRect.top + inset * 0.7f,
+                    topRect.right - inset,
+                    topRect.bottom - inset * 0.9f
+                )
+                if (innerRect.width() > 2f && innerRect.height() > 2f) {
+                    LinearGradient(
+                        innerRect.left, innerRect.top, innerRect.left, innerRect.bottom,
+                        withAlpha(0xFFFFFFFF.toInt(), 0.26f * bev),
+                        withAlpha(0xFF000000.toInt(), 0.16f),
+                        Shader.TileMode.CLAMP
+                    )
+                } else null
+            }
+            "machined_metal" -> {
+                LinearGradient(
+                    topRect.left, topRect.top, topRect.right, topRect.bottom,
+                    intArrayOf(
+                        withAlpha(0xFFFFFFFF.toInt(), 0.22f * bev),
+                        withAlpha(0xFFFFFFFF.toInt(), 0.0f),
+                        withAlpha(0xFFFFFFFF.toInt(), 0.14f * bev),
+                        withAlpha(0xFF000000.toInt(), 0.14f)
+                    ),
+                    floatArrayOf(0f, 0.40f, 0.62f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+            }
+            else -> null
+        }
+
+        rimGrad = LinearGradient(
+            topRect.left, topRect.top, topRect.left, topRect.bottom,
+            intArrayOf(
+                withAlpha(0xFFFFFFFF.toInt(), (if (pressed) 0.22f else 0.40f) * bev),
+                withAlpha(if (isAccentKey) accentColor else 0xFFFFFFFF.toInt(), if (isAccentKey) 0.46f else 0.08f),
+                withAlpha(0xFF000000.toInt(), 0.34f)
+            ),
+            floatArrayOf(0f, 0.45f, 1f),
+            Shader.TileMode.CLAMP
+        )
+    }
+
     override fun draw(canvas: Canvas) {
         val b: Rect = bounds
         if (b.isEmpty) return
 
         val sideInset = (0.7f * density).coerceAtMost(b.width() * 0.08f)
-        val maxDepth = (b.height() * 0.24f).coerceAtLeast(1f)
+        val maxDepth = (b.height() * 0.22f).coerceAtLeast(1f)
         val effDepth = if (style == "flat_solid") 0f else depthPx.coerceIn(0f, maxDepth)
         val pressDrop = if (pressed) effDepth * 0.78f else 0f
         val remainingSkirt = (effDepth - pressDrop).coerceAtLeast(if (style == "flat_solid") 0f else 0.8f * density)
@@ -80,8 +229,7 @@ class SculptedKeycapDrawable(
         )
         if (baseRect.width() <= 2f || baseRect.height() <= 2f) return
 
-        // Top face rests higher by remainingSkirt and drops physically when pressed
-        val topPadBottom = (effDepth * 0.92f)
+        val topPadBottom = (effDepth * 0.88f)
         topRect.set(
             baseRect.left + if (style == "beveled_pbt") effDepth * 0.16f else 0f,
             baseRect.top + pressDrop,
@@ -96,122 +244,57 @@ class SculptedKeycapDrawable(
         )
 
         val bodyColor = if (pressed) lighten(baseColor, 0.08f) else baseColor
+        ensureShaders(b, bodyColor, bev, effDepth, remainingSkirt)
 
-        // 1. Tight grounded contact shadow seated in the recessed tray
+        // 1. Tight grounded contact shadow kept strictly inside key bounds (no row spill!)
         if (!pressed && effDepth > 0.3f) {
             shadowRect.set(
-                baseRect.left + 0.4f * density,
-                baseRect.top + effDepth * 0.45f,
-                baseRect.right - 0.4f * density,
-                (baseRect.bottom + effDepth * 0.38f).coerceAtMost(b.bottom + effDepth * 0.25f)
+                baseRect.left + 0.3f * density,
+                baseRect.top + effDepth * 0.42f,
+                baseRect.right - 0.3f * density,
+                b.bottom.toFloat()
             )
             paint.shader = null
             paint.style = Paint.Style.FILL
-            paint.color = withAlpha(0xFF000000.toInt(), 0.48f)
+            paint.color = withAlpha(0xFF000000.toInt(), 0.46f)
             canvas.drawRoundRect(shadowRect, r, r, paint)
         }
 
-        // 2. Real vertical 3D skirt / side wall under the keycap (visible physical thickness!)
-        if (style != "flat_solid" && remainingSkirt > 0.4f) {
-            val wallDark = darken(bodyColor, if (style == "pillowed_toy") 0.68f else 0.56f)
-            val wallMid = darken(bodyColor, if (style == "machined_metal") 0.72f else 0.66f)
-            val wallDeep = darken(bodyColor, 0.38f)
-
+        // 2. Real vertical 3D skirt / side wall under the keycap
+        if (style != "flat_solid" && skirtGrad != null) {
             paint.style = Paint.Style.FILL
-            paint.shader = LinearGradient(
-                skirtRect.left, skirtRect.top, skirtRect.left, skirtRect.bottom,
-                intArrayOf(wallMid, wallDark, wallDeep),
-                floatArrayOf(0f, 0.62f, 1f),
-                Shader.TileMode.CLAMP
-            )
+            paint.shader = skirtGrad
             canvas.drawRoundRect(skirtRect, r, r, paint)
             paint.shader = null
 
-            // Subtle bright side-cheek catchlight along left & right vertical flanks
-            if (bev > 0.12f) {
+            cheekGrad?.let { cg ->
                 paint.style = Paint.Style.STROKE
                 paint.strokeWidth = 0.85f * density
-                paint.shader = LinearGradient(
-                    skirtRect.left, skirtRect.bottom, skirtRect.right, skirtRect.bottom,
-                    intArrayOf(
-                        withAlpha(0xFFFFFFFF.toInt(), 0.18f * bev),
-                        withAlpha(0xFF000000.toInt(), 0.26f),
-                        withAlpha(0xFFFFFFFF.toInt(), 0.16f * bev)
-                    ),
-                    floatArrayOf(0f, 0.5f, 1f),
-                    Shader.TileMode.CLAMP
-                )
+                paint.shader = cg
                 canvas.drawRoundRect(skirtRect, r, r, paint)
                 paint.shader = null
             }
         }
 
         // 3. Sculpted top face surface
-        val topCorner = (if (style == "beveled_pbt") r * 0.82f else r).coerceAtMost(minOf(topRect.width(), topRect.height()) * 0.46f)
-        val topLight = lighten(bodyColor, when (style) {
-            "pillowed_toy" -> 0.18f * (0.4f + 0.6f * bev)
-            "machined_metal" -> 0.22f * (0.4f + 0.6f * bev)
-            "beveled_pbt" -> 0.13f * (0.4f + 0.6f * bev)
-            else -> 0.10f * (0.4f + 0.6f * bev)
-        })
-        val topBot = darken(bodyColor, when (style) {
-            "pillowed_toy" -> 0.90f
-            "machined_metal" -> 0.84f
-            "retro_dish" -> 0.94f
-            else -> 0.88f
-        })
-
+        val topCorner = (if (style == "beveled_pbt") r * 0.82f else r)
+            .coerceAtMost(minOf(topRect.width(), topRect.height()) * 0.46f)
         paint.style = Paint.Style.FILL
-        paint.shader = LinearGradient(
-            topRect.left, topRect.top,
-            if (style == "machined_metal") topRect.right else topRect.left,
-            topRect.bottom,
-            topLight, topBot, Shader.TileMode.CLAMP
-        )
+        paint.shader = topGrad
         canvas.drawRoundRect(topRect, topCorner, topCorner, paint)
         paint.shader = null
 
         // 4. Inner sculpted contour / concave finger-dish / pillow dome highlight
-        when (style) {
-            "pillowed_toy" -> {
-                val inset = minOf(topRect.width(), topRect.height()) * 0.10f
-                innerRect.set(
-                    topRect.left + inset,
-                    topRect.top + inset * 0.7f,
-                    topRect.right - inset,
-                    topRect.bottom - inset * 1.15f
-                )
-                if (innerRect.width() > 2f && innerRect.height() > 2f) {
-                    paint.shader = RadialGradient(
-                        innerRect.centerX(), topRect.top + topRect.height() * 0.28f,
-                        maxOf(innerRect.width(), innerRect.height()) * 0.68f,
-                        intArrayOf(
-                            withAlpha(0xFFFFFFFF.toInt(), 0.28f * bev),
-                            withAlpha(0xFFFFFFFF.toInt(), 0.0f)
-                        ),
-                        floatArrayOf(0f, 1f),
-                        Shader.TileMode.CLAMP
-                    )
+        val cg = contourGrad
+        if (cg != null) {
+            when (style) {
+                "pillowed_toy" -> {
+                    paint.shader = cg
                     canvas.drawRoundRect(innerRect, topCorner * 0.85f, topCorner * 0.85f, paint)
                     paint.shader = null
                 }
-            }
-            "retro_dish" -> {
-                val insetX = topRect.width() * 0.13f
-                val insetY = topRect.height() * 0.14f
-                innerRect.set(
-                    topRect.left + insetX,
-                    topRect.top + insetY * 0.85f,
-                    topRect.right - insetX,
-                    topRect.bottom - insetY * 1.15f
-                )
-                if (innerRect.width() > 2f && innerRect.height() > 2f) {
-                    paint.shader = LinearGradient(
-                        innerRect.left, innerRect.top, innerRect.left, innerRect.bottom,
-                        darken(bodyColor, 0.80f),
-                        lighten(bodyColor, 0.06f * bev),
-                        Shader.TileMode.CLAMP
-                    )
+                "retro_dish" -> {
+                    paint.shader = cg
                     canvas.drawRoundRect(innerRect, topCorner * 0.72f, topCorner * 0.72f, paint)
                     paint.shader = null
                     paint.style = Paint.Style.STROKE
@@ -219,63 +302,28 @@ class SculptedKeycapDrawable(
                     paint.color = withAlpha(0xFF000000.toInt(), 0.20f)
                     canvas.drawRoundRect(innerRect, topCorner * 0.72f, topCorner * 0.72f, paint)
                 }
-            }
-            "beveled_pbt" -> {
-                val inset = minOf(topRect.width(), topRect.height()) * 0.09f
-                innerRect.set(
-                    topRect.left + inset,
-                    topRect.top + inset * 0.7f,
-                    topRect.right - inset,
-                    topRect.bottom - inset * 0.9f
-                )
-                if (innerRect.width() > 2f && innerRect.height() > 2f) {
+                "beveled_pbt" -> {
                     paint.style = Paint.Style.STROKE
                     paint.strokeWidth = 0.9f * density
-                    paint.shader = LinearGradient(
-                        innerRect.left, innerRect.top, innerRect.left, innerRect.bottom,
-                        withAlpha(0xFFFFFFFF.toInt(), 0.26f * bev),
-                        withAlpha(0xFF000000.toInt(), 0.16f),
-                        Shader.TileMode.CLAMP
-                    )
+                    paint.shader = cg
                     canvas.drawRoundRect(innerRect, topCorner * 0.78f, topCorner * 0.78f, paint)
                     paint.shader = null
                 }
-            }
-            "machined_metal" -> {
-                // Crisp diagonal brushed metallic gleam
-                paint.shader = LinearGradient(
-                    topRect.left, topRect.top, topRect.right, topRect.bottom,
-                    intArrayOf(
-                        withAlpha(0xFFFFFFFF.toInt(), 0.22f * bev),
-                        withAlpha(0xFFFFFFFF.toInt(), 0.0f),
-                        withAlpha(0xFFFFFFFF.toInt(), 0.14f * bev),
-                        withAlpha(0xFF000000.toInt(), 0.14f)
-                    ),
-                    floatArrayOf(0f, 0.40f, 0.62f, 1f),
-                    Shader.TileMode.CLAMP
-                )
-                canvas.drawRoundRect(topRect, topCorner, topCorner, paint)
-                paint.shader = null
+                "machined_metal" -> {
+                    paint.shader = cg
+                    canvas.drawRoundRect(topRect, topCorner, topCorner, paint)
+                    paint.shader = null
+                }
             }
         }
 
-        // 5. Crisp specular top lip & edge rim (gives unmistakable physical catchlight)
+        // 5. Crisp specular top lip & edge rim
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = (if (isAccentKey) 1.25f else 0.95f) * density
-        paint.shader = LinearGradient(
-            topRect.left, topRect.top, topRect.left, topRect.bottom,
-            intArrayOf(
-                withAlpha(0xFFFFFFFF.toInt(), (if (pressed) 0.22f else 0.40f) * bev),
-                withAlpha(if (isAccentKey) accentColor else 0xFFFFFFFF.toInt(), if (isAccentKey) 0.46f else 0.08f),
-                withAlpha(0xFF000000.toInt(), 0.34f)
-            ),
-            floatArrayOf(0f, 0.45f, 1f),
-            Shader.TileMode.CLAMP
-        )
+        paint.shader = rimGrad
         canvas.drawRoundRect(topRect, topCorner, topCorner, paint)
         paint.shader = null
 
-        // Subtle lower-front bright lip highlight on pressed accent keys
         if (pressed) {
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = 1.4f * density

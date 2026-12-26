@@ -18,6 +18,9 @@ package org.futo.inputmethod.keyboard.internal;
 
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
+import android.animation.AnimatorSet;
+import android.animation.ObjectAnimator;
+import android.view.animation.DecelerateInterpolator;
 import android.content.Context;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -26,6 +29,7 @@ import android.view.ViewGroup;
 
 import org.futo.inputmethod.keyboard.Key;
 import org.futo.inputmethod.latin.common.CoordinateUtils;
+import org.futo.inputmethod.latin.uix.studio.StudioKeyPopupHelper;
 import org.futo.inputmethod.latin.uix.theme.KeyBackground;
 import org.futo.inputmethod.latin.utils.ViewLayoutUtils;
 
@@ -100,8 +104,12 @@ public final class KeyPreviewChoreographer {
                                        final KeyDrawParams drawParams, final int keyboardViewWidth, final int[] keyboardOrigin,
                                        final ViewGroup placerView, final boolean withAnimation, KeyBackground background) {
         final KeyPreviewView keyPreviewView = getKeyPreviewView(key, placerView);
-        keyPreviewView.setBackground(background.getBackground());
-        placeKeyPreview(key, keyPreviewView, iconsSet, drawParams, keyboardViewWidth, keyboardOrigin, background.getForegroundColor());
+        final int bp = getBottomPaddingForKey(placerView.getContext(), key);
+        final KeyBackground resolvedBg = StudioKeyPopupHelper.isCustomPopupActive(placerView.getContext())
+                ? StudioKeyPopupHelper.resolvePopupBackgroundWithPadding(placerView.getContext(), background, bp)
+                : background;
+        keyPreviewView.setBackground(resolvedBg.getBackground());
+        placeKeyPreview(key, keyPreviewView, iconsSet, drawParams, keyboardViewWidth, keyboardOrigin, resolvedBg.getForegroundColor());
         showKeyPreview(key, keyPreviewView, withAnimation);
     }
 
@@ -139,8 +147,10 @@ public final class KeyPreviewChoreographer {
         keyPreviewView.setPreviewBackground(hasMoreKeys, keyPreviewPosition);
         // The key preview is placed vertically above the top edge of the parent key with an
         // arbitrary offset.
+        final int extraRise = StudioKeyPopupHelper.isCustomPopupActive(keyPreviewView.getContext())
+                ? StudioKeyPopupHelper.getPopupRisePx(keyPreviewView.getContext()) : 0;
         int previewY = key.getY() - previewHeight + mParams.mPreviewOffset
-                + CoordinateUtils.y(originCoords) + key.getHeight();
+                + CoordinateUtils.y(originCoords) + key.getHeight() - extraRise;
 
         if(key.getHasFlick()) {
             previewHeight -= bottomPadding;
@@ -161,6 +171,7 @@ public final class KeyPreviewChoreographer {
     void showKeyPreview(final Key key, final KeyPreviewView keyPreviewView,
             final boolean withAnimation) {
         if (!withAnimation) {
+            keyPreviewView.setAlpha(1.0f);
             keyPreviewView.setVisibility(View.VISIBLE);
             mShowingKeyPreviewViews.put(key, keyPreviewView);
             return;
@@ -176,7 +187,24 @@ public final class KeyPreviewChoreographer {
     }
 
     public Animator createShowUpAnimator(final Key key, final KeyPreviewView keyPreviewView) {
-        final Animator showUpAnimator = mParams.createShowUpAnimator(keyPreviewView);
+        final Context ctx = keyPreviewView.getContext();
+        final Animator showUpAnimator;
+        if (StudioKeyPopupHelper.isCustomPopupActive(ctx)) {
+            final float sc = StudioKeyPopupHelper.getPopupScale(ctx);
+            keyPreviewView.setAlpha(1f);
+            keyPreviewView.setScaleX(sc * 0.82f);
+            keyPreviewView.setScaleY(sc * 0.82f);
+            final ObjectAnimator sx = ObjectAnimator.ofFloat(keyPreviewView, View.SCALE_X, sc * 0.82f, sc);
+            final ObjectAnimator sy = ObjectAnimator.ofFloat(keyPreviewView, View.SCALE_Y, sc * 0.82f, sc);
+            final ObjectAnimator al = ObjectAnimator.ofFloat(keyPreviewView, View.ALPHA, 0.35f, 1.0f);
+            final AnimatorSet set = new AnimatorSet();
+            set.playTogether(sx, sy, al);
+            set.setDuration(75L);
+            set.setInterpolator(new DecelerateInterpolator());
+            showUpAnimator = set;
+        } else {
+            showUpAnimator = mParams.createShowUpAnimator(keyPreviewView);
+        }
         showUpAnimator.addListener(new AnimatorListenerAdapter() {
             @Override
             public void onAnimationStart(final Animator animator) {
@@ -187,7 +215,25 @@ public final class KeyPreviewChoreographer {
     }
 
     private Animator createDismissAnimator(final Key key, final KeyPreviewView keyPreviewView) {
-        final Animator dismissAnimator = mParams.createDismissAnimator(keyPreviewView);
+        final Context ctx = keyPreviewView.getContext();
+        final Animator dismissAnimator;
+        if (StudioKeyPopupHelper.isCustomPopupActive(ctx)) {
+            final long totalMs = StudioKeyPopupHelper.getPopupDurationMs(ctx);
+            final long lingerMs = Math.max(40L, (long)(totalMs * 0.58f));
+            final long fadeMs = Math.max(80L, (long)(totalMs * 0.42f));
+            final float sc = StudioKeyPopupHelper.getPopupScale(ctx);
+            final ObjectAnimator fade = ObjectAnimator.ofFloat(keyPreviewView, View.ALPHA, 1.0f, 0.0f);
+            final ObjectAnimator sx = ObjectAnimator.ofFloat(keyPreviewView, View.SCALE_X, sc, sc * 0.88f);
+            final ObjectAnimator sy = ObjectAnimator.ofFloat(keyPreviewView, View.SCALE_Y, sc, sc * 0.88f);
+            final AnimatorSet set = new AnimatorSet();
+            set.playTogether(fade, sx, sy);
+            set.setStartDelay(lingerMs);
+            set.setDuration(fadeMs);
+            set.setInterpolator(new DecelerateInterpolator());
+            dismissAnimator = set;
+        } else {
+            dismissAnimator = mParams.createDismissAnimator(keyPreviewView);
+        }
         dismissAnimator.addListener(new AnimatorListenerAdapter() {
             @Override
             public void onAnimationEnd(final Animator animator) {

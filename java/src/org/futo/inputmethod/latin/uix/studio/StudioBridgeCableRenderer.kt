@@ -31,6 +31,14 @@ object StudioBridgeCableRenderer {
     private val path = Path()
     private val altPath = Path()
     private val pulsePath = Path()
+    private val helixPath1 = Path()
+    private val helixPath2 = Path()
+    private val scratchMeasure = PathMeasure()
+    private val scratchPos = FloatArray(2)
+    private val scratchTan = FloatArray(2)
+    private var cachedChainDash1: DashPathEffect? = null
+    private var cachedChainDash2: DashPathEffect? = null
+    private var cachedChainDensity: Float = -1f
     private val plugRect = RectF()
     private val shaderMatrix = Matrix()
     private val pathMeasure = PathMeasure()
@@ -88,7 +96,7 @@ object StudioBridgeCableRenderer {
         context: Context,
         viewForAnim: View? = null
     ) {
-        if (keyboard == null) return
+        if (keyboard == null || !keyboard.mId.mIsSplitLayout) return
         val cfg = StudioConfigStore.get(context)
         if (!cfg.bridgeCableEnabled || cfg.bridgeCableStyle == "none") return
 
@@ -419,9 +427,13 @@ object StudioBridgeCableRenderer {
         paint.strokeWidth = thick * 1.45f; paint.color = 0xAA020408.toInt()
         canvas.save(); canvas.translate(0f, 2f * density); canvas.drawPath(path, paint); canvas.restore()
         paint.strokeWidth = thick * 1.38f; paint.color = 0xFF475569.toInt(); canvas.drawPath(path, paint)
+        val rdx = x2 - x1; val rdy = y2 - y1
+        val rlen = hypot(rdx, rdy).coerceAtLeast(1f)
+        val rnx = -rdy / rlen; val rny = rdx / rlen
         for (i in -2..2) {
-            val dy = i * (thick * 0.24f)
-            altPath.reset(); altPath.moveTo(x1, y1 + dy); altPath.quadTo(cx, cy + dy, x2, y2 + dy)
+            val off = i * (thick * 0.24f)
+            val ox = rnx * off; val oy = rny * off
+            altPath.reset(); altPath.moveTo(x1 + ox, y1 + oy); altPath.quadTo(cx + ox, cy + oy, x2 + ox, y2 + oy)
             paint.strokeWidth = (thick * 0.14f).coerceAtLeast(0.8f * density)
             paint.color = if (i == -2) 0xFFEF4444.toInt() else withAlpha(if (i == 0) color else 0xFF94A3B8.toInt(), 0.92f)
             canvas.drawPath(altPath, paint)
@@ -437,11 +449,11 @@ object StudioBridgeCableRenderer {
         path.reset(); path.moveTo(x1, y1); path.quadTo(cx, cy, x2, y2); pulsePath.set(path)
         strokeBraidedCable(canvas, path, thick * 1.15f, color, glow, photoShader, density)
         // Gold strain-relief collars near both ends
-        val m = PathMeasure(path, false)
-        val pos = FloatArray(2)
+        scratchMeasure.setPath(path, false)
         paint.style = Paint.Style.FILL; paint.shader = null
         for (f in floatArrayOf(0.12f, 0.88f)) {
-            if (m.getPosTan(m.length * f, pos, null)) {
+            if (scratchMeasure.getPosTan(scratchMeasure.length * f, scratchPos, null)) {
+                val pos = scratchPos
                 paint.color = 0xFFEAB308.toInt()
                 canvas.drawCircle(pos[0], pos[1], (thick * 0.52f).coerceAtLeast(3f * density), paint)
                 paint.color = 0xFF1F2937.toInt()
@@ -458,8 +470,12 @@ object StudioBridgeCableRenderer {
         val cy = (y1 + y2) * 0.5f + bendY
         val sep = thick * 0.58f
         paint.style = Paint.Style.STROKE; paint.strokeCap = Paint.Cap.ROUND; paint.shader = null
+        val tdx = x2 - x1; val tdy = y2 - y1
+        val tlen = hypot(tdx, tdy).coerceAtLeast(1f)
+        val tnx = -tdy / tlen; val tny = tdx / tlen
         for (side in floatArrayOf(-sep, sep)) {
-            path.reset(); path.moveTo(x1, y1 + side); path.quadTo(cx, cy + side, x2, y2 + side)
+            val ox = tnx * side; val oy = tny * side
+            path.reset(); path.moveTo(x1 + ox, y1 + oy); path.quadTo(cx + ox, cy + oy, x2 + ox, y2 + oy)
             if (side < 0f) pulsePath.set(path)
             paint.strokeWidth = thick * 0.48f; paint.color = 0xAA020408.toInt()
             canvas.save(); canvas.translate(0f, 1.8f * density); canvas.drawPath(path, paint); canvas.restore()
@@ -468,14 +484,19 @@ object StudioBridgeCableRenderer {
             paint.strokeWidth = (thick * 0.14f).coerceAtLeast(0.8f * density); paint.color = 0xFFFDE68A.toInt()
             canvas.drawPath(path, paint)
         }
-        // Insulator clamps holding the two copper rails
-        val m = PathMeasure(pulsePath, false)
-        val pos = FloatArray(2)
+        // Insulator clamps aligned perpendicular to the cable tangent!
+        path.reset(); path.moveTo(x1, y1); path.quadTo(cx, cy, x2, y2)
+        scratchMeasure.setPath(path, false)
         paint.style = Paint.Style.FILL; paint.color = 0xFF1E293B.toInt()
         for (f in floatArrayOf(0.28f, 0.50f, 0.72f)) {
-            if (m.getPosTan(m.length * f, pos, null)) {
-                plugRect.set(pos[0] - 2.6f * density, pos[1] - 2f * density, pos[0] + 2.6f * density, pos[1] + sep * 2f + 2f * density)
+            if (scratchMeasure.getPosTan(scratchMeasure.length * f, scratchPos, scratchTan)) {
+                val deg = Math.toDegrees(atan2(scratchTan[1].toDouble(), scratchTan[0].toDouble())).toFloat()
+                canvas.save()
+                canvas.translate(scratchPos[0], scratchPos[1])
+                canvas.rotate(deg)
+                plugRect.set(-2.6f * density, -sep - 2.2f * density, 2.6f * density, sep + 2.2f * density)
                 canvas.drawRoundRect(plugRect, 1.5f * density, 1.5f * density, paint)
+                canvas.restore()
             }
         }
     }
@@ -485,7 +506,7 @@ object StudioBridgeCableRenderer {
         bendX: Float, bendY: Float, coils: Int, amp: Float, thick: Float, color: Int, glow: Float, density: Float
     ) {
         val steps = (coils * 6).coerceIn(24, 96)
-        val p1 = Path(); val p2 = Path()
+        helixPath1.reset(); helixPath2.reset(); val p1 = helixPath1; val p2 = helixPath2
         val cx = (x1 + x2) * 0.5f + bendX
         val cy = (y1 + y2) * 0.5f + bendY
         val dx = x2 - x1; val dy = y2 - y1
@@ -523,10 +544,15 @@ object StudioBridgeCableRenderer {
         paint.strokeWidth = thick * 1.18f; paint.color = 0xAA020408.toInt()
         canvas.save(); canvas.translate(0f, 2f * density); canvas.drawPath(path, paint); canvas.restore()
         paint.strokeWidth = thick * 1.02f; paint.color = 0xFF1F2937.toInt()
-        paint.pathEffect = DashPathEffect(floatArrayOf(5.5f * density, 2.2f * density), 0f)
+        if (cachedChainDash1 == null || cachedChainDensity != density) {
+            cachedChainDensity = density
+            cachedChainDash1 = DashPathEffect(floatArrayOf(5.5f * density, 2.2f * density), 0f)
+            cachedChainDash2 = DashPathEffect(floatArrayOf(2.4f * density, 5.3f * density), 1.5f * density)
+        }
+        paint.pathEffect = cachedChainDash1
         canvas.drawPath(path, paint)
         paint.strokeWidth = thick * 0.30f; paint.color = withAlpha(color, 0.92f)
-        paint.pathEffect = DashPathEffect(floatArrayOf(2.4f * density, 5.3f * density), 1.5f * density)
+        paint.pathEffect = cachedChainDash2
         canvas.drawPath(path, paint); paint.pathEffect = null
     }
 
@@ -544,9 +570,10 @@ object StudioBridgeCableRenderer {
         // Glass casing
         paint.strokeWidth = thick * 1.12f; paint.color = withAlpha(0xFF0F172A.toInt(), 0.72f); canvas.drawPath(path, paint)
         // Jagged electric plasma filament inside tube
-        val m = PathMeasure(path, false)
-        val pos = FloatArray(2)
-        val tan = FloatArray(2)
+        scratchMeasure.setPath(path, false)
+        val m = scratchMeasure
+        val pos = scratchPos
+        val tan = scratchTan
         altPath.reset()
         val segs = 14
         for (i in 0..segs) {
@@ -570,20 +597,28 @@ object StudioBridgeCableRenderer {
         val cy = (y1 + y2) * 0.5f + bendY
         val palette = intArrayOf(color, 0xFFCBD5E1.toInt(), darken(color, 0.65f))
         paint.style = Paint.Style.STROKE; paint.strokeCap = Paint.Cap.ROUND; paint.shader = null
+        val zdx = x2 - x1; val zdy = y2 - y1
+        val zlen = hypot(zdx, zdy).coerceAtLeast(1f)
+        val znx = -zdy / zlen; val zny = zdx / zlen
         for (i in -1..1) {
             val off = i * thick * 0.36f
-            path.reset(); path.moveTo(x1, y1 + off); path.quadTo(cx, cy + off * 1.1f, x2, y2 + off)
+            val ox = znx * off; val oy = zny * off
+            path.reset(); path.moveTo(x1 + ox, y1 + oy); path.quadTo(cx + ox * 1.1f, cy + oy * 1.1f, x2 + ox, y2 + oy)
             if (i == 0) pulsePath.set(path)
             paint.strokeWidth = thick * 0.34f; paint.color = palette[i + 1]; canvas.drawPath(path, paint)
         }
-        // Zip-tie collars
-        val m = PathMeasure(pulsePath, false)
-        val pos = FloatArray(2)
+        // Zip-tie collars aligned perpendicular to the cable tangent!
+        scratchMeasure.setPath(pulsePath, false)
         paint.style = Paint.Style.FILL; paint.color = 0xFF0F172A.toInt()
         for (f in floatArrayOf(0.25f, 0.50f, 0.75f)) {
-            if (m.getPosTan(m.length * f, pos, null)) {
-                plugRect.set(pos[0] - 1.8f * density, pos[1] - thick * 0.65f, pos[0] + 1.8f * density, pos[1] + thick * 0.65f)
+            if (scratchMeasure.getPosTan(scratchMeasure.length * f, scratchPos, scratchTan)) {
+                val deg = Math.toDegrees(atan2(scratchTan[1].toDouble(), scratchTan[0].toDouble())).toFloat()
+                canvas.save()
+                canvas.translate(scratchPos[0], scratchPos[1])
+                canvas.rotate(deg)
+                plugRect.set(-1.8f * density, -thick * 0.68f, 1.8f * density, thick * 0.68f)
                 canvas.drawRoundRect(plugRect, 1f * density, 1f * density, paint)
+                canvas.restore()
             }
         }
     }

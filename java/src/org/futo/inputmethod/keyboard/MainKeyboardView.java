@@ -508,7 +508,7 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         getLocationInWindow(mOriginCoords);
         mKeyPreviewChoreographer.placeAndShowKeyPreview(key, keyboard.mIconsSet, getKeyDrawParams(),
                 getWidth(), mOriginCoords, mDrawingPreviewPlacerView, isHardwareAccelerated(),
-                StudioKeyPopupHelper.resolvePopupBackground(getContext(), mDrawableProvider.getPreviewBackground(keyboard, key)));
+                mDrawableProvider.getPreviewBackground(keyboard, key));
     }
 
     private void dismissKeyPreviewWithoutDelay(@Nonnull final Key key) {
