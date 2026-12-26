@@ -492,10 +492,10 @@ class KeyboardSizingCalculator(val context: Context, val uixManager: UixManager)
             KeyboardMode.Regular -> dp(savedSettings.paddingDp)
             KeyboardMode.Split -> {
                 val base = dp(savedSettings.splitPaddingDp)
-                val sidePx = if (studioCfg.splitFullEdge && studioCfg.splitSideMarginDp <= 0.5f) {
+                val sidePx = if (studioCfg.splitFullEdge && studioCfg.splitSideMarginDp <= 0.5f && base.left <= 0) {
                     0
                 } else {
-                    (studioCfg.splitSideMarginDp * displayMetrics.density).toInt().coerceAtLeast(0)
+                    base.left.coerceAtLeast(0)
                 }
                 Rect(sidePx, base.top, sidePx, base.bottom)
             }

@@ -56,7 +56,7 @@ open class KeyboardResizeHelper(
     val minimumKeyboardHeight = 32.dp * 3
     val maximumKeyboardHeight = with(density) { (viewSize.height * 2.0f / 3.0f).toDp() }.coerceAtLeast(128.dp * 3)
 
-    val maximumSidePadding = 64.dp
+    val maximumSidePadding = 96.dp
     val maximumBottomPadding = 72.dp
 
     var result = true
@@ -419,12 +419,15 @@ class KeyboardResizers(val latinIME: LatinIME) {
     @Composable
     private fun BoxScope.SplitKeyboardResizer(size: SplitKeyboardSize, shape: RoundedCornerShape) = with(LocalDensity.current) {
         println("Active size: ${size.width} ${size.splitLayoutWidth} ${size.padding}")
+        val splitScope = rememberCoroutineScope()
+        val pendingMarginDp = remember { mutableStateOf<Float?>(null) }
         Box(
             modifier = Modifier.matchParentSize()
                 .absolutePadding(right = (size.width - size.splitLayoutWidth * 0.55f - size.padding.right - size.padding.left).toDp().coerceAtLeast(0.dp))
         ) {
             ResizerRect({ delta ->
                 var result = true
+                var syncedMarginDp: Float? = null
 
                 latinIME.sizingCalculator.editSavedSettings { settings ->
                     val helper = SplitKeyboardResizeHelper(
@@ -436,17 +439,36 @@ class KeyboardResizers(val latinIME: LatinIME) {
                     helper.editBottomPaddingAndHeightAddition()
                     helper.applySymmetricalPaddingForRegular(delta.left)
                     helper.editSplitLayoutWidth(delta.right - delta.left)
+                    syncedMarginDp = helper.editedSettings.splitPaddingDp.left.value
 
                     result = result && helper.result
 
                     helper.editedSettings
                 }
+                syncedMarginDp?.let { mDp ->
+                    pendingMarginDp.value = mDp.coerceIn(0f, 90f)
+                }
 
                 result
             }, true, {
+                pendingMarginDp.value?.let { mDp ->
+                    pendingMarginDp.value = null
+                    val cur = StudioConfigStore.get(latinIME)
+                    if (kotlin.math.abs(cur.splitSideMarginDp - mDp) > 0.25f) {
+                        val updated = cur.copy(splitSideMarginDp = mDp, splitFullEdge = mDp <= 0.5f)
+                        splitScope.launch { StudioConfigStore.save(latinIME, updated) }
+                    }
+                }
                 finishResizer()
             }, {
                 latinIME.sizingCalculator.resetCurrentMode()
+                pendingMarginDp.value = null
+                val resetMargin = latinIME.sizingCalculator.getSavedSettings().splitPaddingDp.left.value.coerceIn(0f, 90f)
+                val cur = StudioConfigStore.get(latinIME)
+                if (kotlin.math.abs(cur.splitSideMarginDp - resetMargin) > 0.25f) {
+                    val updated = cur.copy(splitSideMarginDp = resetMargin, splitFullEdge = resetMargin <= 0.5f)
+                    splitScope.launch { StudioConfigStore.save(latinIME, updated) }
+                }
             }, shape)
         }
     }

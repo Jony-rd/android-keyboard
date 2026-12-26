@@ -1107,9 +1107,10 @@ private fun CyberdeckTab(
                 "Outer side margin (keeps blocks off screen edges!)",
                 "${config.splitSideMarginDp.roundToInt()} dp",
                 config.splitSideMarginDp,
-                0f..36f
+                0f..90f
             ) {
-                onUpdate(config.copy(splitSideMarginDp = it, splitFullEdge = it <= 0.5f))
+                val cleanMargin = it.coerceIn(0f, 90f)
+                onUpdate(config.copy(splitSideMarginDp = cleanMargin, splitFullEdge = cleanMargin <= 0.5f))
             }
             StudioSlider(
                 "Minimum center gap (protects Left 'Y')",

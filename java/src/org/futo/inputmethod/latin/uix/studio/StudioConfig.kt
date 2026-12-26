@@ -316,7 +316,7 @@ data class StudioDesignConfig(
         suggestionBarOpacity = suggestionBarOpacity.coerceIn(0.2f, 1.0f),
         suggestionBarBottomGapDp = suggestionBarBottomGapDp.coerceIn(0f, 10f),
         topBar3dDepthDp = topBar3dDepthDp.coerceIn(0f, 6f),
-        splitSideMarginDp = splitSideMarginDp.coerceIn(0f, 36f),
+        splitSideMarginDp = splitSideMarginDp.coerceIn(0f, 90f),
         splitCenterGapMinDp = splitCenterGapMinDp.coerceIn(4f, 32f),
         splitSpacebarStickOutDp = splitSpacebarStickOutDp.coerceIn(-16f, 20f),
         commaWidthScale = commaWidthScale.coerceIn(0.65f, 2.2f),
