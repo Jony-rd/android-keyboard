@@ -1907,7 +1907,13 @@ private fun TopBarTab(config: StudioDesignConfig, onUpdate: (StudioDesignConfig)
             }
 
             StudioSwitch(
-                "Push ^ and clipboard to screen edges",
+                "Hide left ^ arrow (keep top row always on)",
+                "Removes the left expand arrow so the monitors and words get extra width!",
+                config.suggestionBarHideExpandButton
+            ) { onUpdate(config.copy(suggestionBarHideExpandButton = it)) }
+
+            StudioSwitch(
+                "Push side icons to screen edges",
                 "Gives the 3D monitors the full width of your phone screen!",
                 config.suggestionBarFullWidth
             ) { onUpdate(config.copy(suggestionBarFullWidth = it)) }

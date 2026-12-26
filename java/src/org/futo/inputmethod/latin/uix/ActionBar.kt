@@ -986,8 +986,9 @@ fun ActionBar(
 
     val oldActionBar = useDataStore(OldStyleActionsBar)
 
-    val useDoubleHeight = isActionsExpanded && oldActionBar.value == false
     val barStudioCfg = StudioConfigStore.state.collectAsState().value
+    val showTopRowExpanded = isActionsExpanded || (barStudioCfg.suggestionBarHideExpandButton && oldActionBar.value == false)
+    val useDoubleHeight = showTopRowExpanded && oldActionBar.value == false
     val topRowHeight = barStudioCfg.topBarHeightDp.coerceIn(36f, 68f).dp
     val sugBarHeight = if (barStudioCfg.suggestionBarStyle == "classic") ActionBarHeight else barStudioCfg.suggestionBarHeightDp.coerceIn(34f, 68f).dp
     val sugHeadroom = if (barStudioCfg.suggestionBarStyle == "classic") 0.dp else barStudioCfg.suggestionBarHeadroomDp.coerceIn(0f, 18f).dp
@@ -1005,7 +1006,7 @@ fun ActionBar(
             testTag = "ActionBar"
             testTagsAsResourceId = true
         }) {
-        if(isActionsExpanded && !oldActionBar.value) {
+        if(showTopRowExpanded && !oldActionBar.value) {
             ActionSep()
             val topStyle = barStudioCfg.topBarStyle
             Surface(
@@ -1033,13 +1034,15 @@ fun ActionBar(
                 modifier = Modifier.fillMaxSize()
             ) {
             Row(if (barStudioCfg.suggestionBarFullWidth) Modifier.fillMaxSize().padding(horizontal = 2.dp) else Modifier.fillMaxSize().safeKeyboardPadding()) {
-                ExpandActionsButton(isActionsExpanded) {
-                    toggleActionsExpanded()
+                if (!barStudioCfg.suggestionBarHideExpandButton) {
+                    ExpandActionsButton(isActionsExpanded) {
+                        toggleActionsExpanded()
 
-                    keyboardManagerForAction?.performHapticAndAudioFeedback(
-                        Constants.CODE_TAB,
-                        view
-                    )
+                        keyboardManagerForAction?.performHapticAndAudioFeedback(
+                            Constants.CODE_TAB,
+                            view
+                        )
+                    }
                 }
 
                 if(oldActionBar.value && isActionsExpanded) {

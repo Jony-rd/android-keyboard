@@ -310,6 +310,7 @@ data class StudioDesignConfig(
     val suggestionBarCableColor: Int = 0xFF202630.toInt(),
     // 3D angled desk-monitor tilt & real backlit screen physics
     val suggestionBarFullWidth: Boolean = true,
+    val suggestionBarHideExpandButton: Boolean = true,
     val suggestionBarTiltDeg: Float = 22.0f,
     val suggestionBarScreenBrightness: Float = 0.95f,
     val suggestionBarScreenTint: String = "cyber_teal",
