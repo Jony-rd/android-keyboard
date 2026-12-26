@@ -753,6 +753,7 @@ class UixManager(private val latinIME: LatinIME) {
             }
 
             if(actionBarShown.value || inlineSuggestions.isNotEmpty()) {
+                StudioConfigStore.setCapsLocked(latinIME.latinIMELegacy.mKeyboardSwitcher.mState.shiftLocked)
                 ActionBar(
                     suggestedWordsOrNull,
                     suggestionStripListener,

@@ -158,7 +158,14 @@ public final class KeyPreviewChoreographer {
             keyPreviewView.setGravity(Gravity.CENTER);
             keyPreviewView.setTextSize(TypedValue.COMPLEX_UNIT_PX,
                     Math.min(keyPreviewView.getWidth(), keyPreviewView.getHeight()) * 0.7f);
+        } else if (StudioKeyPopupHelper.isCustomPopupActive(keyPreviewView.getContext())) {
+            // Center letter dead-center inside custom popup cards instead of dropping to bottom
+            final int opticalBottomNudge = (int)(4.0f * density);
+            keyPreviewView.setIncludeFontPadding(false);
+            keyPreviewView.setPadding(0, 0, 0, bottomPadding + opticalBottomNudge);
+            keyPreviewView.setGravity(Gravity.CENTER);
         } else {
+            keyPreviewView.setIncludeFontPadding(true);
             keyPreviewView.setGravity(Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM);
         }
 

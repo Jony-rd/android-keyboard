@@ -320,6 +320,9 @@ class KeyboardState(private val switchActions: SwitchActions) {
         switchActions.requestUpdatingShiftState(autoCapsFlags)
     }
 
+    val shiftLocked: Boolean
+        get() = alphabetShiftState.isShiftLocked
+
     val shifted: Boolean
         get() = currentLayout.page == KeyboardLayoutPage.Shifted ||
                 currentLayout.page == KeyboardLayoutPage.ManuallyShifted ||

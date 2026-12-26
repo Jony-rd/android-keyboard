@@ -144,15 +144,15 @@ object StudioTopBarConsole {
             else -> Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.26f), primary.copy(alpha = 0.65f)))
         }
         val bgColor = when (style) {
-            "transparent" -> if (isMoreButton) primary.copy(alpha = op * 0.22f) else Color.White.copy(alpha = op * 0.08f)
-            "desk_switches" -> if (isMoreButton) primary.copy(alpha = 0.90f) else Color(0xFF2B2623).copy(alpha = maxOf(0.55f, op))
-            "sculpted_3d" -> if (isMoreButton) primary.copy(alpha = 0.85f) else Color(0xFF252E3B).copy(alpha = maxOf(0.55f, op))
-            "metal_toggles" -> if (isMoreButton) secondary.copy(alpha = 0.85f) else Color(0xFF475569).copy(alpha = maxOf(0.65f, op))
-            "recessed_console" -> Color(0xFF141A23).copy(alpha = maxOf(0.55f, op))
-            "spaceship" -> if (isMoreButton) primary.copy(alpha = 0.24f) else Color(0xFF202A37).copy(alpha = maxOf(0.45f, op))
-            "cyber_console" -> if (isMoreButton) secondary.copy(alpha = 0.22f) else Color(0xFF141D2D).copy(alpha = maxOf(0.45f, op))
-            "neon_pills" -> if (isMoreButton) secondary.copy(alpha = 0.22f) else Color(0xFF101824).copy(alpha = maxOf(0.35f, op))
-            "glass_dock" -> Color.White.copy(alpha = maxOf(0.08f, op * 0.16f))
+            "transparent" -> if (isMoreButton) primary.copy(alpha = op * 0.28f) else Color.White.copy(alpha = op * 0.12f)
+            "desk_switches" -> if (isMoreButton) primary.copy(alpha = (op * 0.95f).coerceIn(0f, 1f)) else Color(0xFF2B2623).copy(alpha = op)
+            "sculpted_3d" -> if (isMoreButton) primary.copy(alpha = (op * 0.92f).coerceIn(0f, 1f)) else Color(0xFF252E3B).copy(alpha = op)
+            "metal_toggles" -> if (isMoreButton) secondary.copy(alpha = (op * 0.92f).coerceIn(0f, 1f)) else Color(0xFF475569).copy(alpha = op)
+            "recessed_console" -> Color(0xFF141A23).copy(alpha = op)
+            "spaceship" -> if (isMoreButton) primary.copy(alpha = op * 0.34f) else Color(0xFF202A37).copy(alpha = op)
+            "cyber_console" -> if (isMoreButton) secondary.copy(alpha = op * 0.32f) else Color(0xFF141D2D).copy(alpha = op)
+            "neon_pills" -> if (isMoreButton) secondary.copy(alpha = op * 0.32f) else Color(0xFF101824).copy(alpha = op)
+            "glass_dock" -> Color.White.copy(alpha = op * 0.20f)
             else -> Color.Transparent
         }
         val primaryLum = 0.299f * primary.red + 0.587f * primary.green + 0.114f * primary.blue
@@ -165,7 +165,7 @@ object StudioTopBarConsole {
                     if (depthPad > 0.dp) {
                         Modifier
                             .clip(shape)
-                            .background(Color(0xFF05070B))
+                            .background(Color(0xFF05070B).copy(alpha = op))
                             .padding(bottom = depthPad)
                     } else Modifier
                 )

@@ -514,13 +514,9 @@ public class KeyboardView extends View {
             final float labelCharHeight = TypefaceUtils.getReferenceCharHeight(paint);
             final float labelCharWidth = TypefaceUtils.getReferenceCharWidth(paint);
 
-            // Vertical label text alignment.
-            labelBaseline = centerY + labelCharHeight / 2.0f;
-
-
-            if(kdc.getCenteredHint() && kdc.getHintLabel() != null && !key.getHasHintLabel() && !key.getHasShiftedLetterHint()) {
-                labelBaseline += kdc.getTextSize() * 0.1f;
-            }
+            // True vertical font-metric centering so lowercase & uppercase letters sit dead-center
+            final Paint.FontMetrics fm = paint.getFontMetrics();
+            labelBaseline = centerY - (fm.ascent + fm.descent) * 0.5f;
 
             // Horizontal label text alignment
             if (key.isAlignLabelOffCenter()) {

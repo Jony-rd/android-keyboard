@@ -299,7 +299,16 @@ fun StudioDesignerScreen(navController: NavHostController = rememberNavControlle
                     .padding(horizontal = 12.dp)
                     .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp))
             )
-            Spacer(Modifier.height(3.dp))
+            if (config.suggestionBarStyle != "classic") {
+                Spacer(Modifier.height(2.dp))
+                StudioSuggestionBar.PreviewBar(
+                    cfg = config,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp)
+                )
+            }
+            Spacer(Modifier.height(config.suggestionBarBottomGapDp.coerceIn(0f, 16f).dp))
             // Sticky live split-keyboard preview card
             StudioLivePreviewCard(
                 config = config,
@@ -1583,63 +1592,6 @@ private fun CyberdeckTab(
         }
     }
 
-    // --- 4. Elevated Suggestion Bar ---
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.22f),
-        shape = RoundedCornerShape(14.dp)
-    ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Suggestion Bar Style", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-            Text(
-                "Cleanly lifts suggested words away from the number row so they read easily without flashy clutter.",
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                StudioSuggestionBar.styles.forEach { (id, label) ->
-                    FilterChip(
-                        selected = config.suggestionBarStyle == id,
-                        onClick = { onUpdate(config.copy(suggestionBarStyle = id)) },
-                        label = { Text(label, fontSize = 12.sp) }
-                    )
-                }
-            }
-            if (config.suggestionBarStyle != "classic") {
-                StudioSlider("Bar opacity", "${(config.suggestionBarOpacity * 100).roundToInt()}%", config.suggestionBarOpacity, 0.2f..1f) {
-                    onUpdate(config.copy(suggestionBarOpacity = it))
-                }
-                StudioSlider("Display height (keeps words unclipped!)", "${config.suggestionBarHeightDp.roundToInt()} dp", config.suggestionBarHeightDp, 34f..58f) {
-                    onUpdate(config.copy(suggestionBarHeightDp = it))
-                }
-                StudioSlider("Compact gap between displays/row", "${String.format("%.1f", config.suggestionBarGapDp)} dp", config.suggestionBarGapDp, 0f..10f) {
-                    onUpdate(config.copy(suggestionBarGapDp = it, suggestionBarBottomGapDp = it))
-                }
-                StudioSwitch("Monitor jumper cables", "Links quad/dual/ultrawide displays with tiny desk cables", config.suggestionBarMonitorCables) {
-                    onUpdate(config.copy(suggestionBarMonitorCables = it))
-                }
-                if (config.suggestionBarMonitorCables) {
-                    ColorSwatchRow("Monitor cable color", config.suggestionBarCableColor) {
-                        onUpdate(config.copy(suggestionBarCableColor = it))
-                    }
-                }
-                StudioSwitch("Highlight best word", "Adds a subtle glowing underline or crisp rim to the main word", config.suggestionBarHighlightPrimary) {
-                    onUpdate(config.copy(suggestionBarHighlightPrimary = it))
-                }
-                StudioSwitch("Match shell accent color", "Syncs the suggestion bar rim with your left shell glow", config.suggestionBarMatchAccent) {
-                    onUpdate(config.copy(suggestionBarMatchAccent = it))
-                }
-                if (!config.suggestionBarMatchAccent) {
-                    ColorSwatchRow("Suggestion bar accent", config.suggestionBarAccentColor) {
-                        onUpdate(config.copy(suggestionBarAccentColor = it))
-                    }
-                }
-            }
-        }
-    }
 }
 
 @Composable
@@ -1840,16 +1792,177 @@ private fun SpacingTab(
 
 @Composable
 private fun TopBarTab(config: StudioDesignConfig, onUpdate: (StudioDesignConfig) -> Unit) {
+    // --- 1. Live Stacked Preview (Top Action Bar + Monitor Displays + Cables) ---
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = Color(0xFF0A0D12),
+        shape = RoundedCornerShape(12.dp)
+    ) {
+        Column(modifier = Modifier.padding(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            StudioTopBarConsole.PreviewBar(
+                cfg = config,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+            )
+            StudioSuggestionBar.PreviewBar(
+                cfg = config,
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (config.suggestionBarBottomGapDp > 0.5f) {
+                Spacer(Modifier.height(config.suggestionBarBottomGapDp.coerceIn(0f, 16f).dp))
+            }
+        }
+    }
+
+    // --- 2. Cyberdeck Monitor Displays & Attachable Cables (Suggestion Words!) ---
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.24f),
+        shape = RoundedCornerShape(14.dp)
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Monitor Displays (Suggestion Row)", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            Text(
+                "Pick a real cyberdeck monitor housing (quad rig, ultrawide visor, retro CRT, open-frame Pi + USB ports, cream deck, or hex lattice) with attachable cables.",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                StudioSuggestionBar.styles.forEach { (id, label) ->
+                    FilterChip(
+                        selected = config.suggestionBarStyle == id,
+                        onClick = { onUpdate(config.copy(suggestionBarStyle = id)) },
+                        label = { Text(label, fontSize = 12.sp) }
+                    )
+                }
+            }
+
+            // Vertical position quick presets (attach flush to number row OR lift away!)
+            Text("Vertical position vs Number Row", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(
+                    "Flush (0dp)" to 0f,
+                    "Tight (2dp)" to 2f,
+                    "Lifted (8dp)" to 8f,
+                    "Float (16dp)" to 16f
+                ).forEach { (label, gapVal) ->
+                    FilterChip(
+                        selected = kotlin.math.abs(config.suggestionBarBottomGapDp - gapVal) < 0.6f,
+                        onClick = { onUpdate(config.copy(suggestionBarBottomGapDp = gapVal)) },
+                        label = { Text(label, fontSize = 12.sp) }
+                    )
+                }
+            }
+            StudioSlider("Space above Number Row", "${config.suggestionBarBottomGapDp.roundToInt()} dp", config.suggestionBarBottomGapDp, 0f..24f) {
+                onUpdate(config.copy(suggestionBarBottomGapDp = it))
+            }
+
+            if (config.suggestionBarStyle != "classic") {
+                StudioSlider("Display height", "${config.suggestionBarHeightDp.roundToInt()} dp", config.suggestionBarHeightDp, 34f..66f) {
+                    onUpdate(config.copy(suggestionBarHeightDp = it))
+                }
+                StudioSlider("Display opacity", "${(config.suggestionBarOpacity * 100).roundToInt()}%", config.suggestionBarOpacity, 0.2f..1f) {
+                    onUpdate(config.copy(suggestionBarOpacity = it))
+                }
+                StudioSlider("Gap between monitor pods", "${String.format("%.1f", config.suggestionBarGapDp)} dp", config.suggestionBarGapDp, 0f..10f) {
+                    onUpdate(config.copy(suggestionBarGapDp = it))
+                }
+                ColorSwatchRow("Monitor chassis / frame color", config.suggestionBarChassisColor) {
+                    onUpdate(config.copy(suggestionBarChassisColor = it))
+                }
+                StudioSwitch("Corner bolts, vents & LEDs", "Adds hardware screws, cooling slits, voltage badges, and power dots", config.suggestionBarBoltsEnabled) {
+                    onUpdate(config.copy(suggestionBarBoltsEnabled = it))
+                }
+                StudioSwitch("Glass sheen & scanlines", "Adds subtle diagonal LCD/CRT reflection and phosphor lines", config.suggestionBarSheenEnabled) {
+                    onUpdate(config.copy(suggestionBarSheenEnabled = it))
+                }
+                StudioSwitch("Highlight best word", "Marks the active suggestion monitor with an accent rim or LED", config.suggestionBarHighlightPrimary) {
+                    onUpdate(config.copy(suggestionBarHighlightPrimary = it))
+                }
+                StudioSwitch("Match shell accent color", "Syncs monitor rim glow with your left split shell", config.suggestionBarMatchAccent) {
+                    onUpdate(config.copy(suggestionBarMatchAccent = it))
+                }
+                if (!config.suggestionBarMatchAccent) {
+                    ColorSwatchRow("Monitor screen accent", config.suggestionBarAccentColor) {
+                        onUpdate(config.copy(suggestionBarAccentColor = it))
+                    }
+                }
+
+                // Full Attachable Monitor Cable Controls!
+                Box(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).height(1.dp).background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)))
+                Text("Monitor Cables & Plugs", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                StudioSwitch("Attach cables to monitors", "Draws real jumper & side-port cables with plug boots (on by default)", config.suggestionBarMonitorCables) {
+                    onUpdate(config.copy(suggestionBarMonitorCables = it))
+                }
+                if (config.suggestionBarMonitorCables) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        StudioSuggestionBar.cableStyles.forEach { (id, label) ->
+                            FilterChip(
+                                selected = config.suggestionBarCableStyle == id,
+                                onClick = { onUpdate(config.copy(suggestionBarCableStyle = id)) },
+                                label = { Text(label, fontSize = 12.sp) }
+                            )
+                        }
+                    }
+                    if (config.suggestionBarCableStyle != "off") {
+                        StudioSwitch("Drop cables down to keyboard", "Routes cables from the monitors down toward your number row", config.suggestionBarCableDropToKeys) {
+                            onUpdate(config.copy(suggestionBarCableDropToKeys = it))
+                        }
+                        Text("Connector plug style", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            StudioSuggestionBar.plugStyles.forEach { (id, label) ->
+                                FilterChip(
+                                    selected = config.suggestionBarCablePlugStyle == id,
+                                    onClick = { onUpdate(config.copy(suggestionBarCablePlugStyle = id)) },
+                                    label = { Text(label, fontSize = 12.sp) }
+                                )
+                            }
+                        }
+                        StudioSlider("Cable thickness", "${String.format("%.1f", config.suggestionBarCableThicknessDp)} dp", config.suggestionBarCableThicknessDp, 1.5f..6.5f) {
+                            onUpdate(config.copy(suggestionBarCableThicknessDp = it))
+                        }
+                        StudioSlider("Cable curve / sag", "${config.suggestionBarCableSagDp.roundToInt()} dp", config.suggestionBarCableSagDp, -8f..24f) {
+                            onUpdate(config.copy(suggestionBarCableSagDp = it))
+                        }
+                        if (config.suggestionBarCableStyle == "coiled") {
+                            StudioSlider("Coil count", "${config.suggestionBarCableCoilCount}", config.suggestionBarCableCoilCount.toFloat(), 4f..18f) {
+                                onUpdate(config.copy(suggestionBarCableCoilCount = it.roundToInt()))
+                            }
+                        }
+                        StudioSlider("Cable horizontal position", "${config.suggestionBarCableOffsetXDp.roundToInt()} dp", config.suggestionBarCableOffsetXDp, -28f..28f) {
+                            onUpdate(config.copy(suggestionBarCableOffsetXDp = it))
+                        }
+                        StudioSlider("Cable glow", "${(config.suggestionBarCableGlow * 100).roundToInt()}%", config.suggestionBarCableGlow, 0f..1f) {
+                            onUpdate(config.copy(suggestionBarCableGlow = it))
+                        }
+                        ColorSwatchRow("Cable color", config.suggestionBarCableColor) {
+                            onUpdate(config.copy(suggestionBarCableColor = it))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // --- 3. Top Action Row Console (Undo, Redo, Select All, Copy, Paste, Settings) ---
+    Text("Top Action Row Console", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.padding(top = 4.dp))
     Text(
-        "Style the top control bar (undo, redo, floating, split, copy, paste, settings, globe) like a spaceship cockpit console.",
+        "Style the top control bar (undo, redo, select all, floating, split, copy, paste, settings, globe). Opacity now fades all the way to 0% see-through!",
         fontSize = 12.sp,
         color = MaterialTheme.colorScheme.onSurfaceVariant
-    )
-    StudioTopBarConsole.PreviewBar(
-        cfg = config,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
     )
     StudioSlider("Top row height", "${config.topBarHeightDp.roundToInt()} dp", config.topBarHeightDp, 36f..68f) {
         onUpdate(config.copy(topBarHeightDp = it))
@@ -2850,8 +2963,8 @@ private fun StudioSlider(
     onChange: (Float) -> Unit
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(title, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text(title, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f).padding(end = 8.dp))
             Text(valueText, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
         }
         Slider(value = value, onValueChange = onChange, valueRange = range)

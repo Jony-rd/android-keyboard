@@ -238,11 +238,22 @@ data class StudioDesignConfig(
     val topBarBgOpacity: Float = 0.88f,
     val topBarKeyGapDp: Float = 4.0f,
 
-    // Angled desk-display suggestion bar extras
+    // Cyberdeck hardware monitor display & attachable cable controls
     val suggestionBarGapDp: Float = 2.0f,
-    val suggestionBarHeightDp: Float = 42.0f,
+    val suggestionBarHeightDp: Float = 46.0f,
+    val suggestionBarChassisColor: Int = 0xFFE65C1C.toInt(),
+    val suggestionBarBoltsEnabled: Boolean = true,
+    val suggestionBarSheenEnabled: Boolean = true,
     val suggestionBarMonitorCables: Boolean = true,
-    val suggestionBarCableColor: Int = 0xFFFF7A18.toInt(),
+    val suggestionBarCableStyle: String = "coiled", // "coiled", "braided", "thick_usb", "ribbon", "dual_parallel", "off"
+    val suggestionBarCableDropToKeys: Boolean = true,
+    val suggestionBarCablePlugStyle: String = "hdmi_chunky", // "hdmi_chunky", "usb_c", "aviator", "bare"
+    val suggestionBarCableThicknessDp: Float = 3.2f,
+    val suggestionBarCableSagDp: Float = 10.0f,
+    val suggestionBarCableCoilCount: Int = 9,
+    val suggestionBarCableOffsetXDp: Float = 0.0f,
+    val suggestionBarCableGlow: Float = 0.25f,
+    val suggestionBarCableColor: Int = 0xFF202630.toInt(),
 
     // Center trackpad manual positioning
     val trackpadOffsetXDp: Float = 0.0f,
@@ -314,7 +325,7 @@ data class StudioDesignConfig(
         trackpadSensitivity = trackpadSensitivity.coerceIn(0.4f, 2.5f),
         trackpadGlow = trackpadGlow.coerceIn(0f, 1.0f),
         suggestionBarOpacity = suggestionBarOpacity.coerceIn(0.2f, 1.0f),
-        suggestionBarBottomGapDp = suggestionBarBottomGapDp.coerceIn(0f, 10f),
+        suggestionBarBottomGapDp = suggestionBarBottomGapDp.coerceIn(0f, 24f),
         topBar3dDepthDp = topBar3dDepthDp.coerceIn(0f, 6f),
         splitSideMarginDp = splitSideMarginDp.coerceIn(0f, 90f),
         splitCenterGapMinDp = splitCenterGapMinDp.coerceIn(4f, 32f),
@@ -328,7 +339,12 @@ data class StudioDesignConfig(
         topBarBgOpacity = topBarBgOpacity.coerceIn(0f, 1f),
         topBarKeyGapDp = topBarKeyGapDp.coerceIn(0f, 10f),
         suggestionBarGapDp = suggestionBarGapDp.coerceIn(0f, 10f),
-        suggestionBarHeightDp = suggestionBarHeightDp.coerceIn(34f, 58f),
+        suggestionBarHeightDp = suggestionBarHeightDp.coerceIn(34f, 66f),
+        suggestionBarCableThicknessDp = suggestionBarCableThicknessDp.coerceIn(1.5f, 6.5f),
+        suggestionBarCableSagDp = suggestionBarCableSagDp.coerceIn(-8f, 24f),
+        suggestionBarCableCoilCount = suggestionBarCableCoilCount.coerceIn(4, 18),
+        suggestionBarCableOffsetXDp = suggestionBarCableOffsetXDp.coerceIn(-28f, 28f),
+        suggestionBarCableGlow = suggestionBarCableGlow.coerceIn(0f, 1f),
         trackpadOffsetXDp = trackpadOffsetXDp.coerceIn(-90f, 90f),
         trackpadOffsetYDp = trackpadOffsetYDp.coerceIn(-90f, 90f),
         trackpadWidthDp = trackpadWidthDp.coerceIn(12f, 52f),
@@ -949,6 +965,13 @@ object StudioConfigStore {
 
     private val _state = MutableStateFlow(StudioDesignConfig())
     val state: StateFlow<StudioDesignConfig> = _state.asStateFlow()
+
+    // Runtime-only Caps Lock mirror so Suggestion bar shows & inserts ALL CAPS live
+    private val _isCapsLocked = MutableStateFlow(false)
+    val isCapsLocked: StateFlow<Boolean> = _isCapsLocked.asStateFlow()
+    fun setCapsLocked(locked: Boolean) {
+        if (_isCapsLocked.value != locked) _isCapsLocked.value = locked
+    }
 
     fun decode(raw: String): StudioDesignConfig {
         if (raw.isBlank()) return StudioDesignConfig()
