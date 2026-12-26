@@ -74,6 +74,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
@@ -141,6 +142,7 @@ import org.futo.inputmethod.latin.uix.settings.pages.ActionBarDisplayedSetting
 import org.futo.inputmethod.latin.uix.settings.pages.InlineAutofillSetting
 import org.futo.inputmethod.latin.uix.settings.useDataStore
 import org.futo.inputmethod.latin.uix.studio.StudioConfigStore
+import org.futo.inputmethod.latin.uix.studio.StudioDeckOverlay
 import org.futo.inputmethod.latin.uix.studio.StudioLiveBackgroundView
 import org.futo.inputmethod.latin.uix.studio.StudioMediaStore
 import org.futo.inputmethod.latin.uix.studio.StudioSplitHalfBgView
@@ -1385,6 +1387,7 @@ class UixManager(private val latinIME: LatinIME) {
             TutorialArrow()
 
             KeyboardWindowSelector { gap ->
+                Box(modifier = Modifier.fillMaxWidth().graphicsLayer { clip = false }) {
                 Column {
                     Box(Modifier.onGloballyPositioned { floatingPreeditPosition.value = it })
                     // TODO: Refactor how we handle expandable suggestions here to not be a mess
@@ -1453,6 +1456,15 @@ class UixManager(private val latinIME: LatinIME) {
                     if(latinIME.size.value !is FloatingKeyboardSize) {
                         Spacer(Modifier.height(navBarHeight()))
                     }
+                }
+
+                if (!mainKeyboardHidden.value && currWindowActionWindow.value == null && latinIME.size.value !is FloatingKeyboardSize) {
+                    val overlayCfg = StudioConfigStore.state.collectAsState().value
+                    StudioDeckOverlay.FullWidthOverlay(
+                        cfg = overlayCfg,
+                        modifier = Modifier.matchParentSize()
+                    )
+                }
                 }
 
                 ForgetWordDialog()

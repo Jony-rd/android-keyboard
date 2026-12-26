@@ -327,6 +327,7 @@ public class KeyboardView extends View {
         // Calculate clip region and set.
         final boolean drawAllKeys = mInvalidateAllKeys || mInvalidatedKeys.isEmpty();
         final boolean isHardwareAccelerated = canvas.isHardwareAccelerated();
+        mFrameStudioCfg = StudioConfigStore.get(getContext());
         StudioSplitShellRenderer.drawUnderKeys(canvas, keyboard, getPaddingLeft(), getPaddingTop(), getContext(), this);
         if (StudioBridgeCableRenderer.isBehindKeys(getContext())) {
             StudioBridgeCableRenderer.draw(canvas, keyboard, getPaddingLeft(), getPaddingTop(), getContext(), this);
@@ -421,7 +422,7 @@ public class KeyboardView extends View {
         canvas.translate(drawOffsetAndSize.left, drawOffsetAndSize.top);
 
 
-        final StudioDesignConfig studioCfg = StudioConfigStore.get(getContext());
+        final StudioDesignConfig studioCfg = mFrameStudioCfg != null ? mFrameStudioCfg : StudioConfigStore.get(getContext());
         final boolean overrideArrowStyle = StudioArrowKeyHelper.appliesToKey(key, studioCfg);
         final int fallbackPrimary = 0xFF22D3EE;
         final Drawable background = overrideArrowStyle
@@ -485,6 +486,7 @@ public class KeyboardView extends View {
 
     @Nullable
     private Integer mCurrentFgOverride = null;
+    private StudioDesignConfig mFrameStudioCfg = null;
 
     // Draw key top visuals.
     protected void onDrawKeyTopVisuals(@Nonnull final Key key, @Nonnull final Canvas canvas,

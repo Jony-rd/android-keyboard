@@ -121,7 +121,7 @@ object StudioCustomCablesRenderer {
     ) {
         if (keyboard == null || !keyboard.mId.mIsSplitLayout) return
         val cfg = StudioConfigStore.get(context)
-        if (!cfg.customCablesEnabled || cfg.customCables.isEmpty()) return
+        if (!cfg.customCablesEnabled || cfg.customCablesOverlayMode || cfg.customCables.isEmpty()) return
 
         val density = context.resources.displayMetrics.density
         val fullW = (view?.width?.toFloat() ?: 0f).let { if (it > 1f) it else keyboard.mOccupiedWidth.toFloat() }
@@ -273,8 +273,8 @@ object StudioCustomCablesRenderer {
             }
 
             // Connector plug boots at both endpoints
-            val a1 = atan2(cy - y1, cx - x1)
-            val a2 = atan2(cy - y2, cx - x2)
+            val a1 = StudioDeckOverlay.resolvePlugAngleRad(x1, y1, cx, cy, fullW, fullH, item.plugAngle)
+            val a2 = StudioDeckOverlay.resolvePlugAngleRad(x2, y2, cx, cy, fullW, fullH, item.plugAngle)
             drawPlug(canvas, x1, y1, a1, item.plugStyle, col, density)
             drawPlug(canvas, x2, y2, a2, item.plugStyle, col, density)
         }

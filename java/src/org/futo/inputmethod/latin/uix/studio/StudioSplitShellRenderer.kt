@@ -547,8 +547,8 @@ object StudioSplitShellRenderer {
         val rightAccent = if (cfg.splitShellSyncColors) cfg.splitShellLeftColor else cfg.splitShellRightColor
 
         val tapElapsed = SystemClock.uptimeMillis() - lastTapMs
-        val pulseActive = cfg.splitShellTapPulse && tapElapsed in 0..320L
-        val pulseAmt = if (pulseActive) (1f - tapElapsed / 320f).let { it * it } else 0f
+        val pulseActive = cfg.splitShellTapPulse && tapElapsed in 0..180L
+        val pulseAmt = if (pulseActive) (1f - tapElapsed / 180f).let { it * it } else 0f
         if (pulseActive) {
             viewForAnim?.postInvalidateOnAnimation()
         }
@@ -697,19 +697,26 @@ object StudioSplitShellRenderer {
                 }
             }
             "vent_grilles" -> {
-                val vw = min(avail * 0.65f, 5.0f * density).coerceAtLeast(2.0f * density)
-                val startY = bounds.top + bounds.height() * 0.22f
-                val endY = bounds.top + bounds.height() * 0.78f
-                var y = startY
+                val vw = min(avail * 0.85f, 11.0f * density).coerceAtLeast(5.5f * density)
+                val startY = bounds.top + bounds.height() * 0.14f
+                val endY = bounds.top + bounds.height() * 0.86f
+                val bxLeft = if (isLeft) edgeX - vw - 1.5f * density else edgeX + 1.5f * density
+                paint.style = Paint.Style.FILL
+                paint.color = 0xEE0B0F17.toInt()
+                canvas.drawRoundRect(bxLeft, startY, bxLeft + vw, endY, 2.8f * density, 2.8f * density, paint)
                 paint.style = Paint.Style.STROKE
-                paint.strokeWidth = 1.6f * density
+                paint.strokeWidth = 0.9f * density
+                paint.color = 0xAA64748B.toInt()
+                canvas.drawRoundRect(bxLeft, startY, bxLeft + vw, endY, 2.8f * density, 2.8f * density, paint)
+                var y = startY + 5.0f * density
+                paint.strokeWidth = 1.8f * density
                 paint.strokeCap = Paint.Cap.ROUND
-                while (y < endY) {
-                    paint.color = 0xDD0B0E14.toInt()
-                    canvas.drawLine(edgeX, y, edgeX + outDir * vw, y - 2.2f * density, paint)
-                    paint.color = withAlpha(col, 0.38f * (0.4f + 0.6f * glow))
-                    canvas.drawLine(edgeX + outDir * 0.6f * density, y - 0.6f * density, edgeX + outDir * (vw * 0.85f), y - 2.5f * density, paint)
-                    y += 5.5f * density
+                while (y < endY - 3.5f * density) {
+                    paint.color = withAlpha(col, 0.45f * (0.35f + 0.65f * glow))
+                    canvas.drawLine(bxLeft + 1.8f * density, y + 0.8f * density, bxLeft + vw - 1.8f * density, y - 1.2f * density, paint)
+                    paint.color = 0xFF020408.toInt()
+                    canvas.drawLine(bxLeft + 1.8f * density, y, bxLeft + vw - 1.8f * density, y - 2.0f * density, paint)
+                    y += 5.2f * density
                 }
             }
             "side_cables" -> {

@@ -1068,7 +1068,7 @@ fun ActionBar(
                             InlineSuggestions(inlineSuggestions)
                         } else if(quickClipState != null) {
                             QuickClipView(quickClipState, onQuickClipDismiss)
-                        } else if (words != null) {
+                        } else if (words != null && words.size() > 0) {
                             SuggestionItems(
                                 words,
                                 onClick = {
