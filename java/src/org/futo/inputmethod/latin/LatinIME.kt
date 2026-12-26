@@ -433,6 +433,7 @@ class LatinIME : InputMethodServiceCompose(), LatinIMELegacy.SuggestionStripCont
 
         launchJob {
             var prevLayoutSig: String? = null
+            var prevSideMarginDp: Float? = null
             combine(
                 getSettingFlow(HiddenKeysSetting),
                 getSettingFlow(KeyBordersSetting),
@@ -443,6 +444,17 @@ class LatinIME : InputMethodServiceCompose(), LatinIMELegacy.SuggestionStripCont
                     StudioConfigStore.updateCacheFromRaw(rawStudio)
                     val cfg = StudioConfigStore.get(this@LatinIME)
                     val layoutSig = "${cfg.splitDuplicateY}|${cfg.splitFullEdge}|${cfg.splitSideMarginDp}|${cfg.splitCenterGapMinDp}|${cfg.splitSpacebarStickOutDp}|${cfg.commaWidthScale}|${cfg.emojiWidthScale}|${cfg.commaEmojiExtraGapDp}|${cfg.splitNumberRowMode}|${cfg.numberRowBottomGapDp}|${cfg.splitBottomRow}|${cfg.splitArrowRow}|${cfg.bottomKeyGapDp}|${cfg.bottomFunctionalWidthScale}|${cfg.deleteLeftGapDp}|${cfg.spacebarTopGapDp}|${cfg.horizontalGapScale}|${cfg.verticalGapScale}|${cfg.rowHeightScale}|${cfg.arrowRowHeightScale}|${cfg.topBarHeightDp}|${cfg.suggestionBarHeightDp}|${cfg.neverSquishLettersForDelete}"
+                    val marginChanged = prevSideMarginDp != null && kotlin.math.abs(prevSideMarginDp!! - cfg.splitSideMarginDp) > 0.25f
+                    prevSideMarginDp = cfg.splitSideMarginDp
+                    if (marginChanged) {
+                        val targetDp = cfg.splitSideMarginDp.coerceIn(0f, 90f).dp
+                        val curSplit = sizingCalculator.getSavedSettings().splitPaddingDp
+                        if (kotlin.math.abs(curSplit.left.value - targetDp.value) > 0.75f) {
+                            sizingCalculator.editSavedSettings { s ->
+                                s.copy(splitPaddingDp = s.splitPaddingDp.copy(left = targetDp, right = targetDp))
+                            }
+                        }
+                    }
                     val needsRelayout = prevLayoutSig != null && prevLayoutSig != layoutSig
                     prevLayoutSig = layoutSig
 
