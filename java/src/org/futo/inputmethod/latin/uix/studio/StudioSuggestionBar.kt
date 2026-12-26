@@ -38,26 +38,27 @@ import kotlin.math.hypot
 import kotlin.math.sin
 
 /**
- * Hardware-grade cyberdeck monitor display styles & attachable cable engine for the Suggestion Bar.
- * Built directly around physical desk-monitor bezels: 3D-printed quad monitor rigs,
- * slanted ultrawide visor consoles, dual briefcase screens, chunky retro CRT hoods,
- * open-frame Pi brackets with exposed USB/HDMI ports, coral hex-lattice decks, and cream retro decks.
+ * 17 genuinely distinct cyberdeck hardware monitor displays & attachable cable engine.
+ * Cables between multi-pod screens draw BEHIND the word pods so text never gets covered!
  */
 object StudioSuggestionBar {
     val styles: List<Pair<String, String>> = listOf(
         "quad_monitors" to "Quad Monitor Rig",
-        "ultrawide_visor" to "Ultrawide Cyberdeck",
-        "dual_deck" to "Dual Briefcase",
-        "crt_amber" to "Retro CRT Hood",
+        "crt_amber" to "Retro CRT + Knobs",
+        "ultrawide_visor" to "Slanted Ultrawide",
+        "dual_deck" to "Wood Briefcase Dual",
         "open_frame" to "Open-Frame Pi + Ports",
         "lattice_deck" to "Hex-Lattice Dual",
         "sticker_cream" to "Cream Retro Deck",
+        "steam_bar" to "Handheld + Velcro",
+        "split_visor" to "Split Twin-Wing HUD",
+        "oscilloscope" to "Lab Oscilloscope",
+        "synth_tape" to "VU Meter Synth",
         "industrial_rack" to "19\" Studio Rack",
+        "angled_tablet" to "Chrome Desk Tablet",
         "word_pods" to "3D Word Pods",
-        "angled_tablet" to "Angled Desk Tablet",
-        "led_ticker" to "LED Matrix Rack",
+        "led_ticker" to "LED Matrix Sign",
         "floating_glass" to "Floating Clear Lip",
-        "minimal_rim" to "Minimal Hairline",
         "classic" to "Classic Flat"
     )
 
@@ -107,7 +108,7 @@ object StudioSuggestionBar {
 
     /** True if this style uses individual monitor pods instead of a single wide chassis */
     fun isMultiPod(style: String): Boolean =
-        style in setOf("quad_monitors", "dual_deck", "word_pods", "lattice_deck")
+        style in setOf("quad_monitors", "dual_deck", "word_pods", "lattice_deck", "split_visor")
 
     private fun DrawScope.drawBolt(center: Offset, radius: Float, metal: Color = Color(0xFFCBD5E1)) {
         drawCircle(Color.Black.copy(alpha = 0.65f), radius = radius + 0.6f, center = Offset(center.x, center.y + 0.7f))
@@ -247,7 +248,7 @@ object StudioSuggestionBar {
         if (glow > 0.04f) {
             drawPath(
                 cablePath,
-                accent.copy(alpha = glow * 0.42f),
+                accent.copy(alpha = glow * 0.44f),
                 style = Stroke(width = strokeW + 5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
             )
         }
@@ -297,41 +298,18 @@ object StudioSuggestionBar {
 
         val startAngle = atan2(ctrl.y - start.y, ctrl.x - start.x)
         val endAngle = atan2(ctrl.y - end.y, ctrl.x - end.x)
-        drawPlugBoot(start, startAngle, cfg.suggestionBarCablePlugStyle, accent, scale = 0.88f)
-        drawPlugBoot(end, endAngle, cfg.suggestionBarCablePlugStyle, accent, scale = 0.88f)
+        drawPlugBoot(start, startAngle, cfg.suggestionBarCablePlugStyle, accent, scale = 0.84f)
+        drawPlugBoot(end, endAngle, cfg.suggestionBarCablePlugStyle, accent, scale = 0.84f)
     }
 
-    private fun DrawScope.drawExposedSidePorts(
-        isLeft: Boolean,
-        midY: Float,
-        accent: Color,
-        portColor: Color = Color(0xFF334155)
-    ) {
+    private fun DrawScope.drawExposedSidePorts(isLeft: Boolean, midY: Float, accent: Color) {
         val pw = 6.dp.toPx()
         val ph = 6.5.dp.toPx()
         val x = if (isLeft) 0f else size.width - pw
-        drawRoundRect(
-            color = portColor,
-            topLeft = Offset(x, midY - ph - 1.5.dp.toPx()),
-            size = Size(pw, ph),
-            cornerRadius = CornerRadius(1.5.dp.toPx(), 1.5.dp.toPx())
-        )
-        drawRect(
-            color = Color(0xFF0EA5E9),
-            topLeft = Offset(x + 1.dp.toPx(), midY - ph + 0.8.dp.toPx()),
-            size = Size(pw - 2.dp.toPx(), 2.dp.toPx())
-        )
-        drawRoundRect(
-            color = darken(portColor, 0.72f),
-            topLeft = Offset(x, midY + 1.5.dp.toPx()),
-            size = Size(pw, ph),
-            cornerRadius = CornerRadius(1.5.dp.toPx(), 1.5.dp.toPx())
-        )
-        drawRect(
-            color = accent.copy(alpha = 0.85f),
-            topLeft = Offset(x + 1.dp.toPx(), midY + 3.2.dp.toPx()),
-            size = Size(pw - 2.dp.toPx(), 1.8.dp.toPx())
-        )
+        drawRoundRect(Color(0xFF334155), Offset(x, midY - ph - 1.5.dp.toPx()), Size(pw, ph), CornerRadius(1.5.dp.toPx()))
+        drawRect(Color(0xFF0EA5E9), Offset(x + 1.dp.toPx(), midY - ph + 0.8.dp.toPx()), Size(pw - 2.dp.toPx(), 2.dp.toPx()))
+        drawRoundRect(Color(0xFF1E293B), Offset(x, midY + 1.5.dp.toPx()), Size(pw, ph), CornerRadius(1.5.dp.toPx()))
+        drawRect(accent.copy(alpha = 0.88f), Offset(x + 1.dp.toPx(), midY + 3.2.dp.toPx()), Size(pw - 2.dp.toPx(), 1.8.dp.toPx()))
     }
 
     @Composable
@@ -348,77 +326,61 @@ object StudioSuggestionBar {
         val accent = accentColor(cfg)
         val chassis = chassisColor(cfg)
         val op = cfg.suggestionBarOpacity.coerceIn(0.20f, 1.0f)
-        val botTint = tintedSurface(accent, 0.56f)
         val topTint = tintedSurface(accent, 1.24f)
         val offX = cfg.suggestionBarCableOffsetXDp.coerceIn(-28f, 28f)
         val sag = cfg.suggestionBarCableSagDp.coerceIn(-8f, 24f)
 
-        val cableOverlay: Modifier = Modifier.drawWithContent {
-            drawContent()
-            if (cfg.suggestionBarMonitorCables && cfg.suggestionBarCableStyle != "off" && style != "floating_glass" && style != "minimal_rim" && style != "word_pods") {
+        // Cables drawn BEHIND the monitor pods/words so text is ALWAYS crystal clear & never covered!
+        val cablesBehind: Modifier = Modifier.drawBehind {
+            if (cfg.suggestionBarMonitorCables && cfg.suggestionBarCableStyle != "off" && style != "floating_glass" && style != "word_pods") {
                 val offPx = offX.dp.toPx()
                 val sagPx = sag.dp.toPx()
-                val cy = size.height * 0.58f
+                val cy = size.height * 0.56f
                 when (style) {
                     "quad_monitors" -> {
-                        val links = listOf(
-                            size.width * 0.255f + offPx * 0.3f to size.width * 0.305f + offPx * 0.3f,
-                            size.width * 0.480f + offPx * 0.3f to size.width * 0.530f + offPx * 0.3f,
-                            size.width * 0.705f + offPx * 0.3f to size.width * 0.755f + offPx * 0.3f
-                        )
-                        links.forEach { (x1, x2) ->
-                            drawStyledCable(
-                                Offset(x1, cy),
-                                Offset(x2, cy),
-                                Offset((x1 + x2) * 0.5f, cy + sagPx * 0.75f),
-                                cfg,
-                                accent
-                            )
-                        }
-                        if (cfg.suggestionBarCableDropToKeys) {
-                            drawStyledCable(
-                                Offset(size.width * 0.14f + offPx * 0.5f, size.height - 2.dp.toPx()),
-                                Offset(size.width * 0.08f + offPx * 0.5f, size.height + 5.dp.toPx()),
-                                Offset(size.width * 0.06f + offPx * 0.5f, size.height - 2.dp.toPx() + sagPx * 0.4f),
-                                cfg,
-                                accent
-                            )
-                            drawStyledCable(
-                                Offset(size.width * 0.86f + offPx * 0.5f, size.height - 2.dp.toPx()),
-                                Offset(size.width * 0.92f + offPx * 0.5f, size.height + 5.dp.toPx()),
-                                Offset(size.width * 0.94f + offPx * 0.5f, size.height - 2.dp.toPx() + sagPx * 0.4f),
-                                cfg,
-                                accent
-                            )
-                        }
-                    }
-                    "dual_deck", "lattice_deck" -> {
-                        val x1 = size.width * 0.45f + offPx * 0.4f
-                        val x2 = size.width * 0.55f + offPx * 0.4f
-                        drawStyledCable(Offset(x1, cy), Offset(x2, cy), Offset((x1 + x2) * 0.5f, cy + sagPx * 0.85f), cfg, accent)
-                        if (cfg.suggestionBarCableDropToKeys) {
-                            drawStyledCable(
-                                Offset(size.width * 0.50f + offPx, size.height - 2.dp.toPx()),
-                                Offset(size.width * 0.50f + offPx, size.height + 6.dp.toPx()),
-                                Offset(size.width * 0.54f + offPx, size.height + 2.dp.toPx() + sagPx * 0.35f),
-                                cfg,
-                                accent
-                            )
-                        }
-                    }
-                    "open_frame", "crt_amber" -> {
+                        // Continuous chunky jumper bus connecting all 4 monitor pods behind their bezels
                         drawStyledCable(
-                            Offset(4.dp.toPx(), size.height * 0.42f),
-                            Offset(14.dp.toPx() + offPx * 0.5f, size.height + 4.dp.toPx()),
-                            Offset(-2.dp.toPx(), size.height * 0.72f + sagPx * 0.45f),
+                            Offset(size.width * 0.08f + offPx * 0.3f, cy),
+                            Offset(size.width * 0.92f + offPx * 0.3f, cy),
+                            Offset(size.width * 0.50f + offPx * 0.3f, cy + sagPx * 0.72f),
                             cfg,
                             accent
                         )
                         if (cfg.suggestionBarCableDropToKeys) {
                             drawStyledCable(
-                                Offset(size.width - 4.dp.toPx(), size.height * 0.42f),
-                                Offset(size.width - 14.dp.toPx() + offPx * 0.5f, size.height + 4.dp.toPx()),
-                                Offset(size.width + 2.dp.toPx(), size.height * 0.72f + sagPx * 0.45f),
+                                Offset(size.width * 0.16f + offPx * 0.4f, size.height - 3.dp.toPx()),
+                                Offset(size.width * 0.10f + offPx * 0.4f, size.height + 2.dp.toPx()),
+                                Offset(size.width * 0.07f + offPx * 0.4f, size.height - 1.dp.toPx() + sagPx * 0.25f),
+                                cfg,
+                                accent
+                            )
+                            drawStyledCable(
+                                Offset(size.width * 0.84f + offPx * 0.4f, size.height - 3.dp.toPx()),
+                                Offset(size.width * 0.90f + offPx * 0.4f, size.height + 2.dp.toPx()),
+                                Offset(size.width * 0.93f + offPx * 0.4f, size.height - 1.dp.toPx() + sagPx * 0.25f),
+                                cfg,
+                                accent
+                            )
+                        }
+                    }
+                    "dual_deck", "lattice_deck", "split_visor" -> {
+                        val x1 = size.width * 0.38f + offPx * 0.4f
+                        val x2 = size.width * 0.62f + offPx * 0.4f
+                        drawStyledCable(Offset(x1, cy), Offset(x2, cy), Offset((x1 + x2) * 0.5f, cy + sagPx * 0.75f), cfg, accent)
+                    }
+                    "open_frame", "crt_amber", "steam_bar" -> {
+                        drawStyledCable(
+                            Offset(3.dp.toPx(), size.height * 0.36f),
+                            Offset(11.dp.toPx() + offPx * 0.35f, size.height - 1.dp.toPx()),
+                            Offset(-4.dp.toPx(), size.height * 0.68f + sagPx * 0.32f),
+                            cfg,
+                            accent
+                        )
+                        if (cfg.suggestionBarCableDropToKeys) {
+                            drawStyledCable(
+                                Offset(size.width - 3.dp.toPx(), size.height * 0.36f),
+                                Offset(size.width - 11.dp.toPx() + offPx * 0.35f, size.height - 1.dp.toPx()),
+                                Offset(size.width + 4.dp.toPx(), size.height * 0.68f + sagPx * 0.32f),
                                 cfg,
                                 accent
                             )
@@ -427,16 +389,16 @@ object StudioSuggestionBar {
                     else -> {
                         if (cfg.suggestionBarCableDropToKeys) {
                             drawStyledCable(
-                                Offset(size.width * 0.12f + offPx, size.height - 3.dp.toPx()),
-                                Offset(size.width * 0.06f + offPx, size.height + 4.dp.toPx()),
-                                Offset(size.width * 0.05f + offPx, size.height - 2.dp.toPx() + sagPx * 0.38f),
+                                Offset(size.width * 0.14f + offPx * 0.5f, size.height - 3.dp.toPx()),
+                                Offset(size.width * 0.08f + offPx * 0.5f, size.height + 2.dp.toPx()),
+                                Offset(size.width * 0.06f + offPx * 0.5f, size.height - 1.dp.toPx() + sagPx * 0.25f),
                                 cfg,
                                 accent
                             )
                             drawStyledCable(
-                                Offset(size.width * 0.88f + offPx, size.height - 3.dp.toPx()),
-                                Offset(size.width * 0.94f + offPx, size.height + 4.dp.toPx()),
-                                Offset(size.width * 0.95f + offPx, size.height - 2.dp.toPx() + sagPx * 0.38f),
+                                Offset(size.width * 0.86f + offPx * 0.5f, size.height - 3.dp.toPx()),
+                                Offset(size.width * 0.92f + offPx * 0.5f, size.height + 2.dp.toPx()),
+                                Offset(size.width * 0.94f + offPx * 0.5f, size.height - 1.dp.toPx() + sagPx * 0.25f),
                                 cfg,
                                 accent
                             )
@@ -447,63 +409,96 @@ object StudioSuggestionBar {
         }
 
         when (style) {
-            "quad_monitors", "dual_deck", "word_pods" -> {
+            "quad_monitors", "word_pods", "split_visor" -> {
                 Box(
                     modifier = modifier
-                        .then(cableOverlay)
+                        .then(cablesBehind)
                         .padding(horizontal = 4.dp, vertical = 2.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     content()
                 }
             }
-            "lattice_deck" -> {
-                val frameShape = RoundedCornerShape(6.dp)
+            "dual_deck" -> {
+                // Warm walnut/brass dual hinged briefcase deck (Collage #3 middle!)
+                val outerShape = RoundedCornerShape(6.dp)
+                val woodTop = Color(0xFF8B5E34)
+                val woodBot = Color(0xFF533418)
                 Box(
                     modifier = modifier
-                        .then(cableOverlay)
-                        .padding(horizontal = 4.dp, vertical = 2.dp)
-                        .clip(frameShape)
-                        .background(darken(chassis, 0.28f).copy(alpha = (op * 0.78f).coerceIn(0f, 1f)))
-                        .border(1.5.dp, chassis.copy(alpha = 0.88f), frameShape)
+                        .then(cablesBehind)
+                        .padding(horizontal = 4.dp, vertical = 1.5.dp)
+                        .clip(outerShape)
+                        .background(Brush.verticalGradient(listOf(woodTop.copy(alpha = op), woodBot.copy(alpha = op))))
+                        .border(1.4.dp, Color(0xFFD4A373).copy(alpha = 0.82f), outerShape)
                         .drawBehind {
-                            val strokeW = 1.5.dp.toPx()
-                            val trussCol = chassis.copy(alpha = 0.38f)
-                            var x = 0f
-                            val step = 14.dp.toPx()
-                            while (x < size.width + step) {
-                                drawLine(trussCol, Offset(x, 0f), Offset(x + step * 0.6f, size.height), strokeWidth = strokeW)
-                                drawLine(trussCol, Offset(x + step * 0.6f, 0f), Offset(x, size.height), strokeWidth = strokeW)
-                                x += step
+                            if (cfg.suggestionBarBoltsEnabled) {
+                                // Brass hinge latches in center & corner rivets
+                                val brass = Color(0xFFEAB308)
+                                drawBolt(Offset(4.dp.toPx(), 4.dp.toPx()), 1.8.dp.toPx(), brass)
+                                drawBolt(Offset(size.width - 4.dp.toPx(), 4.dp.toPx()), 1.8.dp.toPx(), brass)
+                                drawBolt(Offset(4.dp.toPx(), size.height - 4.dp.toPx()), 1.8.dp.toPx(), brass)
+                                drawBolt(Offset(size.width - 4.dp.toPx(), size.height - 4.dp.toPx()), 1.8.dp.toPx(), brass)
+                                // Center brass hinge
+                                drawRoundRect(brass.copy(alpha = 0.85f), Offset(size.width * 0.5f - 2.dp.toPx(), 0f), Size(4.dp.toPx(), 4.dp.toPx()), CornerRadius(1.dp.toPx()))
                             }
                         }
-                        .padding(horizontal = 3.dp, vertical = 2.dp),
+                        .padding(horizontal = 6.dp, vertical = 3.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     content()
                 }
             }
-            "ultrawide_visor", "angled_tablet" -> {
-                val bezelCol = if (style == "angled_tablet") darken(chassis, 0.48f) else Color(0xFF4B5563)
+            "lattice_deck" -> {
+                // Open coral/custom hex-lattice cyberdeck truss frame (Collage #3 top!)
+                val frameShape = RoundedCornerShape(6.dp)
+                Box(
+                    modifier = modifier
+                        .then(cablesBehind)
+                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                        .clip(frameShape)
+                        .background(Color(0xFF120B1F).copy(alpha = (op * 0.80f).coerceIn(0f, 1f)))
+                        .border(1.6.dp, chassis.copy(alpha = 0.92f), frameShape)
+                        .drawBehind {
+                            val strokeW = 1.4.dp.toPx()
+                            val trussCol = chassis.copy(alpha = 0.44f)
+                            var x = 0f
+                            val step = 12.dp.toPx()
+                            while (x < size.width + step) {
+                                drawLine(trussCol, Offset(x, 0f), Offset(x + step * 0.6f, size.height), strokeWidth = strokeW)
+                                drawLine(trussCol, Offset(x + step * 0.6f, 0f), Offset(x, size.height), strokeWidth = strokeW)
+                                x += step
+                            }
+                            // Faint purple synth horizon glow inside lattice frame
+                            drawLine(Color(0xFFA855F7).copy(alpha = 0.45f), Offset(0f, size.height * 0.66f), Offset(size.width, size.height * 0.66f), strokeWidth = 1.2.dp.toPx())
+                        }
+                        .padding(horizontal = 4.dp, vertical = 2.5.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    content()
+                }
+            }
+            "ultrawide_visor" -> {
                 val outerShape = RoundedCornerShape(topStart = 9.dp, topEnd = 9.dp, bottomStart = 5.dp, bottomEnd = 5.dp)
                 val screenShape = RoundedCornerShape(4.dp)
                 Box(
                     modifier = modifier
-                        .then(cableOverlay)
+                        .then(cablesBehind)
                         .padding(horizontal = 5.dp, vertical = 2.dp)
                         .clip(outerShape)
-                        .background(Brush.verticalGradient(listOf(lighten(bezelCol, 0.14f).copy(alpha = op), darken(bezelCol, 0.48f).copy(alpha = op))))
-                        .border(1.2.dp, Color.White.copy(alpha = 0.24f), outerShape)
-                        .padding(start = 10.dp, end = 10.dp, top = 3.5.dp, bottom = 4.5.dp)
+                        .background(Brush.verticalGradient(listOf(Color(0xFF6B7280).copy(alpha = op), Color(0xFF374151).copy(alpha = op))))
+                        .border(1.2.dp, Color.White.copy(alpha = 0.28f), outerShape)
+                        .padding(start = 12.dp, end = 12.dp, top = 3.5.dp, bottom = 4.5.dp)
                         .drawBehind {
                             if (cfg.suggestionBarBoltsEnabled) {
-                                val vx = -7.5.dp.toPx()
+                                val vx = -9.dp.toPx()
                                 for (i in 0..3) {
-                                    val vy = size.height * (0.24f + i * 0.16f)
-                                    drawLine(Color.Black.copy(alpha = 0.68f), Offset(vx, vy), Offset(vx + 4.dp.toPx(), vy), strokeWidth = 1.6.dp.toPx(), cap = StrokeCap.Round)
+                                    val vy = size.height * (0.20f + i * 0.19f)
+                                    drawLine(Color.Black.copy(alpha = 0.72f), Offset(vx, vy), Offset(vx + 5.dp.toPx(), vy), strokeWidth = 1.6.dp.toPx(), cap = StrokeCap.Round)
                                 }
-                                drawRoundRect(Color(0xFF0F172A), Offset(size.width + 2.5.dp.toPx(), size.height * 0.28f), Size(5.dp.toPx(), size.height * 0.44f), CornerRadius(1.5.dp.toPx()))
-                                drawRoundRect(Color(0xFF22D3EE).copy(alpha = 0.85f), Offset(size.width + 3.6.dp.toPx(), size.height * 0.36f), Size(2.8.dp.toPx(), size.height * 0.28f), CornerRadius(1.dp.toPx()))
+                                // Teal battery/voltage mini readout strip
+                                drawRoundRect(Color(0xFF0F172A), Offset(size.width + 2.5.dp.toPx(), size.height * 0.22f), Size(6.dp.toPx(), size.height * 0.56f), CornerRadius(1.5.dp.toPx()))
+                                drawRoundRect(Color(0xFF22D3EE).copy(alpha = 0.90f), Offset(size.width + 3.7.dp.toPx(), size.height * 0.34f), Size(3.6.dp.toPx(), size.height * 0.32f), CornerRadius(1.dp.toPx()))
                             }
                         }
                         .clip(screenShape)
@@ -518,24 +513,57 @@ object StudioSuggestionBar {
                     content()
                 }
             }
+            "angled_tablet" -> {
+                // Sleek brushed dark aluminum desk tablet with bright chrome chin bar
+                val outerShape = RoundedCornerShape(10.dp)
+                Box(
+                    modifier = modifier
+                        .then(cablesBehind)
+                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                        .clip(outerShape)
+                        .background(Brush.verticalGradient(listOf(Color(0xFF1E293B).copy(alpha = op), Color(0xFF090D16).copy(alpha = op))))
+                        .border(1.5.dp, Color(0xFF94A3B8).copy(alpha = 0.72f), outerShape)
+                        .drawBehind {
+                            // Chrome angled stand lip at bottom edge
+                            drawLine(Color(0xFFE2E8F0).copy(alpha = 0.75f), Offset(size.width * 0.22f, size.height - 1.4.dp.toPx()), Offset(size.width * 0.78f, size.height - 1.4.dp.toPx()), strokeWidth = 2.2.dp.toPx(), cap = StrokeCap.Round)
+                        }
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                        .drawWithContent {
+                            drawContent()
+                            if (cfg.suggestionBarSheenEnabled) drawScreenSheen(size.width, size.height, accent, scanlines = false)
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    content()
+                }
+            }
             "crt_amber" -> {
+                // Chunky gunmetal CRT terminal hood + 3 rotary knobs + mini circular touchpad radar (Collage #1 middle!)
                 val outerShape = RoundedCornerShape(10.dp)
                 val innerShape = RoundedCornerShape(8.dp)
                 Box(
                     modifier = modifier
-                        .then(cableOverlay)
+                        .then(cablesBehind)
                         .padding(horizontal = 4.dp, vertical = 1.5.dp)
                         .clip(outerShape)
                         .background(Brush.verticalGradient(listOf(Color(0xFF52525B).copy(alpha = op), Color(0xFF27272A).copy(alpha = op))))
-                        .border(1.4.dp, Color(0xFF71717A).copy(alpha = 0.78f), outerShape)
-                        .padding(start = 6.dp, end = 20.dp, top = 3.5.dp, bottom = 4.dp)
+                        .border(1.4.dp, Color(0xFF71717A).copy(alpha = 0.85f), outerShape)
+                        .padding(start = 6.dp, end = 34.dp, top = 3.5.dp, bottom = 4.dp)
                         .drawBehind {
                             if (cfg.suggestionBarBoltsEnabled) {
-                                val kx = size.width + 10.dp.toPx()
-                                listOf(size.height * 0.30f, size.height * 0.70f).forEach { ky ->
-                                    drawCircle(Color(0xFF18181B), 4.2.dp.toPx(), Offset(kx, ky))
-                                    drawCircle(Color(0xFF94A3B8), 3.0.dp.toPx(), Offset(kx, ky), style = Stroke(0.9.dp.toPx()))
-                                    drawLine(accent, Offset(kx, ky), Offset(kx + 2.dp.toPx(), ky - 1.8.dp.toPx()), strokeWidth = 1.1.dp.toPx(), cap = StrokeCap.Round)
+                                // Mini circular radar/touchpad bay
+                                val rx = size.width + 20.dp.toPx()
+                                val ry = size.height * 0.50f
+                                drawCircle(Color(0xFF18181B), 9.dp.toPx(), Offset(rx, ry))
+                                drawCircle(Color(0xFF52525B), 9.dp.toPx(), Offset(rx, ry), style = Stroke(1.dp.toPx()))
+                                drawCircle(accent.copy(alpha = 0.45f), 4.5.dp.toPx(), Offset(rx, ry), style = Stroke(0.8.dp.toPx()))
+                                // 3 vertical micro rotary knobs between CRT & radar
+                                val kx = size.width + 7.5.dp.toPx()
+                                listOf(0.22f, 0.50f, 0.78f).forEach { frac ->
+                                    val ky = size.height * frac
+                                    drawCircle(Color(0xFF18181B), 3.1.dp.toPx(), Offset(kx, ky))
+                                    drawCircle(Color(0xFF94A3B8), 2.1.dp.toPx(), Offset(kx, ky), style = Stroke(0.8.dp.toPx()))
+                                    drawLine(accent, Offset(kx, ky), Offset(kx + 1.6.dp.toPx(), ky - 1.4.dp.toPx()), strokeWidth = 1.dp.toPx(), cap = StrokeCap.Round)
                                 }
                             }
                         }
@@ -551,11 +579,120 @@ object StudioSuggestionBar {
                     content()
                 }
             }
+            "steam_bar" -> {
+                // Sleek handheld bar deck with left/right thumb grip cheeks + D-pad/button dots + Velcro side strap (Collage #3 bottom!)
+                val outerShape = RoundedCornerShape(14.dp)
+                val innerShape = RoundedCornerShape(5.dp)
+                Box(
+                    modifier = modifier
+                        .then(cablesBehind)
+                        .padding(horizontal = 4.dp, vertical = 1.5.dp)
+                        .clip(outerShape)
+                        .background(Brush.horizontalGradient(listOf(darken(chassis, 0.78f).copy(alpha = op), Color(0xFF181C24).copy(alpha = op), darken(chassis, 0.78f).copy(alpha = op))))
+                        .border(1.4.dp, chassis.copy(alpha = 0.85f), outerShape)
+                        .padding(start = 20.dp, end = 20.dp, top = 3.dp, bottom = 3.5.dp)
+                        .drawBehind {
+                            if (cfg.suggestionBarBoltsEnabled) {
+                                // Left mini D-pad cross + velcro cable band
+                                val lx = -10.dp.toPx()
+                                val ly = size.height * 0.50f
+                                drawLine(Color(0xFFCBD5E1), Offset(lx - 4.dp.toPx(), ly), Offset(lx + 4.dp.toPx(), ly), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
+                                drawLine(Color(0xFFCBD5E1), Offset(lx, ly - 4.dp.toPx()), Offset(lx, ly + 4.dp.toPx()), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
+                                // Velcro purple strap accent
+                                drawRoundRect(Color(0xFF7C3AED), Offset(-18.dp.toPx(), ly - 5.dp.toPx()), Size(3.dp.toPx(), 10.dp.toPx()), CornerRadius(1.dp.toPx()))
+                                // Right 4 micro ABXY dots
+                                val rx = size.width + 10.dp.toPx()
+                                listOf(
+                                    Offset(rx, ly - 3.6.dp.toPx()) to Color(0xFF22C55E),
+                                    Offset(rx, ly + 3.6.dp.toPx()) to Color(0xFFEF4444),
+                                    Offset(rx - 3.6.dp.toPx(), ly) to Color(0xFF3B82F6),
+                                    Offset(rx + 3.6.dp.toPx(), ly) to Color(0xFFF59E0B)
+                                ).forEach { (pt, col) -> drawCircle(col, 1.5.dp.toPx(), pt) }
+                            }
+                        }
+                        .clip(innerShape)
+                        .background(Color(0xFF06090F).copy(alpha = (op + 0.08f).coerceAtMost(0.98f)))
+                        .border(1.dp, accent.copy(alpha = 0.65f), innerShape)
+                        .drawWithContent {
+                            drawContent()
+                            if (cfg.suggestionBarSheenEnabled) drawScreenSheen(size.width, size.height, accent, scanlines = false)
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    content()
+                }
+            }
+            "oscilloscope" -> {
+                // Retro laboratory oscilloscope monitor with calibration grid + glowing sine baseline
+                val outerShape = RoundedCornerShape(6.dp)
+                val innerShape = RoundedCornerShape(5.dp)
+                Box(
+                    modifier = modifier
+                        .then(cablesBehind)
+                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                        .clip(outerShape)
+                        .background(Color(0xFF1F2937).copy(alpha = op))
+                        .border(1.4.dp, Color(0xFF475569), outerShape)
+                        .padding(3.5.dp)
+                        .clip(innerShape)
+                        .background(Color(0xFF041410).copy(alpha = (op + 0.1f).coerceAtMost(0.98f)))
+                        .border(1.1.dp, Color(0xFF10B981).copy(alpha = 0.78f), innerShape)
+                        .drawBehind {
+                            val gridCol = Color(0xFF10B981).copy(alpha = 0.16f)
+                            var x = 14.dp.toPx()
+                            while (x < size.width) {
+                                drawLine(gridCol, Offset(x, 0f), Offset(x, size.height), strokeWidth = 0.7.dp.toPx())
+                                x += 14.dp.toPx()
+                            }
+                            drawLine(gridCol, Offset(0f, size.height * 0.5f), Offset(size.width, size.height * 0.5f), strokeWidth = 0.8.dp.toPx())
+                            // Subtle glowing phosphor sine trace along bottom half
+                            val wave = Path()
+                            val steps = 42
+                            for (i in 0..steps) {
+                                val t = i / steps.toFloat()
+                                val wx = t * size.width
+                                val wy = size.height * 0.5f + sin(t * 4.0 * PI).toFloat() * size.height * 0.20f
+                                if (i == 0) wave.moveTo(wx, wy) else wave.lineTo(wx, wy)
+                            }
+                            drawPath(wave, Color(0xFF34D399).copy(alpha = 0.28f), style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round))
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    content()
+                }
+            }
+            "synth_tape" -> {
+                // Brushed gunmetal analog synth deck with twin glowing VU meter bars flanking words
+                val outerShape = RoundedCornerShape(5.dp)
+                Box(
+                    modifier = modifier
+                        .then(cablesBehind)
+                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                        .clip(outerShape)
+                        .background(Brush.verticalGradient(listOf(Color(0xFF2E3440).copy(alpha = op), Color(0xFF14181F).copy(alpha = op))))
+                        .border(1.3.dp, Color(0xFF64748B).copy(alpha = 0.85f), outerShape)
+                        .drawBehind {
+                            if (cfg.suggestionBarBoltsEnabled) {
+                                val barColors = listOf(Color(0xFF22C55E), Color(0xFF22C55E), Color(0xFFEAB308), Color(0xFFEF4444))
+                                listOf(6.dp.toPx(), size.width - 14.dp.toPx()).forEach { bx ->
+                                    barColors.forEachIndexed { idx, col ->
+                                        val by = size.height * (0.72f - idx * 0.16f)
+                                        drawRoundRect(col.copy(alpha = 0.88f), Offset(bx, by), Size(8.dp.toPx(), 2.8.dp.toPx()), CornerRadius(1.dp.toPx()))
+                                    }
+                                }
+                            }
+                        }
+                        .padding(horizontal = 18.dp, vertical = 2.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    content()
+                }
+            }
             "open_frame" -> {
                 val screenShape = RoundedCornerShape(4.dp)
                 Box(
                     modifier = modifier
-                        .then(cableOverlay)
+                        .then(cablesBehind)
                         .drawBehind {
                             drawExposedSidePorts(isLeft = true, midY = size.height * 0.50f, accent = accent)
                             drawExposedSidePorts(isLeft = false, midY = size.height * 0.50f, accent = accent)
@@ -591,7 +728,7 @@ object StudioSuggestionBar {
                 val innerShape = RoundedCornerShape(5.dp)
                 Box(
                     modifier = modifier
-                        .then(cableOverlay)
+                        .then(cablesBehind)
                         .padding(horizontal = 5.dp, vertical = 2.dp)
                         .clip(outerShape)
                         .background(Brush.verticalGradient(listOf(Color(0xFFE7DEC8).copy(alpha = op), Color(0xFFCFC2A5).copy(alpha = op))))
@@ -620,7 +757,7 @@ object StudioSuggestionBar {
                 val shape = RoundedCornerShape(3.dp)
                 Box(
                     modifier = modifier
-                        .then(cableOverlay)
+                        .then(cablesBehind)
                         .padding(horizontal = 3.dp, vertical = 2.dp)
                         .clip(shape)
                         .background(Color(0xFF0A0D12).copy(alpha = op))
@@ -634,9 +771,10 @@ object StudioSuggestionBar {
                                     Offset(pad, size.height - pad), Offset(size.width - pad, size.height - pad)
                                 ).forEach { drawBolt(it, r) }
                                 drawCircle(Color(0xFF22C55E), radius = 2.1.dp.toPx(), center = Offset(size.width - 13.dp.toPx(), size.height * 0.5f))
+                                drawCircle(Color(0xFFF59E0B), radius = 1.6.dp.toPx(), center = Offset(size.width - 18.dp.toPx(), size.height * 0.5f))
                             }
                         }
-                        .padding(horizontal = 8.dp),
+                        .padding(horizontal = 10.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     content()
@@ -646,7 +784,7 @@ object StudioSuggestionBar {
                 val shape = RoundedCornerShape(4.dp)
                 Box(
                     modifier = modifier
-                        .then(cableOverlay)
+                        .then(cablesBehind)
                         .padding(horizontal = 4.dp, vertical = 2.dp)
                         .clip(shape)
                         .background(Color(0xFF05070B).copy(alpha = op))
@@ -655,8 +793,8 @@ object StudioSuggestionBar {
                             val step = 6.dp.toPx()
                             var x = step
                             while (x < size.width) {
-                                drawCircle(accent.copy(alpha = 0.14f), radius = 1.dp.toPx(), center = Offset(x, 3.dp.toPx()))
-                                drawCircle(accent.copy(alpha = 0.14f), radius = 1.dp.toPx(), center = Offset(x, size.height - 3.dp.toPx()))
+                                drawCircle(accent.copy(alpha = 0.16f), radius = 1.dp.toPx(), center = Offset(x, 3.dp.toPx()))
+                                drawCircle(accent.copy(alpha = 0.16f), radius = 1.dp.toPx(), center = Offset(x, size.height - 3.dp.toPx()))
                                 x += step
                             }
                         },
@@ -665,7 +803,7 @@ object StudioSuggestionBar {
                     content()
                 }
             }
-            "floating_glass" -> {
+            else -> { // "floating_glass"
                 Box(
                     modifier = modifier
                         .padding(horizontal = 6.dp)
@@ -673,20 +811,6 @@ object StudioSuggestionBar {
                             val stroke = 1.6.dp.toPx()
                             drawLine(accent.copy(alpha = 0.85f), Offset(0f, size.height - stroke), Offset(size.width, size.height - stroke), strokeWidth = stroke)
                             drawLine(Color.White.copy(alpha = 0.22f), Offset(10.dp.toPx(), 1.dp.toPx()), Offset(size.width - 10.dp.toPx(), 1.dp.toPx()), strokeWidth = 0.9.dp.toPx())
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    content()
-                }
-            }
-            else -> {
-                Box(
-                    modifier = modifier
-                        .background(botTint.copy(alpha = op * 0.72f))
-                        .drawBehind {
-                            val stroke = 1.1.dp.toPx()
-                            drawLine(Color.White.copy(alpha = 0.22f), Offset(0f, stroke * 0.5f), Offset(size.width, stroke * 0.5f), strokeWidth = stroke)
-                            drawLine(accent.copy(alpha = 0.72f), Offset(0f, size.height - stroke * 0.5f), Offset(size.width, size.height - stroke * 0.5f), strokeWidth = stroke)
                         },
                     contentAlignment = Alignment.Center
                 ) {
@@ -711,16 +835,16 @@ object StudioSuggestionBar {
             "quad_monitors" -> {
                 val outerShape = RoundedCornerShape(6.dp)
                 val screenShape = RoundedCornerShape(3.dp)
-                val bezelBorder = if (isAutocorrect && cfg.suggestionBarHighlightPrimary) lighten(chassis, 0.22f) else darken(chassis, 0.76f)
+                val bezelBorder = if (isAutocorrect && cfg.suggestionBarHighlightPrimary) lighten(chassis, 0.26f) else darken(chassis, 0.76f)
                 base
-                    .padding(horizontal = slotGap.coerceAtLeast(1.8.dp), vertical = 1.5.dp)
+                    .padding(horizontal = slotGap.coerceAtLeast(2.2.dp), vertical = 1.5.dp)
                     .clip(outerShape)
                     .background(darken(chassis, 0.42f).copy(alpha = op))
-                    .padding(bottom = 2.6.dp)
+                    .padding(bottom = 2.8.dp)
                     .clip(outerShape)
-                    .background(Brush.verticalGradient(listOf(lighten(chassis, 0.14f).copy(alpha = op), chassis.copy(alpha = op))))
-                    .border(1.dp, bezelBorder, outerShape)
-                    .padding(3.dp)
+                    .background(Brush.verticalGradient(listOf(lighten(chassis, 0.16f).copy(alpha = op), chassis.copy(alpha = op))))
+                    .border(1.1.dp, bezelBorder, outerShape)
+                    .padding(3.2.dp)
                     .clip(screenShape)
                     .background(Brush.verticalGradient(listOf(Color(0xFF0A1420).copy(alpha = (op + 0.08f).coerceAtMost(0.98f)), Color(0xFF05080D).copy(alpha = (op + 0.1f).coerceAtMost(0.98f)))))
                     .border(0.9.dp, if (isAutocorrect && cfg.suggestionBarHighlightPrimary) accent.copy(alpha = 0.95f) else Color(0xFF38BDF8).copy(alpha = 0.35f), screenShape)
@@ -732,12 +856,25 @@ object StudioSuggestionBar {
                         }
                     }
             }
+            "split_visor" -> {
+                val wingShape = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomStart = 4.dp, bottomEnd = 4.dp)
+                val rim = if (isAutocorrect && cfg.suggestionBarHighlightPrimary) accent.copy(alpha = 0.96f) else Color(0xFF64748B).copy(alpha = 0.72f)
+                base
+                    .padding(horizontal = slotGap.coerceAtLeast(3.dp), vertical = 1.5.dp)
+                    .clip(wingShape)
+                    .background(Color(0xFF0A0F18).copy(alpha = op))
+                    .border(1.2.dp, rim, wingShape)
+                    .drawWithContent {
+                        drawContent()
+                        if (cfg.suggestionBarSheenEnabled) drawScreenSheen(size.width, size.height, accent, scanlines = true)
+                    }
+            }
             "dual_deck", "lattice_deck" -> {
                 val outerShape = RoundedCornerShape(5.dp)
                 val screenShape = RoundedCornerShape(3.dp)
                 val rim = if (isAutocorrect && cfg.suggestionBarHighlightPrimary) accent.copy(alpha = 0.96f) else Color.White.copy(alpha = 0.25f)
                 base
-                    .padding(horizontal = slotGap.coerceAtLeast(1.5.dp), vertical = 1.5.dp)
+                    .padding(horizontal = slotGap.coerceAtLeast(1.8.dp), vertical = 1.5.dp)
                     .clip(outerShape)
                     .background(darken(chassis, 0.55f).copy(alpha = op))
                     .padding(2.2.dp)

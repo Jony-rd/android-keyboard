@@ -184,30 +184,186 @@ object StudioBridgeCableRenderer {
             drawRealisticPlug(canvas, x2, y2, thick * plugScale, facingRight = false, angleDeg = ang, baseColor, density)
         }
 
-        if (cfg.bridgeCableTapPulse) {
-            val durationMs = cfg.bridgeCableTapSpeedMs.roundToInt().coerceIn(100, 950).toLong()
-            val elapsed = SystemClock.uptimeMillis() - pulseStartMs
-            if (elapsed in 0..durationMs) {
-                val t = elapsed / durationMs.toFloat()
-                val progress = if (pulseLeftToRight) t else (1f - t)
-                var px = x1 + dx * progress
-                var py = y1 + dy * progress
-                if (!pulsePath.isEmpty) {
-                    pathMeasure.setPath(pulsePath, false)
-                    val len = pathMeasure.length
-                    if (len > 1f && pathMeasure.getPosTan(len * progress, samplePos, null)) {
-                        px = samplePos[0]
-                        py = samplePos[1]
-                    }
-                }
-                val alpha = (1f - t * t) * (0.72f + 0.28f * glow.coerceAtMost(1f))
+        val glowStyle = cfg.bridgeCableGlowStyle
+        val glowColor = if (cfg.bridgeCableGlowUseCustomColor) cfg.bridgeCableGlowColor else baseColor
+        if (glowStyle != "off" && !pulsePath.isEmpty) {
+            pathMeasure.setPath(pulsePath, false)
+            val totalLen = pathMeasure.length
+            // Always-on ambient glow layers (fiber core / neon halo)
+            if (totalLen > 1f && (glowStyle == "fiber_core" || glowStyle == "neon_halo")) {
+                val breathe = 0.72f + 0.28f * kotlin.math.sin((SystemClock.uptimeMillis() % 2400L) / 2400.0 * 2.0 * Math.PI).toFloat()
+                val gAlpha = (0.35f + 0.55f * glow.coerceAtMost(1.2f)) * breathe
                 paint.shader = null
-                paint.style = Paint.Style.FILL
-                paint.color = withAlpha(baseColor, alpha * 0.45f)
-                canvas.drawCircle(px, py, thick * 1.15f, paint)
-                paint.color = withAlpha(0xFFFFFFFF.toInt(), alpha * 0.96f)
-                canvas.drawCircle(px, py, (thick * 0.38f).coerceAtLeast(2.2f * density), paint)
+                paint.style = Paint.Style.STROKE
+                paint.strokeCap = Paint.Cap.ROUND
+                paint.strokeJoin = Paint.Join.ROUND
+                if (glowStyle == "neon_halo") {
+                    paint.strokeWidth = thick * 2.35f
+                    paint.color = withAlpha(glowColor, (gAlpha * 0.28f).coerceAtMost(0.55f))
+                    canvas.drawPath(pulsePath, paint)
+                    paint.strokeWidth = thick * 1.45f
+                    paint.color = withAlpha(glowColor, (gAlpha * 0.48f).coerceAtMost(0.75f))
+                    canvas.drawPath(pulsePath, paint)
+                    paint.strokeWidth = (thick * 0.26f).coerceAtLeast(1.4f * density)
+                    paint.color = withAlpha(0xFFFFFFFF.toInt(), (gAlpha * 0.78f).coerceAtMost(0.95f))
+                    canvas.drawPath(pulsePath, paint)
+                } else {
+                    paint.strokeWidth = thick * 0.85f
+                    paint.color = withAlpha(glowColor, (gAlpha * 0.52f).coerceAtMost(0.75f))
+                    canvas.drawPath(pulsePath, paint)
+                    paint.strokeWidth = (thick * 0.22f).coerceAtLeast(1.2f * density)
+                    paint.color = withAlpha(0xFFFFFFFF.toInt(), (gAlpha * 0.82f).coerceAtMost(0.95f))
+                    canvas.drawPath(pulsePath, paint)
+                }
                 viewForAnim?.postInvalidateOnAnimation()
+            }
+
+            if (cfg.bridgeCableTapPulse && totalLen > 1f) {
+                val durationMs = cfg.bridgeCableTapSpeedMs.roundToInt().coerceIn(100, 950).toLong()
+                val elapsed = SystemClock.uptimeMillis() - pulseStartMs
+                if (elapsed in 0..durationMs) {
+                    val t = elapsed / durationMs.toFloat()
+                    val progress = if (pulseLeftToRight) t else (1f - t)
+                    val alpha = (1f - t * t) * (0.76f + 0.24f * glow.coerceAtMost(1f))
+                    val dir = if (pulseLeftToRight) 1f else -1f
+                    paint.shader = null
+                    when (glowStyle) {
+                        "comet_orb" -> {
+                            paint.style = Paint.Style.FILL
+                            for (i in 0..6) {
+                                val tp = (progress - dir * i * 0.036f).coerceIn(0f, 1f)
+                                if (pathMeasure.getPosTan(totalLen * tp, samplePos, null)) {
+                                    val frac = 1f - i / 7f
+                                    paint.color = withAlpha(glowColor, alpha * frac * 0.52f)
+                                    canvas.drawCircle(samplePos[0], samplePos[1], thick * (0.35f + frac * 0.85f), paint)
+                                    if (i <= 2) {
+                                        paint.color = withAlpha(0xFFFFFFFF.toInt(), alpha * frac * 0.96f)
+                                        canvas.drawCircle(samplePos[0], samplePos[1], (thick * 0.34f * frac).coerceAtLeast(1.6f * density), paint)
+                                    }
+                                }
+                            }
+                        }
+                        "plasma_bolt" -> {
+                            val segStart = (progress - 0.18f).coerceIn(0f, 1f)
+                            val segEnd = (progress + 0.18f).coerceIn(0f, 1f)
+                            altPath.reset()
+                            val steps = 10
+                            var first = true
+                            val seed = (elapsed / 28L).toInt()
+                            for (i in 0..steps) {
+                                val frac = segStart + (segEnd - segStart) * (i / steps.toFloat())
+                                if (pathMeasure.getPosTan(totalLen * frac, samplePos, scratchTan)) {
+                                    val nx = -scratchTan[1]
+                                    val ny = scratchTan[0]
+                                    val env = if (i == 0 || i == steps) 0f else 1f
+                                    val hash = (((i * 37 + seed * 17) % 11) - 5) / 5f
+                                    val jitter = hash * thick * 1.15f * env
+                                    val px = samplePos[0] + nx * jitter
+                                    val py = samplePos[1] + ny * jitter
+                                    if (first) { altPath.moveTo(px, py); first = false } else altPath.lineTo(px, py)
+                                }
+                            }
+                            paint.style = Paint.Style.STROKE
+                            paint.strokeCap = Paint.Cap.ROUND
+                            paint.strokeJoin = Paint.Join.ROUND
+                            paint.strokeWidth = thick * 1.05f
+                            paint.color = withAlpha(glowColor, alpha * 0.45f)
+                            canvas.drawPath(altPath, paint)
+                            paint.strokeWidth = (thick * 0.28f).coerceAtLeast(1.6f * density)
+                            paint.color = withAlpha(0xFFFFFFFF.toInt(), alpha * 0.98f)
+                            canvas.drawPath(altPath, paint)
+                        }
+                        "data_packets" -> {
+                            paint.style = Paint.Style.STROKE
+                            paint.strokeCap = Paint.Cap.ROUND
+                            for (pIdx in 0..2) {
+                                val head = (progress - dir * pIdx * 0.14f).coerceIn(0f, 1f)
+                                val tail = (head - dir * 0.065f).coerceIn(0f, 1f)
+                                val s0 = minOf(head, tail) * totalLen
+                                val s1 = maxOf(head, tail) * totalLen
+                                if (s1 - s0 > 1f) {
+                                    altPath.reset()
+                                    pathMeasure.getSegment(s0, s1, altPath, true)
+                                    val pAlpha = alpha * (1f - pIdx * 0.22f)
+                                    paint.strokeWidth = thick * 0.95f
+                                    paint.color = withAlpha(glowColor, pAlpha * 0.50f)
+                                    canvas.drawPath(altPath, paint)
+                                    paint.strokeWidth = (thick * 0.34f).coerceAtLeast(1.8f * density)
+                                    paint.color = withAlpha(0xFFFFFFFF.toInt(), pAlpha * 0.95f)
+                                    canvas.drawPath(altPath, paint)
+                                }
+                            }
+                        }
+                        "dual_collision" -> {
+                            paint.style = Paint.Style.FILL
+                            val pA = (t * 0.52f).coerceIn(0f, 0.52f)
+                            val pB = (1f - t * 0.52f).coerceIn(0.48f, 1f)
+                            for (pos in floatArrayOf(pA, pB)) {
+                                if (pathMeasure.getPosTan(totalLen * pos, samplePos, null)) {
+                                    paint.color = withAlpha(glowColor, alpha * 0.52f)
+                                    canvas.drawCircle(samplePos[0], samplePos[1], thick * 1.10f, paint)
+                                    paint.color = withAlpha(0xFFFFFFFF.toInt(), alpha * 0.96f)
+                                    canvas.drawCircle(samplePos[0], samplePos[1], (thick * 0.36f).coerceAtLeast(2f * density), paint)
+                                }
+                            }
+                            if (t > 0.72f && pathMeasure.getPosTan(totalLen * 0.5f, samplePos, null)) {
+                                val flash = (t - 0.72f) / 0.28f
+                                paint.color = withAlpha(glowColor, (1f - flash) * 0.72f)
+                                canvas.drawCircle(samplePos[0], samplePos[1], thick * (1.2f + flash * 1.9f), paint)
+                                paint.color = withAlpha(0xFFFFFFFF.toInt(), (1f - flash) * 0.95f)
+                                canvas.drawCircle(samplePos[0], samplePos[1], thick * (0.45f + flash * 0.6f), paint)
+                            }
+                        }
+                        "heartbeat_wave" -> {
+                            paint.style = Paint.Style.STROKE
+                            paint.strokeCap = Paint.Cap.ROUND
+                            for (waveIdx in 0..1) {
+                                val wt = ((t - waveIdx * 0.22f).coerceIn(0f, 1f))
+                                val wp = if (pulseLeftToRight) wt else (1f - wt)
+                                val wAlpha = (1f - wt * wt) * 0.92f
+                                val s0 = (wp - 0.09f).coerceIn(0f, 1f) * totalLen
+                                val s1 = (wp + 0.09f).coerceIn(0f, 1f) * totalLen
+                                if (s1 - s0 > 1f) {
+                                    altPath.reset()
+                                    pathMeasure.getSegment(s0, s1, altPath, true)
+                                    paint.strokeWidth = thick * 1.45f
+                                    paint.color = withAlpha(glowColor, wAlpha * 0.36f)
+                                    canvas.drawPath(altPath, paint)
+                                    paint.strokeWidth = (thick * 0.44f).coerceAtLeast(2f * density)
+                                    paint.color = withAlpha(0xFFFFFFFF.toInt(), wAlpha * 0.92f)
+                                    canvas.drawPath(altPath, paint)
+                                }
+                            }
+                        }
+                        "fiber_core", "neon_halo" -> {
+                            // Bright surge traveling over the continuous glowing core
+                            val s0 = (progress - 0.14f).coerceIn(0f, 1f) * totalLen
+                            val s1 = (progress + 0.14f).coerceIn(0f, 1f) * totalLen
+                            if (s1 - s0 > 1f) {
+                                altPath.reset()
+                                pathMeasure.getSegment(s0, s1, altPath, true)
+                                paint.style = Paint.Style.STROKE
+                                paint.strokeCap = Paint.Cap.ROUND
+                                paint.strokeWidth = thick * 1.65f
+                                paint.color = withAlpha(glowColor, alpha * 0.55f)
+                                canvas.drawPath(altPath, paint)
+                                paint.strokeWidth = (thick * 0.42f).coerceAtLeast(2f * density)
+                                paint.color = withAlpha(0xFFFFFFFF.toInt(), alpha * 0.98f)
+                                canvas.drawPath(altPath, paint)
+                            }
+                        }
+                        else -> { // "spark_dot"
+                            if (pathMeasure.getPosTan(totalLen * progress, samplePos, null)) {
+                                paint.style = Paint.Style.FILL
+                                paint.color = withAlpha(glowColor, alpha * 0.45f)
+                                canvas.drawCircle(samplePos[0], samplePos[1], thick * 1.15f, paint)
+                                paint.color = withAlpha(0xFFFFFFFF.toInt(), alpha * 0.96f)
+                                canvas.drawCircle(samplePos[0], samplePos[1], (thick * 0.38f).coerceAtLeast(2.2f * density), paint)
+                            }
+                        }
+                    }
+                    viewForAnim?.postInvalidateOnAnimation()
+                }
             }
         }
     }

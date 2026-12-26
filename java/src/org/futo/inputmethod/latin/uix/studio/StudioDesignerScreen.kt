@@ -1495,12 +1495,45 @@ private fun CyberdeckTab(
                         onUpdate(config.copy(bridgeCablePlugScale = it))
                     }
                 }
-                StudioSwitch("Energy spark pulse on tap", "Fires a glowing spark across the cable when you tap a key", config.bridgeCableTapPulse) {
-                    onUpdate(config.copy(bridgeCableTapPulse = it))
+                Text("Middle cable glow / signal style", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(
+                        "comet_orb" to "Comet Tail",
+                        "plasma_bolt" to "Lightning Bolt",
+                        "data_packets" to "Data Packets",
+                        "dual_collision" to "Dual Collision",
+                        "fiber_core" to "Fiber Optic Core",
+                        "heartbeat_wave" to "Heartbeat Wave",
+                        "neon_halo" to "Neon Halo",
+                        "spark_dot" to "Spark Dot",
+                        "off" to "Off"
+                    ).forEach { (id, label) ->
+                        FilterChip(
+                            selected = config.bridgeCableGlowStyle == id,
+                            onClick = { onUpdate(config.copy(bridgeCableGlowStyle = id)) },
+                            label = { Text(label, fontSize = 12.sp) }
+                        )
+                    }
                 }
-                if (config.bridgeCableTapPulse) {
-                    StudioSlider("Spark travel speed", "${config.bridgeCableTapSpeedMs.roundToInt()} ms", config.bridgeCableTapSpeedMs, 100f..950f) {
-                        onUpdate(config.copy(bridgeCableTapSpeedMs = it))
+                if (config.bridgeCableGlowStyle != "off") {
+                    StudioSwitch("Custom signal glow color", "Pick a separate glow color from the cable itself", config.bridgeCableGlowUseCustomColor) {
+                        onUpdate(config.copy(bridgeCableGlowUseCustomColor = it))
+                    }
+                    if (config.bridgeCableGlowUseCustomColor) {
+                        ColorSwatchRow("Signal glow color", config.bridgeCableGlowColor) {
+                            onUpdate(config.copy(bridgeCableGlowColor = it))
+                        }
+                    }
+                    StudioSwitch("Pulse signal on keypress", "Fires the selected glow animation across the bridge cable when you tap", config.bridgeCableTapPulse) {
+                        onUpdate(config.copy(bridgeCableTapPulse = it))
+                    }
+                    if (config.bridgeCableTapPulse) {
+                        StudioSlider("Signal travel speed", "${config.bridgeCableTapSpeedMs.roundToInt()} ms", config.bridgeCableTapSpeedMs, 100f..950f) {
+                            onUpdate(config.copy(bridgeCableTapSpeedMs = it))
+                        }
                     }
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

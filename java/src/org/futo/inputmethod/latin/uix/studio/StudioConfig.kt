@@ -167,6 +167,10 @@ data class StudioDesignConfig(
     val bridgeCablePlugScale: Float = 1.0f,
     val bridgeCableLayer: String = "front", // "front" or "behind_keys"
     val bridgeCableTapSpeedMs: Float = 360.0f,
+    // Middle cable energy/glow signal style ("comet_orb", "plasma_bolt", "data_packets", "dual_collision", "fiber_core", "heartbeat_wave", "neon_halo", "spark_dot", "off")
+    val bridgeCableGlowStyle: String = "comet_orb",
+    val bridgeCableGlowUseCustomColor: Boolean = false,
+    val bridgeCableGlowColor: Int = 0xFF22D3EE.toInt(),
 
     // Interactive Center Trackpad Divider (drag to move cursor + live thumb glow!)
     val trackpadEnabled: Boolean = true,
