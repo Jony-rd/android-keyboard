@@ -316,6 +316,11 @@ data class StudioDesignConfig(
     val suggestionBarScreenScanlines: Boolean = true,
     val suggestionBarScreenGlow: Float = 0.48f,
     val suggestionBarScreenGlare: Boolean = true,
+    // Protruding 3D monitor hardware (top knobs, carry handle, antennas, dongles, rig wires, curved pods)
+    val suggestionBarHeadroomDp: Float = 8.0f,
+    val suggestionBarCurveDeg: Float = 10.0f,
+    val suggestionBarRigWires: Boolean = true,
+    val suggestionBarTopAddon: String = "auto", // "auto", "knobs", "handle", "antennas", "dongles", "none"
     // Add/remove-able multi-cable braided coils anywhere on the keyboard canvas
     val customCablesEnabled: Boolean = true,
     val customCables: List<CustomCableItem> = defaultCustomCables(),
@@ -408,6 +413,8 @@ data class StudioDesignConfig(
         suggestionBarTiltDeg = suggestionBarTiltDeg.coerceIn(0f, 38f),
         suggestionBarScreenBrightness = suggestionBarScreenBrightness.coerceIn(0.25f, 1.4f),
         suggestionBarScreenGlow = suggestionBarScreenGlow.coerceIn(0f, 1f),
+        suggestionBarHeadroomDp = suggestionBarHeadroomDp.coerceIn(0f, 18f),
+        suggestionBarCurveDeg = suggestionBarCurveDeg.coerceIn(0f, 24f),
         suggestionBarCableThicknessDp = suggestionBarCableThicknessDp.coerceIn(1.5f, 6.5f),
         suggestionBarCableSagDp = suggestionBarCableSagDp.coerceIn(-8f, 24f),
         suggestionBarCableCoilCount = suggestionBarCableCoilCount.coerceIn(4, 18),

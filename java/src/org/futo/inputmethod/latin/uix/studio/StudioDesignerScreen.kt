@@ -1832,7 +1832,7 @@ private fun TopBarTab(config: StudioDesignConfig, onUpdate: (StudioDesignConfig)
         color = Color(0xFF0A0D12),
         shape = RoundedCornerShape(12.dp)
     ) {
-        Column(modifier = Modifier.padding(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             StudioTopBarConsole.PreviewBar(
                 cfg = config,
                 modifier = Modifier
@@ -1856,22 +1856,30 @@ private fun TopBarTab(config: StudioDesignConfig, onUpdate: (StudioDesignConfig)
         shape = RoundedCornerShape(14.dp)
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Monitor Displays (Suggestion Row)", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            Text("Monitor Displays — 10 Cyberdeck Rigs", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
             Text(
-                "Pick a real cyberdeck monitor housing (quad rig, ultrawide visor, retro CRT, open-frame Pi + USB ports, cream deck, or hex lattice) with attachable cables.",
+                "Modeled after real cyberdeck builds: orange quad rig with overhead wires, CRT with top knobs, ultrawide wedge, Pi exposed-port wing, sticker deck, acrylic + top plugs, hex truss handle case, wood dual deck & handheld harness!",
                 fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                StudioSuggestionBar.styles.forEach { (id, label) ->
-                    FilterChip(
-                        selected = config.suggestionBarStyle == id,
-                        onClick = { onUpdate(config.copy(suggestionBarStyle = id)) },
-                        label = { Text(label, fontSize = 12.sp) }
-                    )
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                StudioSuggestionBar.styles.chunked(2).forEach { pair ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        pair.forEach { (id, label) ->
+                            val isSelected = config.suggestionBarStyle == id ||
+                                (id == "crt_top_knobs" && config.suggestionBarStyle == "crt_amber")
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = { onUpdate(config.copy(suggestionBarStyle = id)) },
+                                label = { Text(label, fontSize = 12.sp, maxLines = 1) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    }
                 }
             }
 
@@ -1905,8 +1913,32 @@ private fun TopBarTab(config: StudioDesignConfig, onUpdate: (StudioDesignConfig)
             ) { onUpdate(config.copy(suggestionBarFullWidth = it)) }
 
             if (config.suggestionBarStyle != "classic") {
+                Text("Top hardware sticking out", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    StudioSuggestionBar.topAddons.forEach { (id, label) ->
+                        FilterChip(
+                            selected = config.suggestionBarTopAddon == id,
+                            onClick = { onUpdate(config.copy(suggestionBarTopAddon = id)) },
+                            label = { Text(label, fontSize = 12.sp) }
+                        )
+                    }
+                }
+                StudioSwitch(
+                    "Built-in monitor rig wires",
+                    "Shows overhead jumper wires, side port pigtails, and hanging monitor harnesses",
+                    config.suggestionBarRigWires
+                ) { onUpdate(config.copy(suggestionBarRigWires = it)) }
+                StudioSlider("Top headroom (room for knobs/wires)", "${config.suggestionBarHeadroomDp.roundToInt()} dp", config.suggestionBarHeadroomDp, 0f..18f) {
+                    onUpdate(config.copy(suggestionBarHeadroomDp = it))
+                }
                 StudioSlider("3D Tilt Angle (leans monitor back!)", "${config.suggestionBarTiltDeg.roundToInt()}°", config.suggestionBarTiltDeg, 0f..38f) {
                     onUpdate(config.copy(suggestionBarTiltDeg = it))
+                }
+                StudioSlider("3D Cockpit Curve (angles outer pods)", "${config.suggestionBarCurveDeg.roundToInt()}°", config.suggestionBarCurveDeg, 0f..24f) {
+                    onUpdate(config.copy(suggestionBarCurveDeg = it))
                 }
                 StudioSlider("Display height", "${config.suggestionBarHeightDp.roundToInt()} dp", config.suggestionBarHeightDp, 34f..68f) {
                     onUpdate(config.copy(suggestionBarHeightDp = it))

@@ -73,6 +73,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawscope.Fill
@@ -309,7 +310,7 @@ fun TextStyle.withCustomFont(orDefault: FontFamily? = null): TextStyle {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun RowScope.SuggestionItem(words: SuggestedWords, idx: Int, isPrimary: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, forcePrimary: Boolean, isEmoji: Boolean) {
+fun RowScope.SuggestionItem(words: SuggestedWords, idx: Int, isPrimary: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, forcePrimary: Boolean, isEmoji: Boolean, slotIndex: Int = 0, totalSlots: Int = 1) {
     val wordInfo = words.getInfoOrNull(idx)
     val isVerbatim = wordInfo?.kind == KIND_TYPED
     val isCapsLocked = StudioConfigStore.isCapsLocked.collectAsState().value
@@ -370,7 +371,9 @@ fun RowScope.SuggestionItem(words: SuggestedWords, idx: Int, isPrimary: Boolean,
                 .weight(1.0f)
                 .fillMaxHeight(),
             sCfg,
-            isAutocorrect
+            isAutocorrect,
+            slotIndex,
+            totalSlots
         )
             .combinedClickable(
                 enabled = word != null,
@@ -535,7 +538,7 @@ fun RowScope.SuggestionItems(words: SuggestedWords, onClick: (i: Int) -> Unit, o
         swipeTailRemovePrimarySuggestion = useDataStoreValue(DisplayTop4Setting)
     )
 
-    val suggestionItem = @Composable { suggestion: SuggestedWordInfo? ->
+    val suggestionItem = @Composable { suggestion: SuggestedWordInfo?, slotIdx: Int, totalCount: Int ->
         if(suggestion != null) {
             val idx = words.indexOf(suggestion)
             SuggestionItem(
@@ -545,7 +548,9 @@ fun RowScope.SuggestionItems(words: SuggestedWords, onClick: (i: Int) -> Unit, o
                 forcePrimary = suggestion == layout.swipePrimaryElement,
                 onClick = { onClick(idx) },
                 onLongClick = { onLongClick(idx) },
-                isEmoji = suggestion in layout.emojiMatches
+                isEmoji = suggestion in layout.emojiMatches,
+                slotIndex = slotIdx,
+                totalSlots = totalCount
             )
         } else {
             Spacer(Modifier.weight(1.0f))
@@ -597,10 +602,11 @@ fun RowScope.SuggestionItems(words: SuggestedWords, onClick: (i: Int) -> Unit, o
         }
     }
 
+    val visibleSlotCount = slots.takeWhile { it != null }.size.coerceAtLeast(1)
     for((i, slot) in slots.withIndex()) {
         if(slot == null) break
         if(i > 0) SuggestionSeparator()
-        suggestionItem(slot)
+        suggestionItem(slot, i, visibleSlotCount)
     }
 }
 
@@ -984,12 +990,13 @@ fun ActionBar(
     val barStudioCfg = StudioConfigStore.state.collectAsState().value
     val topRowHeight = barStudioCfg.topBarHeightDp.coerceIn(36f, 68f).dp
     val sugBarHeight = if (barStudioCfg.suggestionBarStyle == "classic") ActionBarHeight else barStudioCfg.suggestionBarHeightDp.coerceIn(34f, 68f).dp
+    val sugHeadroom = if (barStudioCfg.suggestionBarStyle == "classic") 0.dp else barStudioCfg.suggestionBarHeadroomDp.coerceIn(0f, 18f).dp
     val sugBottomGap = barStudioCfg.suggestionBarBottomGapDp.coerceIn(0f, 24f).dp
     val totalColHeight = when {
         needToUseExpandableSuggestionUi && useDoubleHeight -> topRowHeight
         needToUseExpandableSuggestionUi -> 0.dp
-        useDoubleHeight -> topRowHeight + sugBarHeight + sugBottomGap
-        else -> sugBarHeight + sugBottomGap
+        useDoubleHeight -> topRowHeight + sugHeadroom + sugBarHeight + sugBottomGap
+        else -> sugHeadroom + sugBarHeight + sugBottomGap
     }
 
     Column(Modifier
@@ -1013,11 +1020,13 @@ fun ActionBar(
 
         if(needToUseExpandableSuggestionUi) return@Column
         ActionSep()
-        Surface(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(sugBarHeight),
-            color = if (barStudioCfg.suggestionBarStyle == "classic") actionBarColor() else Color.Transparent
+                .height(sugHeadroom + sugBarHeight)
+                .padding(top = sugHeadroom)
+                .graphicsLayer { clip = false }
+                .let { if (barStudioCfg.suggestionBarStyle == "classic") it.background(actionBarColor()) else it }
         ) {
             StudioSuggestionBar.BarContainer(
                 cfg = barStudioCfg,
