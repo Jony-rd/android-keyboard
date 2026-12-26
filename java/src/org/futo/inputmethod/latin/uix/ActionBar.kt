@@ -141,6 +141,7 @@ import org.futo.inputmethod.latin.uix.theme.emojiNeedsCompat
 import org.futo.inputmethod.latin.uix.theme.presets.DefaultDarkScheme
 import org.futo.inputmethod.latin.uix.theme.presets.DynamicDarkTheme
 import org.futo.inputmethod.latin.uix.theme.presets.DynamicLightTheme
+import java.util.Locale
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -311,7 +312,10 @@ fun TextStyle.withCustomFont(orDefault: FontFamily? = null): TextStyle {
 fun RowScope.SuggestionItem(words: SuggestedWords, idx: Int, isPrimary: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, forcePrimary: Boolean, isEmoji: Boolean) {
     val wordInfo = words.getInfoOrNull(idx)
     val isVerbatim = wordInfo?.kind == KIND_TYPED
-    val word = wordInfo?.mWord
+    val isCapsLocked = StudioConfigStore.isCapsLocked.collectAsState().value
+    val forceAllCaps = isCapsLocked || shouldForceAllCapsSuggestions(words)
+    val rawWord = wordInfo?.mWord
+    val word = if (rawWord != null && !isEmoji && forceAllCaps) rawWord.uppercase(Locale.getDefault()) else rawWord
 
     val isAutocorrect = forcePrimary || (isPrimary && words.mWillAutoCorrect)
 
@@ -391,9 +395,34 @@ fun RowScope.SuggestionItem(words: SuggestedWords, idx: Int, isPrimary: Boolean,
     }
 }
 
+private fun shouldForceAllCapsSuggestions(words: SuggestedWords?): Boolean {
+    if (words == null) return false
+    val typed = words.mTypedWordInfo?.mWord ?: return false
+    val letters = typed.filter { it.isLetter() }
+    return letters.length >= 2 && letters.all { it.isUpperCase() }
+}
+
+private fun maybeUppercaseSuggestion(info: SuggestedWordInfo?, forceCaps: Boolean): SuggestedWordInfo? {
+    if (info == null || !forceCaps || info.kind == KIND_EMOJI_SUGGESTION) return info
+    val orig = info.mWord ?: return info
+    val up = orig.uppercase(Locale.getDefault())
+    if (up == orig) return info
+    return SuggestedWordInfo(
+        up,
+        info.mPrevWordsContext,
+        info.mScore,
+        info.mKindAndFlags,
+        info.mSourceDict,
+        info.mIndexOfTouchPointOfSecondWord,
+        info.mAutoCommitFirstWordConfidence,
+        info.mCandidateIndex,
+        info.mCandidateDescription
+    )
+}
+
 @Composable fun RowScope.SuggestionSeparator() {
     val sCfg = StudioConfigStore.state.collectAsState().value
-    if (sCfg.suggestionBarStyle in listOf("word_pods", "quad_monitors", "dual_deck")) return
+    if (StudioSuggestionBar.isMultiPod(sCfg.suggestionBarStyle)) return
     Box(
         modifier = Modifier
             .fillMaxHeight(0.66f)
@@ -703,7 +732,7 @@ fun ActionItems(onSelect: (Action) -> Unit, onLongSelect: (Action) -> Unit) {
                 if (useEvenSpread) {
                     Row(
                         modifier = Modifier.fillMaxSize(),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(studioCfg.topBarKeyGapDp.coerceIn(0f, 10f).dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         allRowActions.forEachIndexed { idx, act ->
@@ -954,12 +983,13 @@ fun ActionBar(
     val useDoubleHeight = isActionsExpanded && oldActionBar.value == false
     val barStudioCfg = StudioConfigStore.state.collectAsState().value
     val topRowHeight = barStudioCfg.topBarHeightDp.coerceIn(36f, 68f).dp
-    val sugBarHeight = if (barStudioCfg.suggestionBarStyle == "classic") ActionBarHeight else barStudioCfg.suggestionBarHeightDp.coerceIn(34f, 58f).dp
+    val sugBarHeight = if (barStudioCfg.suggestionBarStyle == "classic") ActionBarHeight else barStudioCfg.suggestionBarHeightDp.coerceIn(34f, 66f).dp
+    val sugBottomGap = barStudioCfg.suggestionBarBottomGapDp.coerceIn(0f, 24f).dp
     val totalColHeight = when {
         needToUseExpandableSuggestionUi && useDoubleHeight -> topRowHeight
         needToUseExpandableSuggestionUi -> 0.dp
-        useDoubleHeight -> topRowHeight + sugBarHeight
-        else -> sugBarHeight
+        useDoubleHeight -> topRowHeight + sugBarHeight + sugBottomGap
+        else -> sugBarHeight + sugBottomGap
     }
 
     Column(Modifier
@@ -986,7 +1016,7 @@ fun ActionBar(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1.0f),
+                .height(sugBarHeight),
             color = if (barStudioCfg.suggestionBarStyle == "classic") actionBarColor() else Color.Transparent
         ) {
             StudioSuggestionBar.BarContainer(
@@ -1030,8 +1060,9 @@ fun ActionBar(
                             SuggestionItems(
                                 words,
                                 onClick = {
+                                    val forceCaps = StudioConfigStore.isCapsLocked.value || shouldForceAllCapsSuggestions(words)
                                     suggestionStripListener.pickSuggestionManually(
-                                        words.getInfo(it)
+                                        maybeUppercaseSuggestion(words.getInfo(it), forceCaps)
                                     )
                                     keyboardManagerForAction?.performHapticAndAudioFeedback(
                                         Constants.CODE_TAB,
@@ -1056,6 +1087,9 @@ fun ActionBar(
             }
         }
 
+        if (sugBottomGap > 0.dp) {
+            Spacer(modifier = Modifier.height(sugBottomGap))
+        }
         if (barStudioCfg.suggestionBarStyle == "classic") {
             ActionSep(true)
         }
@@ -1206,7 +1240,8 @@ class ExampleListener : SuggestionStripViewListener {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CandidateItem(modifier: Modifier, it: SuggestedWordInfo, listener: SuggestionStripViewListener, width: Dp, last: Boolean = false) {
-    val word = it.mWord
+    val isCapsLocked = StudioConfigStore.isCapsLocked.collectAsState().value
+    val word = if (isCapsLocked && it.kind != KIND_EMOJI_SUGGESTION) it.mWord?.uppercase(Locale.getDefault()) else it.mWord
     val description = it.mCandidateDescription
     val color = LocalKeyboardScheme.current.onSurface
     val textStyle =
@@ -1220,7 +1255,7 @@ private fun CandidateItem(modifier: Modifier, it: SuggestedWordInfo, listener: S
                 enabled = word != null,
                 onClick = {
                     listener.pickSuggestionManually(
-                        it
+                        maybeUppercaseSuggestion(it, isCapsLocked)
                     )
                 },
                 onLongClick = {
