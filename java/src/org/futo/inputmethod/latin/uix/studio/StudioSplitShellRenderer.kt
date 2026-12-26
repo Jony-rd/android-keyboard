@@ -253,6 +253,11 @@ object StudioSplitShellRenderer {
         return buildRoundedPolygonPath(cleanPts, cornerPx) to screws
     }
 
+    private fun computeOuterSnap(values: List<Float>, isMin: Boolean): Float {
+        if (values.isEmpty()) return 0f
+        return if (isMin) values.minOrNull() ?: 0f else values.maxOrNull() ?: 0f
+    }
+
     private var cachedShellKbId: Int = 0
     private var cachedShellSig: Int = 0
     private var cachedShellGeom: ShellGeometry? = null
