@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.RectF
 import android.inputmethodservice.InputMethodService
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
@@ -14,11 +15,11 @@ import org.futo.inputmethod.keyboard.KeyboardActionListener
 import kotlin.math.abs
 
 /**
- * Turns the skinny empty center gap of a split keyboard into a precision 2D cursor trackpad!
- * - Strictly confined inside the empty center gap (hitPad = 0dp, never steals taps from either 'g' key!).
- * - Slide left/right to glide the cursor character-by-character.
- * - Slide up/down to jump across lines (properly unwraps ContextWrapper -> InputMethodService!).
- * - Lights up right underneath your thumb while dragging.
+ * Reliable 2D cursor trackpad positioned inside the split gap OR anywhere the user shifts it
+ * via manual horizontal/vertical offsets (trackpadOffsetXDp / trackpadOffsetYDp).
+ * - Slide left/right to move cursor character-by-character.
+ * - Slide up/down to move cursor across lines.
+ * - Crisp high-visibility glowing crosshair ring while sliding so you never lose track.
  */
 object StudioTrackpadController {
     private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -54,6 +55,26 @@ object StudioTrackpadController {
         return null
     }
 
+    /** Computes the exact screen-space hit rect for the trackpad (shared by touch AND renderer!). */
+    fun computeTrackpadBounds(
+        keyboard: Keyboard,
+        padLeft: Float,
+        padTop: Float,
+        cfg: StudioDesignConfig,
+        density: Float
+    ): RectF? {
+        val gap = StudioSplitDividerRenderer.findSplitGapBounds(keyboard, density) ?: return null
+        val cx = gap.centerX() + padLeft + cfg.trackpadOffsetXDp * density
+        val cy = gap.centerY() + padTop + cfg.trackpadOffsetYDp * density
+        val halfW = (cfg.trackpadWidthDp.coerceIn(12f, 52f) * density) * 0.5f
+        val halfH = if (cfg.trackpadStyle == "trackpad_orb") {
+            maxOf(halfW * 1.15f, 18f * density)
+        } else {
+            ((gap.height() * 0.5f) - 4f * density).coerceAtLeast(24f * density)
+        }
+        return RectF(cx - halfW, cy - halfH, cx + halfW, cy + halfH)
+    }
+
     @JvmStatic
     fun handleTouchEvent(
         view: View,
@@ -69,19 +90,16 @@ object StudioTrackpadController {
         val action = event.actionMasked
 
         if (action == MotionEvent.ACTION_DOWN) {
-            val gap = StudioSplitDividerRenderer.findSplitGapBounds(keyboard, density) ?: return false
-            val padLeft = view.paddingLeft.toFloat()
-            val padTop = view.paddingTop.toFloat()
-            // Strictly skinny inside the empty gap — ZERO spill over onto left/right 'g' keys!
-            val innerInset = (1.5f * density).coerceAtMost((gap.width() * 0.14f))
-            val left = gap.left + padLeft + innerInset
-            val right = gap.right + padLeft - innerInset
-            if (right <= left) return false
-            val top = gap.top + padTop
-            val bottom = gap.bottom + padTop
+            val hit = computeTrackpadBounds(
+                keyboard,
+                view.paddingLeft.toFloat(),
+                view.paddingTop.toFloat(),
+                cfg,
+                density
+            ) ?: return false
             val tx = event.x
             val ty = event.y
-            if (tx in left..right && ty in top..bottom) {
+            if (tx in hit.left..hit.right && ty in hit.top..hit.bottom) {
                 activePointerId = event.getPointerId(0)
                 lastX = tx
                 lastY = ty
@@ -118,8 +136,8 @@ object StudioTrackpadController {
                 touchY = ty
 
                 val sens = cfg.trackpadSensitivity.coerceIn(0.4f, 2.5f)
-                val stepX = (14f * density) / sens
-                val stepY = (20f * density) / sens
+                val stepX = (12f * density) / sens
+                val stepY = (18f * density) / sens
                 accumX += dx
                 accumY += dy
 
@@ -190,11 +208,16 @@ object StudioTrackpadController {
         if (glow <= 0.02f) return
         val accent = cfg.splitShellLeftColor
         glowPaint.style = Paint.Style.FILL
-        glowPaint.color = withAlpha(accent, 0.24f * glow)
-        canvas.drawCircle(touchX, touchY, 18f * density, glowPaint)
-        glowPaint.color = withAlpha(accent, 0.50f * glow)
-        canvas.drawCircle(touchX, touchY, 8.5f * density, glowPaint)
-        glowPaint.color = withAlpha(0xFFFFFFFF.toInt(), 0.92f)
-        canvas.drawCircle(touchX, touchY, 3.6f * density, glowPaint)
+        glowPaint.color = withAlpha(accent, 0.28f * glow)
+        canvas.drawCircle(touchX, touchY, 22f * density, glowPaint)
+        glowPaint.color = withAlpha(accent, 0.56f * glow)
+        canvas.drawCircle(touchX, touchY, 10f * density, glowPaint)
+        glowPaint.style = Paint.Style.STROKE
+        glowPaint.strokeWidth = 1.6f * density
+        glowPaint.color = withAlpha(0xFFFFFFFF.toInt(), 0.94f)
+        canvas.drawCircle(touchX, touchY, 12.5f * density, glowPaint)
+        glowPaint.style = Paint.Style.FILL
+        glowPaint.color = withAlpha(0xFFFFFFFF.toInt(), 0.98f)
+        canvas.drawCircle(touchX, touchY, 4.0f * density, glowPaint)
     }
 }

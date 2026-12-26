@@ -174,89 +174,83 @@ object StudioSplitShellRenderer {
     }
 
     private fun buildLeftShellPolygon(rows: List<RowSpan>, cornerPx: Float): Pair<Path, List<Pt>> {
-        val topOuter = rows.first().outer
         val pts = mutableListOf<Pt>()
-        // Top-left outer edge down to top inner corner
-        pts.add(Pt(topOuter, rows.first().top))
-        pts.add(Pt(rows.first().inner, rows.first().top))
-        // Walk down the exact staircase inner edge of the left block
+        val first = rows.first()
+        val last = rows.last()
+        // Top edge left -> right
+        pts.add(Pt(first.outer, first.top))
+        pts.add(Pt(first.inner, first.top))
+        // Inner staircase edge top -> bottom (hugs EVERY key cleanly, including duplicate 'Y'!)
         for (i in 0 until rows.size - 1) {
             val curr = rows[i]
             val next = rows[i + 1]
             val stepY = (curr.bottom + next.top) * 0.5f
-            if (abs(curr.inner - next.inner) > 1.0f) {
+            if (abs(curr.inner - next.inner) > 0.8f) {
                 pts.add(Pt(curr.inner, stepY))
                 pts.add(Pt(next.inner, stepY))
             }
         }
-        val last = rows.last()
+        // Bottom edge right -> left
         pts.add(Pt(last.inner, last.bottom))
-        // Walk back up the outer edge (keeps edge flush & crisp even if Shift/Delete steps out)
-        for (i in rows.size - 1 downTo 1) {
-            val curr = rows[i]
-            val prev = rows[i - 1]
-            if (abs(curr.outer - prev.outer) > 2.0f) {
-                val stepY = (curr.top + prev.bottom) * 0.5f
-                pts.add(Pt(curr.outer, curr.bottom))
-                pts.add(Pt(curr.outer, stepY))
-                pts.add(Pt(prev.outer, stepY))
-            } else if (i == rows.size - 1) {
-                pts.add(Pt(curr.outer, curr.bottom))
-            }
-        }
-        if (pts.last().x != topOuter) {
-            pts.add(Pt(topOuter, last.bottom))
-        }
-        val screws = listOf(
-            Pt(topOuter + 6f, rows.first().top + 6f),
-            Pt(rows.first().inner - 6f, rows.first().top + 6f),
-            Pt(last.outer + 6f, last.bottom - 6f),
-            Pt(last.inner - 6f, last.bottom - 6f)
-        )
-        return buildRoundedPolygonPath(pts, cornerPx) to screws
-    }
-
-    private fun buildRightShellPolygon(rows: List<RowSpan>, cornerPx: Float): Pair<Path, List<Pt>> {
-        val topOuter = rows.first().outer
-        val pts = mutableListOf<Pt>()
-        // Top inner corner across to top-right outer edge
-        pts.add(Pt(rows.first().inner, rows.first().top))
-        pts.add(Pt(topOuter, rows.first().top))
-        // Walk down the outer edge
-        for (i in 0 until rows.size - 1) {
-            val curr = rows[i]
-            val next = rows[i + 1]
-            if (abs(curr.outer - next.outer) > 2.0f) {
-                val stepY = (curr.bottom + next.top) * 0.5f
-                pts.add(Pt(curr.outer, stepY))
-                pts.add(Pt(next.outer, stepY))
-            }
-        }
-        val last = rows.last()
         pts.add(Pt(last.outer, last.bottom))
-        pts.add(Pt(last.inner, last.bottom))
-        // Walk up the exact staircase inner edge of the right block
+        // Outer edge bottom -> top (wraps Shift, ?123, and ^ cleanly!)
         for (i in rows.size - 1 downTo 1) {
             val curr = rows[i]
             val prev = rows[i - 1]
             val stepY = (curr.top + prev.bottom) * 0.5f
-            if (abs(curr.inner - prev.inner) > 1.0f) {
+            if (abs(curr.outer - prev.outer) > 0.8f) {
+                pts.add(Pt(curr.outer, stepY))
+                pts.add(Pt(prev.outer, stepY))
+            }
+        }
+        val cleanPts = simplifyOrthogonal(pts)
+        val screws = listOf(
+            Pt(first.outer + 6f, first.top + 6f),
+            Pt(first.inner - 6f, first.top + 6f),
+            Pt(last.outer + 6f, last.bottom - 6f),
+            Pt(last.inner - 6f, last.bottom - 6f)
+        )
+        return buildRoundedPolygonPath(cleanPts, cornerPx) to screws
+    }
+
+    private fun buildRightShellPolygon(rows: List<RowSpan>, cornerPx: Float): Pair<Path, List<Pt>> {
+        val pts = mutableListOf<Pt>()
+        val first = rows.first()
+        val last = rows.last()
+        // Top edge inner -> outer
+        pts.add(Pt(first.inner, first.top))
+        pts.add(Pt(first.outer, first.top))
+        // Outer edge top -> bottom (cleanly wraps p, l, Backspace, Enter, and bottom > arrow!)
+        for (i in 0 until rows.size - 1) {
+            val curr = rows[i]
+            val next = rows[i + 1]
+            val stepY = (curr.bottom + next.top) * 0.5f
+            if (abs(curr.outer - next.outer) > 0.8f) {
+                pts.add(Pt(curr.outer, stepY))
+                pts.add(Pt(next.outer, stepY))
+            }
+        }
+        // Bottom edge outer -> inner
+        pts.add(Pt(last.outer, last.bottom))
+        pts.add(Pt(last.inner, last.bottom))
+        // Inner staircase edge bottom -> top
+        for (i in rows.size - 1 downTo 1) {
+            val curr = rows[i]
+            val prev = rows[i - 1]
+            val stepY = (curr.top + prev.bottom) * 0.5f
+            if (abs(curr.inner - prev.inner) > 0.8f) {
                 pts.add(Pt(curr.inner, stepY))
                 pts.add(Pt(prev.inner, stepY))
             }
         }
+        val cleanPts = simplifyOrthogonal(pts)
         val screws = listOf(
-            Pt(rows.first().inner + 6f, rows.first().top + 6f),
-            Pt(topOuter - 6f, rows.first().top + 6f),
+            Pt(first.inner + 6f, first.top + 6f),
+            Pt(first.outer - 6f, first.top + 6f),
             Pt(last.inner + 6f, last.bottom - 6f),
             Pt(last.outer - 6f, last.bottom - 6f)
         )
-        return buildRoundedPolygonPath(pts, cornerPx) to screws
-    }
-
-    private fun computeOuterSnap(values: List<Float>, isMin: Boolean): Float {
-        if (values.isEmpty()) return 0f
-        return if (isMin) values.minOrNull() ?: 0f else values.maxOrNull() ?: 0f
+        return buildRoundedPolygonPath(cleanPts, cornerPx) to screws
     }
 
     private var cachedShellKbId: Int = 0
@@ -283,6 +277,9 @@ object StudioSplitShellRenderer {
         sig = sig * 31 + (if (cfg.splitShellIncludeBottom) 2 else 0)
         sig = sig * 31 + (if (cfg.splitBottomRow) 4 else 0)
         sig = sig * 31 + (if (cfg.splitArrowRow) 8 else 0)
+        sig = sig * 31 + (if (cfg.splitDuplicateY) 16 else 0)
+        sig = sig * 31 + (cfg.splitSpacebarStickOutDp * 10f).toInt()
+        sig = sig * 31 + (cfg.splitSideMarginDp * 10f).toInt()
         if (kbId == cachedShellKbId && sig == cachedShellSig && cachedShellGeom != null) {
             return cachedShellGeom
         }
@@ -314,50 +311,67 @@ object StudioSplitShellRenderer {
         val sortedBuckets = rowBuckets.entries.sortedBy { it.key }
         if (sortedBuckets.isEmpty()) return null
 
-        val padPx = (cfg.splitShellPaddingDp * density).coerceIn(1f * density, 10f * density)
+        val padPx = (cfg.splitShellPaddingDp * density).coerceIn(1f * density, 12f * density)
         val depthPx = (cfg.splitShellDepthDp * density).coerceIn(0f, 12f * density)
         val rimHalf = (cfg.splitShellRimWidthDp * density) * 0.5f
-        val safeX = (rimHalf + 0.8f * density).coerceAtLeast(1.0f)
-        val safeTop = (rimHalf + 0.8f * density).coerceAtLeast(1.0f)
+        val safeX = (rimHalf + 0.6f * density).coerceAtLeast(0.8f)
+        val safeTop = (rimHalf + 0.6f * density).coerceAtLeast(0.8f)
         val maxOccX = (occW - safeX).coerceAtLeast(safeX + 20f)
         val maxOccY = (keyboard.mOccupiedHeight - depthPx - 0.5f * density).coerceAtLeast(safeTop + 20f)
 
+        // Helper: find the TRUE split gap between left & right keys in a row (even when Left 'Y' pushes past midX!)
+        fun partitionRowByGap(rk: List<Key>): Pair<List<Key>, List<Key>>? {
+            if (rk.size < 2) return null
+            val sorted = rk.sortedBy { it.x }
+            var bestIdx = -1
+            var bestGap = -1f
+            for (i in 0 until sorted.size - 1) {
+                val leftEnd = (sorted[i].drawX + sorted[i].drawWidth).toFloat()
+                val rightStart = sorted[i + 1].drawX.toFloat()
+                val gapCenter = (leftEnd + rightStart) * 0.5f
+                if (gapCenter in (occW * 0.28f)..(occW * 0.72f)) {
+                    val gapW = rightStart - leftEnd
+                    if (gapW > bestGap) {
+                        bestGap = gapW
+                        bestIdx = i
+                    }
+                }
+            }
+            if (bestIdx < 0 || bestGap < 4.5f * density) return null
+            return sorted.subList(0, bestIdx + 1) to sorted.subList(bestIdx + 1, sorted.size)
+        }
+
         val tol = 3f * density
-        val leftRowsRaw = mutableListOf<RowSpan>()
-        val rightRowsRaw = mutableListOf<RowSpan>()
-        val leftKeys = mutableListOf<Key>()
-        val rightKeys = mutableListOf<Key>()
         var hasCenterGap = keyboard.mId.mIsSplitLayout
-        var gapMinL = 0f
-        var gapMaxR = occW
         var gapSum = 0f
         var gapCount = 0
-
-        // Only treat rows below the top row that actually bridge the center (no split gap) as unsplit bottom rows!
         var unsplitBottomY = Float.MAX_VALUE
+        val rowPartitions = HashMap<Int, Pair<List<Key>, List<Key>>?>()
+
         for ((rowIdx, entry) in sortedBuckets.withIndex()) {
             val rk = entry.value
             val rowTop = rk.minOf { it.y }.toFloat()
-            val crosses = rk.any { it.x < midX - tol && it.x + it.width > midX + tol }
-            val lMax = rk.filter { it.x + it.width <= midX + tol }.maxOfOrNull { it.drawX + it.drawWidth }?.toFloat()
-            val rMin = rk.filter { it.x >= midX - tol }.minOfOrNull { it.drawX }?.toFloat()
-            val hasRealGap = !crosses && lMax != null && rMin != null && (rMin - lMax) >= 6f * density
-            if (!hasRealGap && rowIdx > 0 && rowTop < unsplitBottomY) {
-                unsplitBottomY = rowTop
-            }
-            if (hasRealGap) {
+            val part = partitionRowByGap(rk)
+            rowPartitions[rowIdx] = part
+            if (part != null) {
+                val lMax = part.first.maxOf { it.drawX + it.drawWidth }.toFloat()
+                val rMin = part.second.minOf { it.drawX }.toFloat()
                 hasCenterGap = true
                 gapSum += (rMin - lMax)
                 gapCount++
-                gapMinL = maxOf(gapMinL, lMax)
-                gapMaxR = minOf(gapMaxR, rMin)
+            } else if (rowIdx > 0 && rowTop < unsplitBottomY) {
+                unsplitBottomY = rowTop
             }
         }
         if (!hasCenterGap) return null
 
-        val avgGap = if (gapCount > 0) gapSum / gapCount else (18f * density)
+        val avgGap = if (gapCount > 0) gapSum / gapCount else (16f * density)
         val virtualHalfGap = (avgGap * 0.42f).coerceIn(5f * density, 14f * density)
 
+        val leftRowsRaw = mutableListOf<RowSpan>()
+        val rightRowsRaw = mutableListOf<RowSpan>()
+        val leftKeys = mutableListOf<Key>()
+        val rightKeys = mutableListOf<Key>()
         var letterTop = Float.MAX_VALUE
         var letterBot = 0f
 
@@ -367,62 +381,83 @@ object StudioSplitShellRenderer {
             val rTopRaw = rk.minOf { it.y }.toFloat()
             val rBotRaw = rk.maxOf { it.y + it.height }.toFloat()
             val isUnsplitBottom = unsplitBottomY < Float.MAX_VALUE && rTopRaw >= unsplitBottomY - 4f * density
-
             if (isUnsplitBottom && !cfg.splitShellIncludeBottom) continue
 
             val isTopNumberRow = (rowIdx == 0) && rk.size >= 8 &&
                 rk.count { it.code in '0'.code..'9'.code } >= 6
-            if (isTopNumberRow && !cfg.splitShellIncludeNumbers && cfg.splitNumberRowMode != "split_halves") {
-                val lMaxN = rk.filter { it.x + it.width <= midX + tol }.maxOfOrNull { it.drawX + it.drawWidth }?.toFloat()
-                val rMinN = rk.filter { it.x >= midX - tol }.minOfOrNull { it.drawX }?.toFloat()
-                if (lMaxN == null || rMinN == null || (rMinN - lMaxN) < 6f * density) {
-                    continue
-                }
+            val part = rowPartitions[rowIdx]
+            if (isTopNumberRow && !cfg.splitShellIncludeNumbers && cfg.splitNumberRowMode != "split_halves" && part == null) {
+                continue
             }
 
             val rTop = (rTopRaw - if (leftRowsRaw.isEmpty()) padPx else padPx * 0.55f).coerceAtLeast(safeTop)
             val rBot = (rBotRaw + if (isUnsplitBottom || rowIdx == sortedBuckets.lastIndex) padPx else padPx * 0.55f)
                 .coerceAtMost(maxOccY).coerceAtLeast(rTop + 8f * density)
 
-            val lKeys = mutableListOf<Key>()
-            val rKeys = mutableListOf<Key>()
-            var lOuter = Float.MAX_VALUE
-            var lInner = 0f
-            var rInner = Float.MAX_VALUE
-            var rOuter = 0f
-            var rowHadCenterCross = false
+            val lKeys: List<Key>
+            val rKeys: List<Key>
+            val lOuter: Float
+            val lInner: Float
+            val rInner: Float
+            val rOuter: Float
+            val rowHadCenterCross: Boolean
 
-            for (k in rk) {
-                val kl = k.drawX.toFloat()
-                val kr = (k.drawX + k.drawWidth).toFloat()
-                val crossesCenter = kl < midX - tol && kr > midX + tol
-                if (crossesCenter) {
-                    rowHadCenterCross = true
-                    lOuter = min(lOuter, kl)
-                    lInner = maxOf(lInner, midX - virtualHalfGap)
-                    rInner = min(rInner, midX + virtualHalfGap)
-                    rOuter = maxOf(rOuter, kr)
-                } else if ((kl + kr) * 0.5f < midX) {
-                    lKeys.add(k)
-                    lOuter = min(lOuter, kl)
-                    lInner = maxOf(lInner, kr)
-                } else {
-                    rKeys.add(k)
-                    rInner = min(rInner, kl)
-                    rOuter = maxOf(rOuter, kr)
+            if (part != null) {
+                rowHadCenterCross = false
+                lKeys = part.first
+                rKeys = part.second
+                lOuter = lKeys.minOf { it.drawX }.toFloat()
+                lInner = lKeys.maxOf { it.drawX + it.drawWidth }.toFloat()
+                rInner = rKeys.minOf { it.drawX }.toFloat()
+                rOuter = rKeys.maxOf { it.drawX + it.drawWidth }.toFloat()
+            } else {
+                // Fallback for unsplit row when user explicitly enabled wrapping it
+                val tmpL = mutableListOf<Key>()
+                val tmpR = mutableListOf<Key>()
+                var lo = Float.MAX_VALUE
+                var li = 0f
+                var ri = Float.MAX_VALUE
+                var ro = 0f
+                var cross = false
+                for (k in rk) {
+                    val kl = k.drawX.toFloat()
+                    val kr = (k.drawX + k.drawWidth).toFloat()
+                    if (kl < midX - tol && kr > midX + tol) {
+                        cross = true
+                        lo = min(lo, kl)
+                        li = maxOf(li, midX - virtualHalfGap)
+                        ri = min(ri, midX + virtualHalfGap)
+                        ro = maxOf(ro, kr)
+                    } else if ((kl + kr) * 0.5f < midX) {
+                        tmpL.add(k); lo = min(lo, kl); li = maxOf(li, kr)
+                    } else {
+                        tmpR.add(k); ri = min(ri, kl); ro = maxOf(ro, kr)
+                    }
                 }
+                rowHadCenterCross = cross
+                lKeys = tmpL; rKeys = tmpR
+                lOuter = lo; lInner = li; rInner = ri; rOuter = ro
             }
 
             if (lOuter < Float.MAX_VALUE && lInner > lOuter) {
+                // Dynamic safe inner clamp: NEVER slices through Left 'Y' — leaves real breathing gap to Right half!
+                val maxAllowedLeftInner = if (rInner < Float.MAX_VALUE && !rowHadCenterCross) {
+                    val midGap = (lInner + rInner) * 0.5f
+                    (midGap - 1.5f * density).coerceAtLeast(lInner + 0.8f * density)
+                } else lInner
                 val outerClamped = (lOuter - padPx).coerceAtLeast(safeX)
-                val innerClamped = (if (rowHadCenterCross) lInner else min(lInner + padPx, midX - 2.5f * density))
+                val innerClamped = (if (rowHadCenterCross) lInner else min(lInner + padPx, maxAllowedLeftInner))
                     .coerceAtLeast(outerClamped + 10f)
                 leftRowsRaw.add(RowSpan(rTop, rBot, outerClamped, innerClamped))
                 leftKeys.addAll(lKeys)
             }
             if (rOuter > 0f && rInner < rOuter) {
+                val minAllowedRightInner = if (lInner > 0f && !rowHadCenterCross) {
+                    val midGap = (lInner + rInner) * 0.5f
+                    (midGap + 1.5f * density).coerceAtMost(rInner - 0.8f * density)
+                } else rInner
                 val outerClamped = (rOuter + padPx).coerceAtMost(maxOccX)
-                val innerClamped = (if (rowHadCenterCross) rInner else maxOf(rInner - padPx, midX + 2.5f * density))
+                val innerClamped = (if (rowHadCenterCross) rInner else maxOf(rInner - padPx, minAllowedRightInner))
                     .coerceAtMost(outerClamped - 10f)
                 rightRowsRaw.add(RowSpan(rTop, rBot, outerClamped, innerClamped))
                 rightKeys.addAll(rKeys)
@@ -518,6 +553,169 @@ object StudioSplitShellRenderer {
             padLeft, padTop, rightAccent, leftAccent, isLeft = false, cfg = cfg, density = density,
             tapPulse = if (!lastTapLeft) pulseAmt else pulseAmt * 0.25f
         )
+        drawEdgeAccessories(canvas, geom.leftBounds, isLeft = true, cfg = cfg, occW = keyboard.mOccupiedWidth.toFloat() + padLeft, density = density)
+        drawEdgeAccessories(canvas, geom.rightBounds, isLeft = false, cfg = cfg, occW = keyboard.mOccupiedWidth.toFloat() + padLeft, density = density)
+    }
+
+    /**
+     * Physical outer-margin hardware accessories (USB glow bars, side cables, metal mounting brackets,
+     * cooling vents, dual USB-C ports, status LEDs, cyber rails) — uses comfortable side space
+     * WITHOUT jamming keys against the phone bezels!
+     */
+    private fun drawEdgeAccessories(
+        canvas: Canvas,
+        bounds: RectF,
+        isLeft: Boolean,
+        cfg: StudioDesignConfig,
+        occW: Float,
+        density: Float
+    ) {
+        val style = cfg.edgeAccessoryStyle
+        if (style == "none") return
+        val col = cfg.edgeAccessoryColor
+        val glow = cfg.edgeAccessoryGlow.coerceIn(0f, 1f)
+        val edgeX = if (isLeft) bounds.left else bounds.right
+        val outDir = if (isLeft) -1f else 1f
+        val avail = if (isLeft) bounds.left else (occW - bounds.right)
+        if (avail < 1.5f * density) return
+        val midY = bounds.centerY()
+
+        paint.shader = null
+        when (style) {
+            "usb_glow_bars" -> {
+                val barW = min(avail * 0.55f, 3.6f * density).coerceAtLeast(1.8f * density)
+                val barH = bounds.height() * 0.42f
+                val bx = if (isLeft) edgeX - barW - 1.2f * density else edgeX + 1.2f * density
+                boundsTmp.set(bx, midY - barH * 0.5f, bx + barW, midY + barH * 0.5f)
+                // Glow halo
+                if (glow > 0.04f) {
+                    paint.style = Paint.Style.FILL
+                    paint.color = withAlpha(col, 0.28f * glow)
+                    canvas.drawRoundRect(
+                        boundsTmp.left - 3f * density, boundsTmp.top - 3f * density,
+                        boundsTmp.right + 3f * density, boundsTmp.bottom + 3f * density,
+                        barW, barW, paint
+                    )
+                }
+                // Dark anodized housing
+                paint.color = 0xFF141820.toInt()
+                canvas.drawRoundRect(boundsTmp, barW, barW, paint)
+                // Inner glowing diffuser core
+                paint.color = withAlpha(col, 0.92f)
+                canvas.drawRoundRect(
+                    boundsTmp.left + 0.7f * density, boundsTmp.top + 3f * density,
+                    boundsTmp.right - 0.7f * density, boundsTmp.bottom - 3f * density,
+                    barW, barW, paint
+                )
+            }
+            "status_leds" -> {
+                val ledColors = intArrayOf(0xFF22C55E.toInt(), col, 0xFF38BDF8.toInt())
+                val r = min(avail * 0.28f, 2.2f * density).coerceAtLeast(1.3f * density)
+                val lx = edgeX + outDir * (r + 2.0f * density)
+                val step = 12f * density
+                for (i in 0..2) {
+                    val ly = midY + (i - 1) * step
+                    paint.style = Paint.Style.FILL
+                    paint.color = 0xEE0F131A.toInt()
+                    canvas.drawCircle(lx, ly, r * 1.45f, paint)
+                    if (glow > 0.05f) {
+                        paint.color = withAlpha(ledColors[i], 0.36f * glow)
+                        canvas.drawCircle(lx, ly, r * 2.5f, paint)
+                    }
+                    paint.color = withAlpha(ledColors[i], 0.96f)
+                    canvas.drawCircle(lx, ly, r, paint)
+                }
+            }
+            "metal_brackets" -> {
+                val bw = min(avail * 0.72f, 6.5f * density).coerceAtLeast(2.5f * density)
+                val bh = 22f * density
+                for (frac in floatArrayOf(0.24f, 0.76f)) {
+                    val cy = bounds.top + bounds.height() * frac
+                    val bx = if (isLeft) edgeX - bw else edgeX
+                    boundsTmp.set(bx, cy - bh * 0.5f, bx + bw, cy + bh * 0.5f)
+                    paint.style = Paint.Style.FILL
+                    paint.color = 0xFF334155.toInt()
+                    canvas.drawRoundRect(boundsTmp, 2.5f * density, 2.5f * density, paint)
+                    paint.style = Paint.Style.STROKE
+                    paint.strokeWidth = 0.85f * density
+                    paint.color = withAlpha(lighten(col, 0.25f), 0.78f)
+                    canvas.drawRoundRect(boundsTmp, 2.5f * density, 2.5f * density, paint)
+                    paint.style = Paint.Style.FILL
+                    paint.color = 0xFFCBD5E1.toInt()
+                    canvas.drawCircle(boundsTmp.centerX(), cy - bh * 0.24f, 1.15f * density, paint)
+                    canvas.drawCircle(boundsTmp.centerX(), cy + bh * 0.24f, 1.15f * density, paint)
+                }
+            }
+            "dual_usb_ports" -> {
+                val pw = min(avail * 0.75f, 5.5f * density).coerceAtLeast(2.4f * density)
+                val ph = 18f * density
+                for (offset in floatArrayOf(-14f * density, 14f * density)) {
+                    val cy = bounds.top + bounds.height() * 0.30f + offset
+                    val px = if (isLeft) edgeX - pw else edgeX
+                    boundsTmp.set(px, cy - ph * 0.5f, px + pw, cy + ph * 0.5f)
+                    paint.style = Paint.Style.FILL
+                    paint.color = 0xFF0A0D12.toInt()
+                    canvas.drawRoundRect(boundsTmp, 2f * density, 2f * density, paint)
+                    paint.style = Paint.Style.STROKE
+                    paint.strokeWidth = 0.9f * density
+                    paint.color = withAlpha(col, 0.80f)
+                    canvas.drawRoundRect(boundsTmp, 2f * density, 2f * density, paint)
+                    paint.style = Paint.Style.FILL
+                    paint.color = 0xFF94A3B8.toInt()
+                    canvas.drawRect(boundsTmp.centerX() - 0.8f * density, cy - ph * 0.3f, boundsTmp.centerX() + 0.8f * density, cy + ph * 0.3f, paint)
+                }
+            }
+            "vent_grilles" -> {
+                val vw = min(avail * 0.65f, 5.0f * density).coerceAtLeast(2.0f * density)
+                val startY = bounds.top + bounds.height() * 0.22f
+                val endY = bounds.top + bounds.height() * 0.78f
+                var y = startY
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = 1.6f * density
+                paint.strokeCap = Paint.Cap.ROUND
+                while (y < endY) {
+                    paint.color = 0xDD0B0E14.toInt()
+                    canvas.drawLine(edgeX, y, edgeX + outDir * vw, y - 2.2f * density, paint)
+                    paint.color = withAlpha(col, 0.38f * (0.4f + 0.6f * glow))
+                    canvas.drawLine(edgeX + outDir * 0.6f * density, y - 0.6f * density, edgeX + outDir * (vw * 0.85f), y - 2.5f * density, paint)
+                    y += 5.5f * density
+                }
+            }
+            "side_cables" -> {
+                val cx = edgeX + outDir * min(avail * 0.65f, 5.5f * density)
+                val yTop = bounds.top + bounds.height() * 0.14f
+                val yBot = bounds.top + bounds.height() * 0.86f
+                highlightPath.reset()
+                highlightPath.moveTo(edgeX, yTop)
+                highlightPath.cubicTo(cx + outDir * 2f * density, yTop + 12f * density, cx, yBot - 12f * density, edgeX, yBot)
+                paint.style = Paint.Style.STROKE
+                paint.strokeCap = Paint.Cap.ROUND
+                paint.strokeWidth = 3.2f * density
+                paint.color = 0xAA05070B.toInt()
+                canvas.drawPath(highlightPath, paint)
+                paint.strokeWidth = 2.0f * density
+                paint.color = withAlpha(col, 0.94f)
+                canvas.drawPath(highlightPath, paint)
+            }
+            "cyber_rails" -> {
+                val rx = edgeX + outDir * min(avail * 0.48f, 3.2f * density)
+                val y1 = bounds.top + 12f * density
+                val y2 = bounds.bottom - 12f * density
+                paint.style = Paint.Style.STROKE
+                paint.strokeCap = Paint.Cap.ROUND
+                if (glow > 0.04f) {
+                    paint.strokeWidth = 4.2f * density
+                    paint.color = withAlpha(col, 0.28f * glow)
+                    canvas.drawLine(rx, y1, rx, y2, paint)
+                }
+                paint.strokeWidth = 1.4f * density
+                paint.color = withAlpha(col, 0.96f)
+                canvas.drawLine(rx, y1, rx, y2, paint)
+                paint.strokeWidth = 0.7f * density
+                paint.color = withAlpha(0xFFFFFFFF.toInt(), 0.72f)
+                canvas.drawLine(rx, y1 + 8f * density, rx, y2 - 8f * density, paint)
+            }
+        }
     }
 
     private fun drawSingleShell(
@@ -566,24 +764,26 @@ object StudioSplitShellRenderer {
             }
         }
 
-        // 3. Thick 3D Extruded Beveled Lower Wall (solid physical casing height!)
+        // 3. True Multi-Layer 3D CNC Extruded Casing Wall (physical desk-resting block height!)
         if (depthPx > 0.5f) {
-            depthMatrix.setTranslate(0f, depthPx)
-            shellPath.transform(depthMatrix, depthPath)
+            val layers = (depthPx / (1.8f * density)).toInt().coerceIn(2, 6)
             paint.style = Paint.Style.FILL
-            val wallTop = darken(bodyBase, 0.62f)
-            val wallBot = darken(bodyBase, 0.28f)
-            paint.shader = LinearGradient(
-                bounds.left, bounds.top, bounds.right, bounds.bottom + depthPx,
-                wallTop, wallBot, Shader.TileMode.CLAMP
-            )
-            canvas.drawPath(depthPath, paint)
             paint.shader = null
-
-            // Subtle lower rim edge along the bottom face of the 3D wall
+            for (step in layers downTo 1) {
+                val frac = step.toFloat() / layers.toFloat()
+                val dy = depthPx * frac
+                val dxShift = if (isLeft) -depthPx * 0.10f * frac else depthPx * 0.10f * frac
+                depthMatrix.setTranslate(dxShift, dy)
+                shellPath.transform(depthMatrix, depthPath)
+                paint.color = darken(bodyBase, 0.68f - frac * 0.36f)
+                canvas.drawPath(depthPath, paint)
+            }
+            // Crisp lower chamfer highlight edge along the bottom face of the 3D block
+            depthMatrix.setTranslate(if (isLeft) -depthPx * 0.10f else depthPx * 0.10f, depthPx)
+            shellPath.transform(depthMatrix, depthPath)
             paint.style = Paint.Style.STROKE
-            paint.strokeWidth = 1.0f * density
-            paint.color = withAlpha(accent, (0.35f + tapPulse * 0.25f) * glowStrength.coerceAtMost(1f))
+            paint.strokeWidth = 1.1f * density
+            paint.color = withAlpha(accent, (0.42f + tapPulse * 0.25f) * (0.45f + 0.55f * glowStrength.coerceAtMost(1f)))
             canvas.drawPath(depthPath, paint)
         }
 
@@ -719,6 +919,30 @@ object StudioSplitShellRenderer {
                 paint.shader = null
             }
         }
+
+        // True Split-Block Vinyl Wrap: clip Left/Right custom photo strictly to THIS stepped block body!
+        if (cfg.splitShellStyle != "photo_fill" && cfg.splitHalfBgEnabled && cfg.splitHalfPhotoWrapMode == "block_wrap") {
+            val wrapBmp = StudioMediaStore.getSplitHalfBitmap(context, isLeft, 0f)
+            if (wrapBmp != null) {
+                StudioMediaStore.computeCenterCropRect(wrapBmp.width, wrapBmp.height, bounds.width(), bounds.height(), srcRect)
+                paint.shader = null
+                paint.style = Paint.Style.FILL
+                paint.isFilterBitmap = true
+                paint.alpha = (cfg.splitHalfBgOpacity.coerceIn(0.15f, 1.0f) * 255f).toInt()
+                canvas.drawBitmap(wrapBmp, srcRect, bounds, paint)
+                paint.alpha = 255
+                if (cfg.splitHalfBgDimAlpha > 0.01f) {
+                    paint.color = withAlpha(0xFF000000.toInt(), cfg.splitHalfBgDimAlpha)
+                    canvas.drawRect(bounds, paint)
+                }
+            }
+        }
+
+        // Recessed inner tray floor shadow so sculpted 3D keycaps look seated INSIDE the block!
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 4.5f * density
+        paint.color = withAlpha(0xFF000000.toInt(), 0.26f)
+        canvas.drawPath(shellPath, paint)
 
         // Top subtle surface sheen (makes flat deck feel molded/anodized instead of flat rectangle)
         paint.style = Paint.Style.FILL

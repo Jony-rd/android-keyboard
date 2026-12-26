@@ -393,7 +393,7 @@ fun RowScope.SuggestionItem(words: SuggestedWords, idx: Int, isPrimary: Boolean,
 
 @Composable fun RowScope.SuggestionSeparator() {
     val sCfg = StudioConfigStore.state.collectAsState().value
-    if (sCfg.suggestionBarStyle == "word_pods") return
+    if (sCfg.suggestionBarStyle in listOf("word_pods", "quad_monitors", "dual_deck")) return
     Box(
         modifier = Modifier
             .fillMaxHeight(0.66f)
@@ -720,7 +720,7 @@ fun ActionItems(onSelect: (Action) -> Unit, onLongSelect: (Action) -> Unit) {
                 } else {
                     LazyRow(
                         state = lazyListState,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(studioCfg.topBarKeyGapDp.coerceIn(0f, 10f).dp),
                         modifier = Modifier.fillMaxSize()
                     ) {
                         items(allRowActions.size, key = { allRowActions[it].name }) { idx ->
@@ -954,11 +954,12 @@ fun ActionBar(
     val useDoubleHeight = isActionsExpanded && oldActionBar.value == false
     val barStudioCfg = StudioConfigStore.state.collectAsState().value
     val topRowHeight = barStudioCfg.topBarHeightDp.coerceIn(36f, 68f).dp
+    val sugBarHeight = if (barStudioCfg.suggestionBarStyle == "classic") ActionBarHeight else maxOf(ActionBarHeight, barStudioCfg.suggestionBarHeightDp.coerceIn(34f, 58f).dp)
     val totalColHeight = when {
         needToUseExpandableSuggestionUi && useDoubleHeight -> topRowHeight
         needToUseExpandableSuggestionUi -> 0.dp
-        useDoubleHeight -> topRowHeight + ActionBarHeight
-        else -> ActionBarHeight
+        useDoubleHeight -> topRowHeight + sugBarHeight
+        else -> sugBarHeight
     }
 
     Column(Modifier

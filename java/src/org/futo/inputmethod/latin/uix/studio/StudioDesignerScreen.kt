@@ -83,6 +83,7 @@ import org.futo.inputmethod.latin.uix.settings.ScreenTitle
 import org.futo.inputmethod.latin.uix.getSettingBlocking
 import org.futo.inputmethod.latin.uix.setSetting
 import org.futo.inputmethod.latin.uix.theme.CrystalKeyDrawable
+import org.futo.inputmethod.latin.uix.theme.SculptedKeycapDrawable
 import org.futo.inputmethod.v2keyboard.KeyboardSettings
 import org.futo.inputmethod.v2keyboard.KeyboardSizeSettingKind
 import java.util.UUID
@@ -90,13 +91,13 @@ import kotlin.math.roundToInt
 
 private enum class StudioTab(val label: String) {
     Presets("Presets"),
-    Cyberdeck("Cyberdeck"),
+    Cyberdeck("3D Split"),
     Spacing("Spacing"),
-    Glass("Glass"),
+    Glass("Keycaps"),
     Effects("Effects"),
     Arrows("Arrows"),
     Divider("Divider"),
-    TopBar("Top Bar"),
+    TopBar("Displays"),
     Photos("Photos"),
     Coding("Coding"),
     Sounds("Sounds")
@@ -280,7 +281,7 @@ fun StudioDesignerScreen(navController: NavHostController = rememberNavControlle
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize().imePadding()) {
+    Column(modifier = Modifier.fillMaxSize()) {
         ScreenTitle("Studio Designer", showBack = true, navController = navController)
 
         if (!collapseMockPreview) {
@@ -931,6 +932,22 @@ private fun PreviewKey(
     val drawable = remember(config, usesArrowStyle, isEnter, isSpacebar, isFunctional, cornerDp) {
         when {
             usesArrowStyle -> StudioArrowKeyHelper.buildDrawable(config, density, 0xFF22D3EE.toInt(), pressed = false)
+            config.keycap3dEnabled && !glassActive -> SculptedKeycapDrawable(
+                style = config.keycap3dStyle,
+                cornerRadiusPx = cornerDp * density,
+                depthPx = config.keycap3dDepthDp * density * 0.65f,
+                bevelStrength = config.keycap3dBevel,
+                baseColor = when {
+                    isEnter -> config.keycap3dEnterColor
+                    isSpacebar -> config.keycap3dSpaceColor
+                    isFunctional -> config.keycap3dFuncColor
+                    else -> config.keycap3dColor
+                },
+                accentColor = config.splitShellLeftColor,
+                pressed = false,
+                isAccentKey = isEnter,
+                density = density * 0.72f
+            )
             isEnter && glassActive && config.glassEnter -> CrystalKeyDrawable(
                 cornerRadiusPx = cornerDp * density,
                 shadowPx = 2.2f * density,
@@ -959,6 +976,12 @@ private fun PreviewKey(
 
     val fgColor = if (usesArrowStyle) {
         Color(StudioArrowKeyHelper.resolveForegroundColor(config, 0xFF22D3EE.toInt(), 0xFFFFFFFF.toInt()))
+    } else if (config.keycap3dEnabled && !glassActive) {
+        if (isEnter) {
+            val c = config.keycap3dEnterColor
+            val lum = (0.299f * ((c ushr 16) and 0xFF) + 0.587f * ((c ushr 8) and 0xFF) + 0.114f * (c and 0xFF)) / 255f
+            if (lum > 0.62f) Color(0xFF0F172A) else Color.White
+        } else Color(config.keycap3dTextColor)
     } else {
         Color.White
     }
@@ -1051,12 +1074,61 @@ private fun CyberdeckTab(
                 checked = config.splitShellEnabled,
                 onCheckedChange = { onUpdate(config.copy(splitShellEnabled = it)) }
             )
-            StudioSwitch(
-                title = "Full edge-to-edge split space",
-                subtitle = "Uses left & right screen edges with zero dead side margins",
-                checked = config.splitFullEdge,
-                onCheckedChange = { onUpdate(config.copy(splitFullEdge = it)) }
+            StudioSlider(
+                "Outer side margin (keeps blocks off screen edges!)",
+                "${config.splitSideMarginDp.roundToInt()} dp",
+                config.splitSideMarginDp,
+                0f..36f
+            ) {
+                onUpdate(config.copy(splitSideMarginDp = it, splitFullEdge = it <= 0.5f))
+            }
+            StudioSlider(
+                "Minimum center gap (protects Left 'Y')",
+                "${config.splitCenterGapMinDp.roundToInt()} dp",
+                config.splitCenterGapMinDp,
+                4f..32f
+            ) {
+                onUpdate(config.copy(splitCenterGapMinDp = it))
+            }
+            StudioSlider(
+                "Spacebar stick-out toward center",
+                "${config.splitSpacebarStickOutDp.roundToInt()} dp",
+                config.splitSpacebarStickOutDp,
+                -16f..20f
+            ) {
+                onUpdate(config.copy(splitSpacebarStickOutDp = it))
+            }
+            Text("Edge Hardware Accessories (fills side margins!)", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            val edgeStyles = listOf(
+                "usb_glow_bars" to "USB Glow Bars",
+                "side_cables" to "Side Cables",
+                "dual_usb_ports" to "Dual USB-C Ports",
+                "metal_brackets" to "Metal Brackets",
+                "status_leds" to "Status LEDs",
+                "vent_grilles" to "Cooling Vents",
+                "cyber_rails" to "Cyber Rails",
+                "none" to "Off"
             )
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                edgeStyles.forEach { (id, label) ->
+                    FilterChip(
+                        selected = config.edgeAccessoryStyle == id,
+                        onClick = { onUpdate(config.copy(edgeAccessoryStyle = id)) },
+                        label = { Text(label, fontSize = 12.sp) }
+                    )
+                }
+            }
+            if (config.edgeAccessoryStyle != "none") {
+                ColorSwatchRow("Accessory glow color", config.edgeAccessoryColor) {
+                    onUpdate(config.copy(edgeAccessoryColor = it))
+                }
+                StudioSlider("Accessory glow", "${(config.edgeAccessoryGlow * 100).roundToInt()}%", config.edgeAccessoryGlow, 0f..1f) {
+                    onUpdate(config.copy(edgeAccessoryGlow = it))
+                }
+            }
             StudioSwitch(
                 title = "Duplicate 'Y' on left split",
                 subtitle = "Places a naturally sized Y right next to T (no squeezing)",
@@ -1112,7 +1184,31 @@ private fun CyberdeckTab(
                 onUpdate(config.copy(bottomKeyGapDp = it))
             }
             StudioSlider(
-                "Emoji / comma / enter size",
+                "Comma (,) key width (bigger = fewer mis-taps!)",
+                "${(config.commaWidthScale * 100).roundToInt()}%",
+                config.commaWidthScale,
+                0.65f..2.2f
+            ) {
+                onUpdate(config.copy(commaWidthScale = it))
+            }
+            StudioSlider(
+                "Emoji key width",
+                "${(config.emojiWidthScale * 100).roundToInt()}%",
+                config.emojiWidthScale,
+                0.55f..1.5f
+            ) {
+                onUpdate(config.copy(emojiWidthScale = it))
+            }
+            StudioSlider(
+                "Extra gap between Comma & Emoji",
+                "${config.commaEmojiExtraGapDp.roundToInt()} dp",
+                config.commaEmojiExtraGapDp,
+                0f..14f
+            ) {
+                onUpdate(config.copy(commaEmojiExtraGapDp = it))
+            }
+            StudioSlider(
+                "All bottom functional key size",
                 "${(config.bottomFunctionalWidthScale * 100).roundToInt()}%",
                 config.bottomFunctionalWidthScale,
                 0.65f..1.35f
@@ -1238,10 +1334,20 @@ private fun CyberdeckTab(
             }
             if (config.bridgeCableEnabled) {
                 val cableStyles = listOf(
-                    "top_arc" to "Top Arc",
-                    "s_curve" to "S-Curve",
                     "coiled_aviator" to "Coiled Aviator",
                     "braided_dual" to "Braided Dual",
+                    "trrs_armored" to "Armored TRRS",
+                    "fiber_optic" to "Fiber Optic",
+                    "ribbon_ide" to "Retro IDE Ribbon",
+                    "usb_c_braid" to "USB-C Braided",
+                    "twin_copper" to "Twin Copper",
+                    "helical_dna" to "Helical DNA",
+                    "chain_links" to "Drag Chain",
+                    "plasma_conduit" to "Plasma Conduit",
+                    "zip_tied_loom" to "Zip-Tied Loom",
+                    "bungee_loop" to "Bungee Loop",
+                    "top_arc" to "Top Arc",
+                    "s_curve" to "S-Curve",
                     "neon_tube" to "LED Neon Tube",
                     "spacebar_bridge" to "Spacebar Bridge",
                     "cyber_ribbon" to "Cyber Ribbon",
@@ -1407,6 +1513,15 @@ private fun CyberdeckTab(
                         )
                     }
                 }
+                StudioSlider("Trackpad horizontal position (X)", "${config.trackpadOffsetXDp.roundToInt()} dp", config.trackpadOffsetXDp, -90f..90f) {
+                    onUpdate(config.copy(trackpadOffsetXDp = it))
+                }
+                StudioSlider("Trackpad vertical position (Y)", "${config.trackpadOffsetYDp.roundToInt()} dp", config.trackpadOffsetYDp, -90f..90f) {
+                    onUpdate(config.copy(trackpadOffsetYDp = it))
+                }
+                StudioSlider("Trackpad touch width", "${config.trackpadWidthDp.roundToInt()} dp", config.trackpadWidthDp, 12f..52f) {
+                    onUpdate(config.copy(trackpadWidthDp = it))
+                }
                 StudioSlider("Cursor speed", "${(config.trackpadSensitivity * 100).roundToInt()}%", config.trackpadSensitivity, 0.4f..2.5f) {
                     onUpdate(config.copy(trackpadSensitivity = it))
                 }
@@ -1467,8 +1582,19 @@ private fun CyberdeckTab(
                 StudioSlider("Bar opacity", "${(config.suggestionBarOpacity * 100).roundToInt()}%", config.suggestionBarOpacity, 0.2f..1f) {
                     onUpdate(config.copy(suggestionBarOpacity = it))
                 }
-                StudioSlider("Gap above number row", "${config.suggestionBarBottomGapDp.roundToInt()} dp", config.suggestionBarBottomGapDp, 0f..10f) {
-                    onUpdate(config.copy(suggestionBarBottomGapDp = it))
+                StudioSlider("Display height (keeps words unclipped!)", "${config.suggestionBarHeightDp.roundToInt()} dp", config.suggestionBarHeightDp, 34f..58f) {
+                    onUpdate(config.copy(suggestionBarHeightDp = it))
+                }
+                StudioSlider("Compact gap between displays/row", "${String.format("%.1f", config.suggestionBarGapDp)} dp", config.suggestionBarGapDp, 0f..10f) {
+                    onUpdate(config.copy(suggestionBarGapDp = it, suggestionBarBottomGapDp = it))
+                }
+                StudioSwitch("Monitor jumper cables", "Links quad/dual/ultrawide displays with tiny desk cables", config.suggestionBarMonitorCables) {
+                    onUpdate(config.copy(suggestionBarMonitorCables = it))
+                }
+                if (config.suggestionBarMonitorCables) {
+                    ColorSwatchRow("Monitor cable color", config.suggestionBarCableColor) {
+                        onUpdate(config.copy(suggestionBarCableColor = it))
+                    }
                 }
                 StudioSwitch("Highlight best word", "Adds a subtle glowing underline or crisp rim to the main word", config.suggestionBarHighlightPrimary) {
                     onUpdate(config.copy(suggestionBarHighlightPrimary = it))
@@ -1701,6 +1827,12 @@ private fun TopBarTab(config: StudioDesignConfig, onUpdate: (StudioDesignConfig)
     StudioSlider("Top icon size", "${config.topBarIconSizeDp.roundToInt()} dp", config.topBarIconSizeDp, 14f..28f) {
         onUpdate(config.copy(topBarIconSizeDp = it))
     }
+    StudioSlider("Top bar opacity (0% = see-through!)", "${(config.topBarBgOpacity * 100).roundToInt()}%", config.topBarBgOpacity, 0f..1f) {
+        onUpdate(config.copy(topBarBgOpacity = it))
+    }
+    StudioSlider("Top bar button gap", "${config.topBarKeyGapDp.roundToInt()} dp", config.topBarKeyGapDp, 0f..10f) {
+        onUpdate(config.copy(topBarKeyGapDp = it))
+    }
     StudioSwitch(
         title = "Stretch full screen width",
         subtitle = "Uses the full edge-to-edge screen even in split keyboard mode so buttons are big and easy to tap.",
@@ -1759,6 +1891,69 @@ private fun TopBarTab(config: StudioDesignConfig, onUpdate: (StudioDesignConfig)
 
 @Composable
 private fun GlassTab(config: StudioDesignConfig, onUpdate: (StudioDesignConfig) -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.28f),
+        shape = RoundedCornerShape(14.dp)
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("True 3D Sculpted Keycaps", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            Text(
+                "Real vertical side-walls, plump beveled top faces, and physical press travel down into your split block tray.",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            StudioSwitch("Enable 3D sculpted keycaps", "Turns off flat/glass keys for solid physical depth", config.keycap3dEnabled) {
+                onUpdate(config.copy(keycap3dEnabled = it, glassAllLetters = if (it) false else config.glassAllLetters))
+            }
+            if (config.keycap3dEnabled) {
+                val capStyles = listOf(
+                    "sculpted_matte" to "Sculpted Matte",
+                    "beveled_pbt" to "Beveled PBT",
+                    "pillowed_toy" to "Plump Pillowed 3D",
+                    "machined_metal" to "Machined Metal",
+                    "retro_dish" to "Retro Dish",
+                    "flat_solid" to "Flat Solid"
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    capStyles.forEach { (id, label) ->
+                        FilterChip(
+                            selected = config.keycap3dStyle == id,
+                            onClick = { onUpdate(config.copy(keycap3dStyle = id)) },
+                            label = { Text(label, fontSize = 12.sp) }
+                        )
+                    }
+                }
+                StudioSlider("Keycap 3D wall height", "${String.format("%.1f", config.keycap3dDepthDp)} dp", config.keycap3dDepthDp, 0f..9f) {
+                    onUpdate(config.copy(keycap3dDepthDp = it))
+                }
+                StudioSlider("Top bevel & sheen", "${(config.keycap3dBevel * 100).roundToInt()}%", config.keycap3dBevel, 0f..1f) {
+                    onUpdate(config.copy(keycap3dBevel = it))
+                }
+                ColorSwatchRow("Letter keycap color", config.keycap3dColor) {
+                    onUpdate(config.copy(keycap3dColor = it, keycap3dUseCustomColor = true))
+                }
+                ColorSwatchRow("Functional key color", config.keycap3dFuncColor) {
+                    onUpdate(config.copy(keycap3dFuncColor = it, keycap3dUseCustomColor = true))
+                }
+                ColorSwatchRow("Enter key accent", config.keycap3dEnterColor) {
+                    onUpdate(config.copy(keycap3dEnterColor = it, keycap3dUseCustomColor = true))
+                }
+                ColorSwatchRow("Spacebar color", config.keycap3dSpaceColor) {
+                    onUpdate(config.copy(keycap3dSpaceColor = it, keycap3dUseCustomColor = true))
+                }
+                ColorSwatchRow("Keycap legend text", config.keycap3dTextColor) {
+                    onUpdate(config.copy(keycap3dTextColor = it, keycap3dUseCustomColor = true))
+                }
+                StudioSwitch("Wrap Left/Right photo to block shape only", "Clips custom wrap photos tightly to each stepped block body (off = half screen)", config.splitHalfPhotoWrapMode == "block_wrap") {
+                    onUpdate(config.copy(splitHalfPhotoWrapMode = if (it) "block_wrap" else "full_half"))
+                }
+            }
+        }
+    }
     StudioSwitch("Crystal glass on ALL letters", "Clear body keeps your background photo untouched", config.glassAllLetters) {
         onUpdate(config.copy(glassAllLetters = it))
     }

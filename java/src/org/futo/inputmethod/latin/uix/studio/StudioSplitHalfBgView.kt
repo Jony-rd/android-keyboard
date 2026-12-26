@@ -31,6 +31,8 @@ fun StudioSplitHalfBgView(
     val rightBmp = remember(mediaVersion, cfg.splitHalfBgBlur, cfg.splitHalfBgEnabled) {
         if (cfg.splitHalfBgEnabled) StudioMediaStore.getSplitHalfBitmap(context, false, cfg.splitHalfBgBlur) else null
     }
+    // When block_wrap is active, StudioSplitShellRenderer clips each photo strictly to its stepped 3D split block!
+    if (cfg.splitShellEnabled && cfg.splitShellStyle != "off" && cfg.splitHalfPhotoWrapMode == "block_wrap") return
     if (leftBmp == null && rightBmp == null) return
 
     Box(modifier = modifier) {

@@ -151,7 +151,15 @@ object StudioSplitDividerRenderer {
         val bottom = gap.bottom + paddingTop - 2f * density
         if (bottom <= top + 12f * density) return
 
-        drawStyledDivider(canvas, context, cfg, left, top, right, bottom, density)
+        val isTpStyle = cfg.splitDividerStyle == "trackpad_strip" || cfg.splitDividerStyle == "trackpad_orb"
+        val offX = if (isTpStyle) cfg.trackpadOffsetXDp * density else 0f
+        val offY = if (isTpStyle) cfg.trackpadOffsetYDp * density else 0f
+        val tpW = if (isTpStyle) cfg.trackpadWidthDp.coerceIn(12f, 52f) * density else (right - left)
+        val dl = if (isTpStyle) (cx + offX - tpW * 0.5f) else left
+        val dr = if (isTpStyle) (cx + offX + tpW * 0.5f) else right
+        val dt = top + offY
+        val db = bottom + offY
+        drawStyledDivider(canvas, context, cfg, dl, dt, dr, db, density)
         StudioTrackpadController.drawActiveGlow(canvas, context)
     }
 
