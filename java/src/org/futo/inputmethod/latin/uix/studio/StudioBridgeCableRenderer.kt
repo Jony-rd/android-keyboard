@@ -153,6 +153,16 @@ object StudioBridgeCableRenderer {
         when (cfg.bridgeCableStyle) {
             "coiled_aviator" -> drawCoiledAviator(canvas, x1, y1, x2, y2, bendX, bendY, coils, coilAmp, thick, baseColor, glow, cableShader, density)
             "braided_dual" -> drawBraidedDual(canvas, x1, y1, x2, y2, bendX, bendY, coilAmp, thick, baseColor, glow, cableShader, density)
+            "trrs_armored" -> drawTrrsArmored(canvas, x1, y1, x2, y2, bendX, bendY, thick, baseColor, glow, density)
+            "fiber_optic" -> drawFiberOptic(canvas, x1, y1, x2, y2, bendX, bendY, thick, baseColor, glow, density)
+            "ribbon_ide" -> drawRibbonIde(canvas, x1, y1, x2, y2, bendX, bendY, thick, baseColor, glow, density)
+            "usb_c_braid" -> drawUsbCBraid(canvas, x1, y1, x2, y2, bendX, bendY, thick, baseColor, glow, cableShader, density)
+            "twin_copper" -> drawTwinCopper(canvas, x1, y1, x2, y2, bendX, bendY, thick, baseColor, glow, density)
+            "helical_dna" -> drawHelicalDna(canvas, x1, y1, x2, y2, bendX, bendY, coils, coilAmp, thick, baseColor, glow, density)
+            "chain_links" -> drawChainLinks(canvas, x1, y1, x2, y2, bendX, bendY, thick, baseColor, glow, density)
+            "plasma_conduit" -> drawPlasmaConduit(canvas, x1, y1, x2, y2, bendX, bendY, thick, baseColor, glow, density)
+            "zip_tied_loom" -> drawZipTiedLoom(canvas, x1, y1, x2, y2, bendX, bendY, thick, baseColor, glow, density)
+            "bungee_loop" -> drawBungeeLoop(canvas, x1, y1, x2, y2, bendX, bendY, coilAmp, thick, baseColor, glow, cableShader, density)
             "neon_tube" -> drawNeonTube(canvas, x1, y1, x2, y2, bendX, bendY, thick, baseColor, glow, cableShader, density)
             "s_curve" -> drawSCurve(canvas, x1, y1, x2, y2, bendX, bendY, coilAmp, thick, baseColor, glow, cableShader, density)
             "cyber_ribbon" -> drawCyberRibbon(canvas, x1, y1, x2, y2, bendX, bendY, thick, baseColor, glow, cableShader, density)
@@ -353,6 +363,242 @@ object StudioBridgeCableRenderer {
         canvas.translate(0f, -thick * 0.14f)
         canvas.drawPath(path, paint)
         canvas.restore()
+    }
+
+    private fun drawTrrsArmored(
+        canvas: Canvas, x1: Float, y1: Float, x2: Float, y2: Float,
+        bendX: Float, bendY: Float, thick: Float, color: Int, glow: Float, density: Float
+    ) {
+        val cx = (x1 + x2) * 0.5f + bendX
+        val cy = (y1 + y2) * 0.5f + bendY
+        path.reset(); path.moveTo(x1, y1); path.quadTo(cx, cy, x2, y2); pulsePath.set(path)
+        paint.style = Paint.Style.STROKE; paint.strokeCap = Paint.Cap.ROUND; paint.shader = null
+        // Steel armor shadow
+        paint.strokeWidth = thick * 1.12f; paint.color = 0xAA030508.toInt()
+        canvas.save(); canvas.translate(0f, 2f * density); canvas.drawPath(path, paint); canvas.restore()
+        // Brushed dark steel sleeve
+        paint.strokeWidth = thick * 0.96f; paint.color = 0xFF334155.toInt(); canvas.drawPath(path, paint)
+        // Ribbed armor segments
+        paint.strokeWidth = thick * 0.88f; paint.color = 0xFF64748B.toInt()
+        paint.pathEffect = DashPathEffect(floatArrayOf(2.8f * density, 2.2f * density), 0f)
+        canvas.drawPath(path, paint); paint.pathEffect = null
+        // Inner glowing center tracer line
+        paint.strokeWidth = (thick * 0.22f).coerceAtLeast(1.2f * density)
+        paint.color = withAlpha(color, (0.65f + 0.35f * glow).coerceAtMost(1f)); canvas.drawPath(path, paint)
+    }
+
+    private fun drawFiberOptic(
+        canvas: Canvas, x1: Float, y1: Float, x2: Float, y2: Float,
+        bendX: Float, bendY: Float, thick: Float, color: Int, glow: Float, density: Float
+    ) {
+        val cx = (x1 + x2) * 0.5f + bendX
+        val cy = (y1 + y2) * 0.5f + bendY
+        paint.style = Paint.Style.STROKE; paint.strokeCap = Paint.Cap.ROUND; paint.shader = null
+        val offsets = floatArrayOf(-thick * 0.55f, -thick * 0.18f, thick * 0.18f, thick * 0.55f)
+        offsets.forEachIndexed { idx, off ->
+            path.reset(); path.moveTo(x1, y1 + off * 0.5f); path.quadTo(cx + off * 0.4f, cy + off, x2, y2 + off * 0.5f)
+            if (idx == 1) pulsePath.set(path)
+            if (glow > 0.05f) {
+                paint.strokeWidth = (thick * 0.52f).coerceAtLeast(2.2f * density)
+                paint.color = withAlpha(color, 0.26f * glow); canvas.drawPath(path, paint)
+            }
+            paint.strokeWidth = (thick * 0.22f).coerceAtLeast(1.2f * density)
+            paint.color = if (idx % 2 == 0) withAlpha(color, 0.96f) else withAlpha(0xFFFFFFFF.toInt(), 0.88f)
+            canvas.drawPath(path, paint)
+        }
+    }
+
+    private fun drawRibbonIde(
+        canvas: Canvas, x1: Float, y1: Float, x2: Float, y2: Float,
+        bendX: Float, bendY: Float, thick: Float, color: Int, glow: Float, density: Float
+    ) {
+        val cx = (x1 + x2) * 0.5f + bendX
+        val cy = (y1 + y2) * 0.5f + bendY
+        paint.style = Paint.Style.STROKE; paint.strokeCap = Paint.Cap.BUTT; paint.shader = null
+        path.reset(); path.moveTo(x1, y1); path.quadTo(cx, cy, x2, y2); pulsePath.set(path)
+        paint.strokeWidth = thick * 1.45f; paint.color = 0xAA020408.toInt()
+        canvas.save(); canvas.translate(0f, 2f * density); canvas.drawPath(path, paint); canvas.restore()
+        paint.strokeWidth = thick * 1.38f; paint.color = 0xFF475569.toInt(); canvas.drawPath(path, paint)
+        for (i in -2..2) {
+            val dy = i * (thick * 0.24f)
+            altPath.reset(); altPath.moveTo(x1, y1 + dy); altPath.quadTo(cx, cy + dy, x2, y2 + dy)
+            paint.strokeWidth = (thick * 0.14f).coerceAtLeast(0.8f * density)
+            paint.color = if (i == -2) 0xFFEF4444.toInt() else withAlpha(if (i == 0) color else 0xFF94A3B8.toInt(), 0.92f)
+            canvas.drawPath(altPath, paint)
+        }
+    }
+
+    private fun drawUsbCBraid(
+        canvas: Canvas, x1: Float, y1: Float, x2: Float, y2: Float,
+        bendX: Float, bendY: Float, thick: Float, color: Int, glow: Float, photoShader: Shader?, density: Float
+    ) {
+        val cx = (x1 + x2) * 0.5f + bendX
+        val cy = (y1 + y2) * 0.5f + bendY
+        path.reset(); path.moveTo(x1, y1); path.quadTo(cx, cy, x2, y2); pulsePath.set(path)
+        strokeBraidedCable(canvas, path, thick * 1.15f, color, glow, photoShader, density)
+        // Gold strain-relief collars near both ends
+        val m = PathMeasure(path, false)
+        val pos = FloatArray(2)
+        paint.style = Paint.Style.FILL; paint.shader = null
+        for (f in floatArrayOf(0.12f, 0.88f)) {
+            if (m.getPosTan(m.length * f, pos, null)) {
+                paint.color = 0xFFEAB308.toInt()
+                canvas.drawCircle(pos[0], pos[1], (thick * 0.52f).coerceAtLeast(3f * density), paint)
+                paint.color = 0xFF1F2937.toInt()
+                canvas.drawCircle(pos[0], pos[1], (thick * 0.25f).coerceAtLeast(1.4f * density), paint)
+            }
+        }
+    }
+
+    private fun drawTwinCopper(
+        canvas: Canvas, x1: Float, y1: Float, x2: Float, y2: Float,
+        bendX: Float, bendY: Float, thick: Float, color: Int, glow: Float, density: Float
+    ) {
+        val cx = (x1 + x2) * 0.5f + bendX
+        val cy = (y1 + y2) * 0.5f + bendY
+        val sep = thick * 0.58f
+        paint.style = Paint.Style.STROKE; paint.strokeCap = Paint.Cap.ROUND; paint.shader = null
+        for (side in floatArrayOf(-sep, sep)) {
+            path.reset(); path.moveTo(x1, y1 + side); path.quadTo(cx, cy + side, x2, y2 + side)
+            if (side < 0f) pulsePath.set(path)
+            paint.strokeWidth = thick * 0.48f; paint.color = 0xAA020408.toInt()
+            canvas.save(); canvas.translate(0f, 1.8f * density); canvas.drawPath(path, paint); canvas.restore()
+            paint.strokeWidth = thick * 0.42f; paint.color = if (side < 0f) 0xFFD97706.toInt() else 0xFFB45309.toInt()
+            canvas.drawPath(path, paint)
+            paint.strokeWidth = (thick * 0.14f).coerceAtLeast(0.8f * density); paint.color = 0xFFFDE68A.toInt()
+            canvas.drawPath(path, paint)
+        }
+        // Insulator clamps holding the two copper rails
+        val m = PathMeasure(pulsePath, false)
+        val pos = FloatArray(2)
+        paint.style = Paint.Style.FILL; paint.color = 0xFF1E293B.toInt()
+        for (f in floatArrayOf(0.28f, 0.50f, 0.72f)) {
+            if (m.getPosTan(m.length * f, pos, null)) {
+                plugRect.set(pos[0] - 2.6f * density, pos[1] - 2f * density, pos[0] + 2.6f * density, pos[1] + sep * 2f + 2f * density)
+                canvas.drawRoundRect(plugRect, 1.5f * density, 1.5f * density, paint)
+            }
+        }
+    }
+
+    private fun drawHelicalDna(
+        canvas: Canvas, x1: Float, y1: Float, x2: Float, y2: Float,
+        bendX: Float, bendY: Float, coils: Int, amp: Float, thick: Float, color: Int, glow: Float, density: Float
+    ) {
+        val steps = (coils * 6).coerceIn(24, 96)
+        val p1 = Path(); val p2 = Path()
+        val cx = (x1 + x2) * 0.5f + bendX
+        val cy = (y1 + y2) * 0.5f + bendY
+        val dx = x2 - x1; val dy = y2 - y1
+        val len = hypot(dx, dy).coerceAtLeast(1f)
+        val nx = -dy / len; val ny = dx / len
+        val waveAmp = (amp * 0.65f).coerceIn(4f * density, 18f * density)
+        paint.style = Paint.Style.STROKE; paint.strokeCap = Paint.Cap.ROUND; paint.shader = null
+        for (i in 0..steps) {
+            val t = i / steps.toFloat()
+            val it = 1f - t
+            val bx = it * it * x1 + 2f * it * t * cx + t * t * x2
+            val by = it * it * y1 + 2f * it * t * cy + t * t * y2
+            val s = kotlin.math.sin(t * Math.PI * 2.0 * (coils * 0.45)).toFloat() * waveAmp
+            val ax = bx + nx * s; val ay = by + ny * s
+            val qx = bx - nx * s; val qy = by - ny * s
+            if (i == 0) { p1.moveTo(ax, ay); p2.moveTo(qx, qy) } else { p1.lineTo(ax, ay); p2.lineTo(qx, qy) }
+            if (i % 6 == 0) {
+                paint.strokeWidth = 1.1f * density; paint.color = withAlpha(0xFFFFFFFF.toInt(), 0.45f)
+                canvas.drawLine(ax, ay, qx, qy, paint)
+            }
+        }
+        pulsePath.set(p1)
+        paint.strokeWidth = thick * 0.46f; paint.color = withAlpha(color, 0.96f); canvas.drawPath(p1, paint)
+        paint.color = withAlpha(0xFF38BDF8.toInt(), 0.92f); canvas.drawPath(p2, paint)
+    }
+
+    private fun drawChainLinks(
+        canvas: Canvas, x1: Float, y1: Float, x2: Float, y2: Float,
+        bendX: Float, bendY: Float, thick: Float, color: Int, glow: Float, density: Float
+    ) {
+        val cx = (x1 + x2) * 0.5f + bendX
+        val cy = (y1 + y2) * 0.5f + bendY
+        path.reset(); path.moveTo(x1, y1); path.quadTo(cx, cy, x2, y2); pulsePath.set(path)
+        paint.style = Paint.Style.STROKE; paint.strokeCap = Paint.Cap.SQUARE; paint.shader = null
+        paint.strokeWidth = thick * 1.18f; paint.color = 0xAA020408.toInt()
+        canvas.save(); canvas.translate(0f, 2f * density); canvas.drawPath(path, paint); canvas.restore()
+        paint.strokeWidth = thick * 1.02f; paint.color = 0xFF1F2937.toInt()
+        paint.pathEffect = DashPathEffect(floatArrayOf(5.5f * density, 2.2f * density), 0f)
+        canvas.drawPath(path, paint)
+        paint.strokeWidth = thick * 0.30f; paint.color = withAlpha(color, 0.92f)
+        paint.pathEffect = DashPathEffect(floatArrayOf(2.4f * density, 5.3f * density), 1.5f * density)
+        canvas.drawPath(path, paint); paint.pathEffect = null
+    }
+
+    private fun drawPlasmaConduit(
+        canvas: Canvas, x1: Float, y1: Float, x2: Float, y2: Float,
+        bendX: Float, bendY: Float, thick: Float, color: Int, glow: Float, density: Float
+    ) {
+        val cx = (x1 + x2) * 0.5f + bendX
+        val cy = (y1 + y2) * 0.5f + bendY
+        path.reset(); path.moveTo(x1, y1); path.quadTo(cx, cy, x2, y2); pulsePath.set(path)
+        paint.style = Paint.Style.STROKE; paint.strokeCap = Paint.Cap.ROUND; paint.shader = null
+        if (glow > 0.04f) {
+            paint.strokeWidth = thick * 2.2f; paint.color = withAlpha(color, 0.25f * glow); canvas.drawPath(path, paint)
+        }
+        // Glass casing
+        paint.strokeWidth = thick * 1.12f; paint.color = withAlpha(0xFF0F172A.toInt(), 0.72f); canvas.drawPath(path, paint)
+        // Jagged electric plasma filament inside tube
+        val m = PathMeasure(path, false)
+        val pos = FloatArray(2)
+        val tan = FloatArray(2)
+        altPath.reset()
+        val segs = 14
+        for (i in 0..segs) {
+            val f = i / segs.toFloat()
+            if (m.getPosTan(m.length * f, pos, tan)) {
+                val jitter = if (i == 0 || i == segs) 0f else (if (i % 2 == 0) 1f else -1f) * thick * 0.28f
+                val px = pos[0] - tan[1] * jitter
+                val py = pos[1] + tan[0] * jitter
+                if (i == 0) altPath.moveTo(px, py) else altPath.lineTo(px, py)
+            }
+        }
+        paint.strokeWidth = (thick * 0.34f).coerceAtLeast(1.8f * density); paint.color = withAlpha(color, 0.98f); canvas.drawPath(altPath, paint)
+        paint.strokeWidth = (thick * 0.14f).coerceAtLeast(1.0f * density); paint.color = 0xFFFFFFFF.toInt(); canvas.drawPath(altPath, paint)
+    }
+
+    private fun drawZipTiedLoom(
+        canvas: Canvas, x1: Float, y1: Float, x2: Float, y2: Float,
+        bendX: Float, bendY: Float, thick: Float, color: Int, glow: Float, density: Float
+    ) {
+        val cx = (x1 + x2) * 0.5f + bendX
+        val cy = (y1 + y2) * 0.5f + bendY
+        val palette = intArrayOf(color, 0xFFCBD5E1.toInt(), darken(color, 0.65f))
+        paint.style = Paint.Style.STROKE; paint.strokeCap = Paint.Cap.ROUND; paint.shader = null
+        for (i in -1..1) {
+            val off = i * thick * 0.36f
+            path.reset(); path.moveTo(x1, y1 + off); path.quadTo(cx, cy + off * 1.1f, x2, y2 + off)
+            if (i == 0) pulsePath.set(path)
+            paint.strokeWidth = thick * 0.34f; paint.color = palette[i + 1]; canvas.drawPath(path, paint)
+        }
+        // Zip-tie collars
+        val m = PathMeasure(pulsePath, false)
+        val pos = FloatArray(2)
+        paint.style = Paint.Style.FILL; paint.color = 0xFF0F172A.toInt()
+        for (f in floatArrayOf(0.25f, 0.50f, 0.75f)) {
+            if (m.getPosTan(m.length * f, pos, null)) {
+                plugRect.set(pos[0] - 1.8f * density, pos[1] - thick * 0.65f, pos[0] + 1.8f * density, pos[1] + thick * 0.65f)
+                canvas.drawRoundRect(plugRect, 1f * density, 1f * density, paint)
+            }
+        }
+    }
+
+    private fun drawBungeeLoop(
+        canvas: Canvas, x1: Float, y1: Float, x2: Float, y2: Float,
+        bendX: Float, bendY: Float, amp: Float, thick: Float, color: Int, glow: Float, photoShader: Shader?, density: Float
+    ) {
+        val cx = (x1 + x2) * 0.5f + bendX
+        val drop = maxOf(22f * density, abs(bendY) + amp * 1.2f)
+        path.reset(); path.moveTo(x1, y1); path.cubicTo(cx - 24f * density, y1 + drop, cx + 24f * density, y2 + drop, x2, y2)
+        altPath.reset(); altPath.moveTo(x1, y1); altPath.cubicTo(cx - 12f * density, y1 + drop * 0.55f, cx + 12f * density, y2 + drop * 0.55f, x2, y2)
+        pulsePath.set(path)
+        strokeBraidedCable(canvas, altPath, thick * 0.45f, 0xFF64748B.toInt(), glow * 0.35f, photoShader, density)
+        strokeBraidedCable(canvas, path, thick * 0.72f, color, glow, photoShader, density)
     }
 
     private fun drawNeonTube(

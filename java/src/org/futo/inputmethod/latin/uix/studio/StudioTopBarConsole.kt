@@ -1,6 +1,5 @@
 package org.futo.inputmethod.latin.uix.studio
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -10,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -22,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -34,31 +33,38 @@ import androidx.compose.ui.unit.dp
 import org.futo.inputmethod.latin.uix.Action
 
 /**
- * Styles the top action console row (undo, redo, floating, split, copy, paste, settings, globe)
- * as a solid physical 3D control deck with beveled lower walls, top specular catch-lights,
- * recessed LED pips, and independent warm/cozy/accent color options.
+ * Full customizable 3D top action bar console (transparent, chunky 3D desk switches,
+ * recessed hardware console, machined metal toggles, spaceship dock, etc.).
  */
 object StudioTopBarConsole {
     val styles: List<Pair<String, String>> = listOf(
-        "spaceship" to "3D Deck",
+        "sculpted_3d" to "Sculpted 3D Keys",
+        "desk_switches" to "Desk Switches",
+        "recessed_console" to "Recessed Console",
+        "metal_toggles" to "Metal Toggles",
+        "transparent" to "Transparent Float",
+        "spaceship" to "Spaceship Dock",
         "cyber_console" to "Cyber Console",
         "neon_pills" to "Neon Pills",
         "glass_dock" to "Glass Dock",
-        "plain" to "Plain"
+        "plain" to "Plain Built-In"
     )
 
-    fun accentColors(cfg: StudioDesignConfig): Pair<Color, Color> {
+    private fun accentColors(cfg: StudioDesignConfig): Pair<Color, Color> {
         val primary = Color(if (cfg.topBarUseDividerColor) cfg.splitDividerColor else cfg.topBarAccentColor)
-        val secondary = Color(if (cfg.topBarUseDividerColor) cfg.splitDividerSecondaryColor else cfg.topBarAccentColor)
+        val secondary = Color(if (cfg.topBarUseDividerColor) cfg.splitDividerSecondaryColor else cfg.splitShellLeftColor)
         return primary to secondary
     }
 
-    fun buttonShape(style: String): Shape = when (style) {
-        "spaceship" -> RoundedCornerShape(6.dp)
-        "cyber_console" -> CutCornerShape(topStart = 7.dp, bottomEnd = 7.dp, topEnd = 2.dp, bottomStart = 2.dp)
+    private fun buttonShape(style: String): Shape = when (style) {
+        "cyber_console", "metal_toggles" -> CutCornerShape(topStart = 5.dp, bottomEnd = 5.dp)
         "neon_pills" -> RoundedCornerShape(999.dp)
-        "glass_dock" -> RoundedCornerShape(8.dp)
-        else -> RoundedCornerShape(6.dp)
+        "desk_switches" -> RoundedCornerShape(8.dp)
+        "sculpted_3d" -> RoundedCornerShape(7.dp)
+        "recessed_console" -> RoundedCornerShape(5.dp)
+        "transparent" -> RoundedCornerShape(6.dp)
+        "spaceship" -> RoundedCornerShape(7.dp)
+        else -> RoundedCornerShape(8.dp)
     }
 
     @Composable
@@ -68,66 +74,42 @@ object StudioTopBarConsole {
         content: @Composable () -> Unit
     ) {
         val style = cfg.topBarStyle
-        val (primary, secondary) = accentColors(cfg)
         if (style == "plain") {
-            Box(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
-                content()
-            }
+            Box(modifier = modifier) { content() }
             return
         }
-
-        val depth = if (cfg.topBar3dEnabled) cfg.topBar3dDepthDp.coerceIn(0f, 6f).dp else 0.dp
-        val deckTop = when (style) {
-            "spaceship" -> Color(0xF01B232E)
-            "cyber_console" -> Color(0xF0141824)
-            "neon_pills" -> Color(0x880B1018)
-            else -> Color(0x33FFFFFF)
+        val (primary, secondary) = accentColors(cfg)
+        val op = cfg.topBarBgOpacity.coerceIn(0f, 1f)
+        val bgBrush = when (style) {
+            "transparent" -> Brush.verticalGradient(listOf(Color.Black.copy(alpha = op * 0.25f), Color.Black.copy(alpha = op * 0.35f)))
+            "recessed_console" -> Brush.verticalGradient(listOf(Color(0xFF0A0D12).copy(alpha = op), Color(0xFF131922).copy(alpha = op)))
+            "desk_switches" -> Brush.verticalGradient(listOf(Color(0xFF1D1A18).copy(alpha = op * 0.90f), Color(0xFF110F0E).copy(alpha = op)))
+            "sculpted_3d" -> Brush.verticalGradient(listOf(Color(0xFF181E27).copy(alpha = op * 0.85f), Color(0xFF0C1016).copy(alpha = op)))
+            "metal_toggles" -> Brush.verticalGradient(listOf(Color(0xFF334155).copy(alpha = op), Color(0xFF1E293B).copy(alpha = op)))
+            "cyber_console" -> Brush.verticalGradient(listOf(Color(0xFF080D18).copy(alpha = op), Color(0xFF11192A).copy(alpha = op)))
+            "neon_pills" -> Brush.verticalGradient(listOf(Color(0xFF0B0E17).copy(alpha = op * 0.72f), Color(0xFF05070C).copy(alpha = op * 0.90f)))
+            "glass_dock" -> Brush.verticalGradient(listOf(Color.White.copy(alpha = op * 0.16f), Color.White.copy(alpha = op * 0.06f)))
+            else -> Brush.verticalGradient(listOf(Color(0xFF121821).copy(alpha = op), Color(0xFF0A0E14).copy(alpha = op)))
         }
-        val deckBot = when (style) {
-            "spaceship" -> Color(0xF50C1118)
-            "cyber_console" -> Color(0xF5090D16)
-            "neon_pills" -> Color(0x6606090F)
-            else -> Color(0x18FFFFFF)
-        }
-
-        // Physical lower 3D lip underneath the console bar
+        val showRail = style != "transparent" && op > 0.10f
         Box(
             modifier = modifier
-                .fillMaxWidth()
-                .background(Color(0xFF04070C))
-                .padding(bottom = depth)
-                .background(Brush.verticalGradient(listOf(deckTop, deckBot)))
-        ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val stroke = (1.2f * density).coerceAtLeast(1f)
-                // Crisp white top specular catch-light bevel
-                drawLine(
-                    color = Color.White.copy(alpha = 0.24f),
-                    start = Offset(0f, stroke * 0.5f),
-                    end = Offset(size.width, stroke * 0.5f),
-                    strokeWidth = stroke
-                )
-                // Accent bottom rail ridge
-                val railBrush = Brush.horizontalGradient(
-                    listOf(primary.copy(alpha = 0.55f), secondary.copy(alpha = 0.85f), primary.copy(alpha = 0.55f))
-                )
-                if (style == "spaceship" || style == "cyber_console") {
-                    drawLine(
-                        brush = railBrush,
-                        start = Offset(0f, size.height - stroke * 0.6f),
-                        end = Offset(size.width, size.height - stroke * 0.6f),
-                        strokeWidth = stroke * 1.15f
-                    )
+                .background(bgBrush)
+                .drawBehind {
+                    if (showRail) {
+                        val h = 1.6.dp.toPx()
+                        drawLine(
+                            brush = Brush.horizontalGradient(listOf(Color.Transparent, primary.copy(alpha = 0.78f), secondary.copy(alpha = 0.78f), Color.Transparent)),
+                            start = Offset(0f, size.height - h * 0.5f),
+                            end = Offset(size.width, size.height - h * 0.5f),
+                            strokeWidth = h
+                        )
+                    }
                 }
-            }
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 5.dp, vertical = 3.5.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                content()
-            }
+                .padding(horizontal = 4.dp, vertical = 3.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            content()
         }
     }
 
@@ -144,53 +126,55 @@ object StudioTopBarConsole {
         val style = cfg.topBarStyle
         val (primary, secondary) = accentColors(cfg)
         val shape = buttonShape(style)
-        val depthPad = if (cfg.topBar3dEnabled && style != "plain") cfg.topBar3dDepthDp.coerceIn(0f, 6f).dp else 0.dp
+        val op = cfg.topBarBgOpacity.coerceIn(0f, 1f)
+        val depthPad = if (cfg.topBar3dEnabled && style != "plain" && style != "transparent") {
+            cfg.topBar3dDepthDp.coerceIn(0f, 6f).dp
+        } else 0.dp
+
         val borderBrush = when (style) {
-            "spaceship" -> Brush.verticalGradient(
-                listOf(
-                    Color.White.copy(alpha = 0.28f),
-                    if (isMoreButton) secondary.copy(alpha = 0.88f) else primary.copy(alpha = 0.65f)
-                )
+            "transparent" -> Brush.verticalGradient(listOf(Color.White.copy(alpha = op * 0.25f), primary.copy(alpha = op * 0.35f)))
+            "desk_switches", "sculpted_3d" -> Brush.verticalGradient(
+                listOf(Color.White.copy(alpha = 0.36f), if (isMoreButton) secondary.copy(alpha = 0.90f) else primary.copy(alpha = 0.62f))
             )
-            "cyber_console" -> Brush.linearGradient(
-                listOf(primary.copy(alpha = 0.88f), secondary.copy(alpha = 0.72f))
-            )
-            "neon_pills" -> Brush.horizontalGradient(
-                listOf(
-                    if (isMoreButton) secondary.copy(alpha = 0.92f) else primary.copy(alpha = 0.82f),
-                    secondary.copy(alpha = 0.50f)
-                )
-            )
-            "glass_dock" -> Brush.verticalGradient(
-                listOf(Color.White.copy(alpha = 0.36f), primary.copy(alpha = 0.45f))
-            )
-            else -> Brush.linearGradient(listOf(Color.Transparent, Color.Transparent))
+            "metal_toggles" -> Brush.verticalGradient(listOf(Color(0xFFE2E8F0).copy(alpha = 0.78f), Color(0xFF475569).copy(alpha = 0.90f)))
+            "cyber_console" -> Brush.linearGradient(listOf(primary.copy(alpha = 0.88f), secondary.copy(alpha = 0.72f)))
+            "neon_pills" -> Brush.horizontalGradient(listOf(if (isMoreButton) secondary.copy(alpha = 0.92f) else primary.copy(alpha = 0.82f), secondary.copy(alpha = 0.50f)))
+            "glass_dock" -> Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.36f), primary.copy(alpha = 0.45f)))
+            "recessed_console" -> Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.65f), primary.copy(alpha = 0.48f)))
+            else -> Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.26f), primary.copy(alpha = 0.65f)))
         }
         val bgColor = when (style) {
-            "spaceship" -> if (isMoreButton) primary.copy(alpha = 0.24f) else Color(0xFF202A37)
-            "cyber_console" -> if (isMoreButton) secondary.copy(alpha = 0.22f) else Color(0xFF141D2D)
-            "neon_pills" -> if (isMoreButton) secondary.copy(alpha = 0.22f) else Color(0x88101824)
-            "glass_dock" -> Color.White.copy(alpha = 0.14f)
+            "transparent" -> if (isMoreButton) primary.copy(alpha = op * 0.22f) else Color.White.copy(alpha = op * 0.08f)
+            "desk_switches" -> if (isMoreButton) primary.copy(alpha = 0.90f) else Color(0xFF2B2623).copy(alpha = maxOf(0.55f, op))
+            "sculpted_3d" -> if (isMoreButton) primary.copy(alpha = 0.85f) else Color(0xFF252E3B).copy(alpha = maxOf(0.55f, op))
+            "metal_toggles" -> if (isMoreButton) secondary.copy(alpha = 0.85f) else Color(0xFF475569).copy(alpha = maxOf(0.65f, op))
+            "recessed_console" -> Color(0xFF141A23).copy(alpha = maxOf(0.55f, op))
+            "spaceship" -> if (isMoreButton) primary.copy(alpha = 0.24f) else Color(0xFF202A37).copy(alpha = maxOf(0.45f, op))
+            "cyber_console" -> if (isMoreButton) secondary.copy(alpha = 0.22f) else Color(0xFF141D2D).copy(alpha = maxOf(0.45f, op))
+            "neon_pills" -> if (isMoreButton) secondary.copy(alpha = 0.22f) else Color(0xFF101824).copy(alpha = maxOf(0.35f, op))
+            "glass_dock" -> Color.White.copy(alpha = maxOf(0.08f, op * 0.16f))
             else -> Color.Transparent
         }
-        val iconTint = if (style == "plain") Color.Unspecified else if (isMoreButton) primary else Color(0xFFF1F5F9)
+        val iconTint = if (style == "plain") Color.White else if (isMoreButton && (style == "desk_switches" || style == "sculpted_3d")) Color(0xFF0B0E14) else if (isMoreButton) primary else Color(0xFFF1F5F9)
 
         Box(
             modifier = modifier
                 .then(
-                    if (cfg.topBar3dEnabled && style != "plain") {
+                    if (depthPad > 0.dp) {
                         Modifier
                             .clip(shape)
-                            .background(Color(0xFF05080D))
+                            .background(Color(0xFF05070B))
                             .padding(bottom = depthPad)
                     } else Modifier
                 )
                 .clip(shape)
                 .background(bgColor)
-                .border(
-                    width = if (style == "neon_pills" || style == "cyber_console") 1.15.dp else 0.9.dp,
-                    brush = borderBrush,
-                    shape = shape
+                .then(
+                    if (style != "plain") Modifier.border(
+                        width = if (style == "desk_switches" || style == "sculpted_3d" || style == "metal_toggles") 1.15.dp else 0.9.dp,
+                        brush = borderBrush,
+                        shape = shape
+                    ) else Modifier
                 )
                 .combinedClickable(
                     onLongClick = action.altPressImpl?.let { { onLongSelect(action) } },
@@ -201,17 +185,17 @@ object StudioTopBarConsole {
             Icon(
                 painter = painterResource(id = action.icon),
                 contentDescription = stringResource(action.name),
-                tint = if (iconTint == Color.Unspecified) Color.White else iconTint,
+                tint = iconTint,
                 modifier = Modifier.size(cfg.topBarIconSizeDp.coerceIn(14f, 28f).dp)
             )
-            if (cfg.topBarLedPips && style != "plain") {
+            if (cfg.topBarLedPips && style != "plain" && style != "transparent") {
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .padding(bottom = 2.dp)
                         .size(width = 11.dp, height = 2.dp)
                         .clip(RoundedCornerShape(999.dp))
-                        .background(if (isMoreButton) secondary else primary.copy(alpha = 0.88f))
+                        .background(if (isMoreButton) Color.White.copy(alpha = 0.9f) else primary.copy(alpha = 0.88f))
                 )
             }
         }
@@ -222,11 +206,14 @@ object StudioTopBarConsole {
     fun PreviewBar(cfg: StudioDesignConfig, modifier: Modifier = Modifier) {
         val (primary, secondary) = accentColors(cfg)
         val labels = listOf("•••", "↶", "↷", "⊞", "⧉", "📋", "⚙", "🌐")
-        val depthPad = if (cfg.topBar3dEnabled && cfg.topBarStyle != "plain") cfg.topBar3dDepthDp.coerceIn(0f, 5f).dp else 0.dp
+        val depthPad = if (cfg.topBar3dEnabled && cfg.topBarStyle != "plain" && cfg.topBarStyle != "transparent") {
+            cfg.topBar3dDepthDp.coerceIn(0f, 5f).dp
+        } else 0.dp
+        val op = cfg.topBarBgOpacity.coerceIn(0f, 1f)
         Container(cfg = cfg, modifier = modifier.height(cfg.topBarHeightDp.coerceIn(36f, 68f).dp)) {
             Row(
                 modifier = Modifier.fillMaxSize(),
-                horizontalArrangement = Arrangement.spacedBy(if (cfg.topBarStyle == "plain") 2.dp else 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(cfg.topBarKeyGapDp.coerceIn(0f, 10f).dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 labels.forEachIndexed { idx, sym ->
@@ -238,40 +225,37 @@ object StudioTopBarConsole {
                         .let { m ->
                             if (cfg.topBarStyle == "plain") m
                             else m
-                                .clip(shape)
-                                .background(Color(0xFF05080D))
-                                .padding(bottom = depthPad)
+                                .then(if (depthPad > 0.dp) Modifier.clip(shape).background(Color(0xFF05070B)).padding(bottom = depthPad) else Modifier)
                                 .clip(shape)
                                 .background(
                                     when (cfg.topBarStyle) {
-                                        "spaceship" -> if (isFirst) primary.copy(alpha = 0.24f) else Color(0xFF202A37)
-                                        "cyber_console" -> if (isFirst) secondary.copy(alpha = 0.22f) else Color(0xFF141D2D)
-                                        "neon_pills" -> if (isFirst) secondary.copy(alpha = 0.22f) else Color(0x88101824)
-                                        else -> Color.White.copy(alpha = 0.14f)
+                                        "transparent" -> if (isFirst) primary.copy(alpha = op * 0.2f) else Color.White.copy(alpha = op * 0.08f)
+                                        "desk_switches" -> if (isFirst) primary else Color(0xFF2B2623)
+                                        "sculpted_3d" -> if (isFirst) primary else Color(0xFF252E3B)
+                                        "metal_toggles" -> if (isFirst) secondary else Color(0xFF475569)
+                                        else -> if (isFirst) primary.copy(alpha = 0.24f) else Color(0xFF202A37)
                                     }
                                 )
                                 .border(
                                     width = 0.9.dp,
-                                    brush = Brush.verticalGradient(
-                                        listOf(Color.White.copy(alpha = 0.26f), primary.copy(alpha = 0.72f))
-                                    ),
+                                    brush = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.30f), primary.copy(alpha = 0.72f))),
                                     shape = shape
                                 )
                         }
                     Box(modifier = mod, contentAlignment = Alignment.Center) {
                         Text(
                             text = sym,
-                            color = if (isFirst && cfg.topBarStyle != "plain") primary else Color.White,
+                            color = if (isFirst && (cfg.topBarStyle == "desk_switches" || cfg.topBarStyle == "sculpted_3d")) Color(0xFF0B0E14) else if (isFirst && cfg.topBarStyle != "plain") primary else Color.White,
                             fontSize = TextUnit(11f, TextUnitType.Sp)
                         )
-                        if (cfg.topBarLedPips && cfg.topBarStyle != "plain") {
+                        if (cfg.topBarLedPips && cfg.topBarStyle != "plain" && cfg.topBarStyle != "transparent") {
                             Box(
                                 modifier = Modifier
                                     .align(Alignment.BottomCenter)
                                     .padding(bottom = 1.5.dp)
                                     .size(width = 9.dp, height = 1.8.dp)
                                     .clip(RoundedCornerShape(999.dp))
-                                    .background(if (isFirst) secondary else primary.copy(alpha = 0.85f))
+                                    .background(if (isFirst) Color.White else primary.copy(alpha = 0.85f))
                             )
                         }
                     }

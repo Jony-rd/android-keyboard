@@ -34,6 +34,7 @@ import org.futo.inputmethod.latin.uix.theme.AdvancedThemeMatcher
 import org.futo.inputmethod.latin.uix.studio.StudioArrowKeyHelper
 import org.futo.inputmethod.latin.uix.studio.StudioConfigStore
 import org.futo.inputmethod.latin.uix.theme.CrystalKeyDrawable
+import org.futo.inputmethod.latin.uix.theme.SculptedKeycapDrawable
 import org.futo.inputmethod.latin.uix.theme.KeyBackground
 import org.futo.inputmethod.v2keyboard.Direction
 import org.futo.inputmethod.v2keyboard.KeyVisualStyle
@@ -302,6 +303,39 @@ class BasicThemeProvider(val context: Context, val colorScheme: KeyboardColorSch
      * make the key read as a clear drop resting on the keyboard. Pressing collapses the shadow and
      * sinks the body. Used by the cursor arrow row and the delete key.
      */
+    private fun makeSculptedStyle(
+        cornerRadius: Dp,
+        foreground: Int,
+        foregroundPressed: Int,
+        baseColor: Int,
+        accentColor: Int,
+        style: String,
+        depthDp: Float,
+        bevel: Float,
+        isAccentKey: Boolean = false
+    ): VisualStyleDescriptor {
+        val dens = context.resources.displayMetrics.density
+        val cr = dp(cornerRadius)
+        val depthPx = depthDp * dens
+        fun bg(isPressed: Boolean) = SculptedKeycapDrawable(
+            style = style,
+            cornerRadiusPx = cr,
+            depthPx = depthPx,
+            bevelStrength = bevel,
+            baseColor = baseColor,
+            accentColor = accentColor,
+            pressed = isPressed,
+            isAccentKey = isAccentKey,
+            density = dens
+        )
+        return VisualStyleDescriptor(
+            backgroundDrawable = bg(false),
+            foregroundColor = foreground,
+            backgroundDrawablePressed = bg(true),
+            foregroundColorPressed = foregroundPressed
+        )
+    }
+
     private fun makeCrystalStyle(
         cornerRadius: Dp,
         foreground: Int,
@@ -472,10 +506,20 @@ class BasicThemeProvider(val context: Context, val colorScheme: KeyboardColorSch
 
         val roundness = advanced.keyRoundness
         val glassActive = studioCfg.glassAllLetters && !expertMode
+        val sculptedActive = studioCfg.keycap3dEnabled && !glassActive && !expertMode
         val glassTint = if (studioCfg.useThemeAccentForGlass) primary else studioCfg.glassTintColor
-        val keyCornerRadius = if (glassActive) studioCfg.glassCornerRadiusDp.dp else (9.dp * roundness)
+        val keyCornerRadius = if (glassActive || sculptedActive) studioCfg.glassCornerRadiusDp.dp else (9.dp * roundness)
         val spaceCornerRadius = keyCornerRadius
         val actionKeyRadius = keyCornerRadius
+        val sKeyBase = if (studioCfg.keycap3dUseCustomColor) studioCfg.keycap3dColor else keyColor
+        val sFuncBase = if (studioCfg.keycap3dUseCustomColor) studioCfg.keycap3dFuncColor else functionalKeyColor
+        val sEnterBase = if (studioCfg.keycap3dUseCustomColor) studioCfg.keycap3dEnterColor else primary
+        val sSpaceBase = if (studioCfg.keycap3dUseCustomColor) studioCfg.keycap3dSpaceColor else keyColor
+        val sTextCol = if (studioCfg.keycap3dUseCustomColor) studioCfg.keycap3dTextColor else onKeyColor
+        val sEnterTextCol = if (studioCfg.keycap3dUseCustomColor) {
+            val lum = (0.299f * ((sEnterBase ushr 16) and 0xFF) + 0.587f * ((sEnterBase ushr 8) and 0xFF) + 0.114f * (sEnterBase and 0xFF)) / 255f
+            if (lum > 0.62f) 0xFF0F172A.toInt() else 0xFFFFFFFF.toInt()
+        } else onPrimary
 
         val arrowFg = StudioArrowKeyHelper.resolveForegroundColor(studioCfg, primary, onPrimary)
         val densityVal = context.resources.displayMetrics.density
@@ -486,7 +530,7 @@ class BasicThemeProvider(val context: Context, val colorScheme: KeyboardColorSch
             foregroundColorPressed = arrowFg
         )
 
-        val glassLetterFg = if (glassActive) 0xFFFFFFFF.toInt() else onKeyColor
+        val glassLetterFg = if (glassActive) 0xFFFFFFFF.toInt() else if (sculptedActive) sTextCol else onKeyColor
 
         keyStyles = mapOf(
             KeyVisualStyle.Action to when {
@@ -495,6 +539,17 @@ class BasicThemeProvider(val context: Context, val colorScheme: KeyboardColorSch
                     foregroundColor    = colorScheme.onSurface.copy(alpha = 0.6f).toArgb(),
                     backgroundDrawablePressed = coloredRoundedRectangle(colorScheme.outline.copy(alpha = 0.6f).toArgb(), dp(actionKeyRadius)),
                     foregroundColorPressed    = colorScheme.onSurface.toArgb()
+                )
+                sculptedActive -> makeSculptedStyle(
+                    cornerRadius = actionKeyRadius,
+                    foreground = sEnterTextCol,
+                    foregroundPressed = sEnterTextCol,
+                    baseColor = sEnterBase,
+                    accentColor = studioCfg.splitShellLeftColor,
+                    style = studioCfg.keycap3dStyle,
+                    depthDp = studioCfg.keycap3dDepthDp,
+                    bevel = studioCfg.keycap3dBevel,
+                    isAccentKey = true
                 )
                 glassActive && studioCfg.glassEnter -> makeCrystalStyle(
                     cornerRadius = actionKeyRadius,
@@ -517,7 +572,18 @@ class BasicThemeProvider(val context: Context, val colorScheme: KeyboardColorSch
                 )
             },
             KeyVisualStyle.Raised to arrowStyle,
-            KeyVisualStyle.Normal to if (glassActive) {
+            KeyVisualStyle.Normal to if (sculptedActive) {
+                makeSculptedStyle(
+                    cornerRadius = keyCornerRadius,
+                    foreground = sTextCol,
+                    foregroundPressed = 0xFFFFFFFF.toInt(),
+                    baseColor = sKeyBase,
+                    accentColor = studioCfg.splitShellLeftColor,
+                    style = studioCfg.keycap3dStyle,
+                    depthDp = studioCfg.keycap3dDepthDp,
+                    bevel = studioCfg.keycap3dBevel
+                )
+            } else if (glassActive) {
                 makeCrystalStyle(
                     cornerRadius = keyCornerRadius,
                     foreground = glassLetterFg,
@@ -554,7 +620,18 @@ class BasicThemeProvider(val context: Context, val colorScheme: KeyboardColorSch
                 foregroundColorPressed = onPrimary
             ),
 
-            KeyVisualStyle.Functional to if (glassActive) {
+            KeyVisualStyle.Functional to if (sculptedActive) {
+                makeSculptedStyle(
+                    cornerRadius = keyCornerRadius,
+                    foreground = sTextCol,
+                    foregroundPressed = 0xFFFFFFFF.toInt(),
+                    baseColor = sFuncBase,
+                    accentColor = studioCfg.splitShellLeftColor,
+                    style = studioCfg.keycap3dStyle,
+                    depthDp = studioCfg.keycap3dDepthDp,
+                    bevel = studioCfg.keycap3dBevel
+                )
+            } else if (glassActive) {
                 makeCrystalStyle(
                     cornerRadius = keyCornerRadius,
                     foreground = glassLetterFg,
@@ -581,7 +658,18 @@ class BasicThemeProvider(val context: Context, val colorScheme: KeyboardColorSch
                     keyCornerRadius
                 )
             },
-            KeyVisualStyle.StickyOff to if (glassActive) {
+            KeyVisualStyle.StickyOff to if (sculptedActive) {
+                makeSculptedStyle(
+                    cornerRadius = keyCornerRadius,
+                    foreground = sTextCol,
+                    foregroundPressed = 0xFFFFFFFF.toInt(),
+                    baseColor = sFuncBase,
+                    accentColor = studioCfg.splitShellLeftColor,
+                    style = studioCfg.keycap3dStyle,
+                    depthDp = studioCfg.keycap3dDepthDp,
+                    bevel = studioCfg.keycap3dBevel
+                )
+            } else if (glassActive) {
                 makeCrystalStyle(
                     cornerRadius = keyCornerRadius,
                     foreground = glassLetterFg,
@@ -618,6 +706,16 @@ class BasicThemeProvider(val context: Context, val colorScheme: KeyboardColorSch
             ),
 
             KeyVisualStyle.Spacebar to when {
+                sculptedActive -> makeSculptedStyle(
+                    cornerRadius = spaceCornerRadius,
+                    foreground = sTextCol,
+                    foregroundPressed = sTextCol,
+                    baseColor = sSpaceBase,
+                    accentColor = studioCfg.splitShellLeftColor,
+                    style = studioCfg.keycap3dStyle,
+                    depthDp = studioCfg.keycap3dDepthDp,
+                    bevel = studioCfg.keycap3dBevel
+                )
                 glassActive && studioCfg.glassSpacebar -> makeCrystalStyle(
                     cornerRadius = spaceCornerRadius,
                     foreground = glassLetterFg,

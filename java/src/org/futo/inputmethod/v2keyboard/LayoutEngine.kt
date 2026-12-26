@@ -393,7 +393,30 @@ data class LayoutEngine(
     private fun formatBottomAndArrowRows(rows: List<LayoutRow>): List<LayoutRow> {
         val bottomGapPx = (studioCfg.bottomKeyGapDp * density).coerceIn(0f, 14f * density)
         val funcScale = studioCfg.bottomFunctionalWidthScale.coerceIn(0.65f, 1.35f)
+        val commaScale = studioCfg.commaWidthScale.coerceIn(0.65f, 2.2f)
+        val emojiScale = studioCfg.emojiWidthScale.coerceIn(0.55f, 1.5f)
+        val commaEmojiGapPx = (studioCfg.commaEmojiExtraGapDp * density).coerceIn(0f, 14f * density)
         val splitHalfW = measureSplitHalfTargetWidth(rows)
+
+        fun isCommaKey(k: LayoutEntry.Key): Boolean =
+            k.data.code == ','.code || k.data.label == ","
+        fun isEmojiKey(k: LayoutEntry.Key): Boolean =
+            k.data.code == Constants.CODE_EMOJI || k.data.icon.contains("emoji", ignoreCase = true)
+        fun keyScaleFor(k: LayoutEntry.Key): Float = when {
+            isCommaKey(k) -> funcScale * commaScale
+            isEmojiKey(k) -> funcScale * emojiScale
+            else -> funcScale
+        }
+        fun extraGapAfter(a: LayoutEntry.Key, b: LayoutEntry.Key?): Float =
+            if (b != null && ((isCommaKey(a) && isEmojiKey(b)) || (isEmojiKey(a) && isCommaKey(b)))) {
+                commaEmojiGapPx
+            } else 0f
+
+        // Safe spacebar stick-out toward center (positive = stick out closer to center, negative = tuck in!)
+        val maxSafeStickOut = ((normalRightEdgePx - 2f * splitHalfW) * 0.5f - (studioCfg.splitCenterGapMinDp * 0.55f * density).coerceAtLeast(5f * density))
+            .coerceAtLeast(0f)
+        val rawStickOutPx = studioCfg.splitSpacebarStickOutDp * density
+        val effStickOutPx = rawStickOutPx.coerceIn((-splitHalfW * 0.25f), maxSafeStickOut)
 
         fun buildSplitBottomHalf(
             funcs: List<LayoutEntry.Key>,
@@ -401,34 +424,51 @@ data class LayoutEngine(
             halfW: Float,
             spaceFirst: Boolean
         ): List<LayoutEntry> {
+            val targetHalfW = (halfW + effStickOutPx).coerceAtLeast(halfW * 0.65f)
             val gapCount = funcs.size
-            val minSpaceW = (halfW * 0.22f).coerceAtLeast(20f * density)
-            val maxNonSpaceW = (halfW - minSpaceW).coerceAtLeast(0f)
-            val rawFuncsW = funcs.sumOf { (it.widthPx * funcScale).toDouble() }.toFloat()
-            val rawGapsW = gapCount * bottomGapPx
+            val pairExtra = buildList {
+                for (j in 0 until (funcs.size - 1)) add(extraGapAfter(funcs[j], funcs[j + 1]))
+            }.sum()
+            val minSpaceW = (targetHalfW * 0.20f).coerceAtLeast(22f * density)
+            val maxNonSpaceW = (targetHalfW - minSpaceW).coerceAtLeast(0f)
+            val rawFuncsW = funcs.sumOf { (it.widthPx * keyScaleFor(it)).toDouble() }.toFloat()
+            val rawGapsW = gapCount * bottomGapPx + pairExtra
 
-            var effScale = funcScale
+            var effScale = 1.0f
             var effGap = bottomGapPx
+            var effPairScale = 1.0f
             if (rawFuncsW + rawGapsW > maxNonSpaceW) {
-                effGap = if (gapCount > 0) ((maxNonSpaceW - rawFuncsW).coerceAtLeast(0f) / gapCount).coerceAtMost(bottomGapPx) else 0f
+                val roomForGaps = (maxNonSpaceW - rawFuncsW).coerceAtLeast(0f)
+                if (rawGapsW > 0.5f) {
+                    val gRatio = (roomForGaps / rawGapsW).coerceIn(0f, 1f)
+                    effGap = bottomGapPx * gRatio
+                    effPairScale = gRatio
+                } else {
+                    effGap = 0f
+                    effPairScale = 0f
+                }
                 if (rawFuncsW > maxNonSpaceW && rawFuncsW > 1f) {
-                    effScale = funcScale * (maxNonSpaceW / rawFuncsW)
+                    effScale = (maxNonSpaceW / rawFuncsW).coerceIn(0.45f, 1f)
                 }
             }
-            val actualFuncsW = funcs.sumOf { (it.widthPx * effScale).toDouble() }.toFloat()
-            val spaceW = (halfW - actualFuncsW - effGap * gapCount).coerceAtLeast(minSpaceW)
+            val actualFuncsW = funcs.sumOf { (it.widthPx * keyScaleFor(it) * effScale).toDouble() }.toFloat()
+            val actualGapsW = gapCount * effGap + pairExtra * effPairScale
+            val spaceW = (targetHalfW - actualFuncsW - actualGapsW).coerceAtLeast(minSpaceW)
 
             return buildList {
                 if (spaceFirst) {
                     add(LayoutEntry.Key(spaceKey.data, spaceW, spaceKey.rowSpan, spaceKey.heightOverride))
-                    funcs.forEach { fk ->
-                        if (effGap > 0.5f) add(LayoutEntry.Gap(effGap, expandHitbox = false))
-                        add(LayoutEntry.Key(fk.data, fk.widthPx * effScale, fk.rowSpan, fk.heightOverride))
+                    funcs.forEachIndexed { idx, fk ->
+                        val g = effGap + (if (idx > 0) extraGapAfter(funcs[idx - 1], fk) * effPairScale else 0f)
+                        if (g > 0.5f) add(LayoutEntry.Gap(g, expandHitbox = false))
+                        add(LayoutEntry.Key(fk.data, fk.widthPx * keyScaleFor(fk) * effScale, fk.rowSpan, fk.heightOverride))
                     }
                 } else {
-                    funcs.forEach { fk ->
-                        add(LayoutEntry.Key(fk.data, fk.widthPx * effScale, fk.rowSpan, fk.heightOverride))
-                        if (effGap > 0.5f) add(LayoutEntry.Gap(effGap, expandHitbox = false))
+                    funcs.forEachIndexed { idx, fk ->
+                        add(LayoutEntry.Key(fk.data, fk.widthPx * keyScaleFor(fk) * effScale, fk.rowSpan, fk.heightOverride))
+                        val nextFk = funcs.getOrNull(idx + 1)
+                        val g = effGap + extraGapAfter(fk, nextFk) * effPairScale
+                        if (g > 0.5f) add(LayoutEntry.Gap(g, expandHitbox = false))
                     }
                     add(LayoutEntry.Key(spaceKey.data, spaceW, spaceKey.rowSpan, spaceKey.heightOverride))
                 }
@@ -467,26 +507,42 @@ data class LayoutEngine(
                             .let { if (it > 1f) it else unsplitLayoutWidth.toFloat() }
                         val nonSpaceKeys = allKeys.filterIndexed { idx2, _ -> idx2 != spaceIdx }
                         val gapCount = (allKeys.size - 1).coerceAtLeast(0)
+                        val pairExtra = buildList {
+                            for (j in 0 until (allKeys.size - 1)) add(extraGapAfter(allKeys[j], allKeys[j + 1]))
+                        }.sum()
                         val minSpaceW = (totalRowW * 0.20f).coerceAtLeast(36f * density)
                         val maxNonSpaceW = (totalRowW - minSpaceW).coerceAtLeast(0f)
-                        val rawFuncsW = nonSpaceKeys.sumOf { (it.widthPx * funcScale).toDouble() }.toFloat()
-                        val rawGapsW = gapCount * bottomGapPx
+                        val rawFuncsW = nonSpaceKeys.sumOf { (it.widthPx * keyScaleFor(it)).toDouble() }.toFloat()
+                        val rawGapsW = gapCount * bottomGapPx + pairExtra
 
-                        var effScale = funcScale
+                        var effScale = 1.0f
                         var effGap = bottomGapPx
+                        var effPairScale = 1.0f
                         if (rawFuncsW + rawGapsW > maxNonSpaceW) {
-                            effGap = if (gapCount > 0) ((maxNonSpaceW - rawFuncsW).coerceAtLeast(0f) / gapCount).coerceAtMost(bottomGapPx) else 0f
+                            val roomForGaps = (maxNonSpaceW - rawFuncsW).coerceAtLeast(0f)
+                            if (rawGapsW > 0.5f) {
+                                val gRatio = (roomForGaps / rawGapsW).coerceIn(0f, 1f)
+                                effGap = bottomGapPx * gRatio
+                                effPairScale = gRatio
+                            } else {
+                                effGap = 0f
+                                effPairScale = 0f
+                            }
                             if (rawFuncsW > maxNonSpaceW && rawFuncsW > 1f) {
-                                effScale = funcScale * (maxNonSpaceW / rawFuncsW)
+                                effScale = (maxNonSpaceW / rawFuncsW).coerceIn(0.45f, 1f)
                             }
                         }
-                        val actualFuncsW = nonSpaceKeys.sumOf { (it.widthPx * effScale).toDouble() }.toFloat()
-                        val spaceW = (totalRowW - actualFuncsW - effGap * gapCount).coerceAtLeast(minSpaceW)
+                        val actualFuncsW = nonSpaceKeys.sumOf { (it.widthPx * keyScaleFor(it) * effScale).toDouble() }.toFloat()
+                        val actualGapsW = gapCount * effGap + pairExtra * effPairScale
+                        val spaceW = (totalRowW - actualFuncsW - actualGapsW).coerceAtLeast(minSpaceW)
 
                         val entries = buildList {
                             allKeys.forEachIndexed { idx2, k ->
-                                if (idx2 > 0 && effGap > 0.5f) add(LayoutEntry.Gap(effGap, expandHitbox = false))
-                                val w = if (idx2 == spaceIdx) spaceW else k.widthPx * effScale
+                                if (idx2 > 0) {
+                                    val g = effGap + extraGapAfter(allKeys[idx2 - 1], k) * effPairScale
+                                    if (g > 0.5f) add(LayoutEntry.Gap(g, expandHitbox = false))
+                                }
+                                val w = if (idx2 == spaceIdx) spaceW else k.widthPx * keyScaleFor(k) * effScale
                                 add(LayoutEntry.Key(k.data, w, k.rowSpan, k.heightOverride))
                             }
                         }
@@ -1009,8 +1065,8 @@ data class LayoutEngine(
                         firstRightKey.heightOverride
                     )
                     leftEntries = leftEntries + dupY
-                    // Only scale gently if 6+5 keys would physically collide; otherwise stay 100% natural width
-                    val minGapPx = 14f * density
+                    // Enforce user's minimum center gap so Left 'Y' NEVER crowds or touches Right 'Y'!
+                    val minGapPx = (studioCfg.splitCenterGapMinDp * density).coerceAtLeast(8f * density)
                     val availW = (if (pushOuter) params.mId.mWidth.toFloat() else normalRightEdgePx)
                     val totalW = leftEntries.sumOf { it.widthPx.toDouble() }.toFloat() +
                             rightEntries.sumOf { it.widthPx.toDouble() }.toFloat()
