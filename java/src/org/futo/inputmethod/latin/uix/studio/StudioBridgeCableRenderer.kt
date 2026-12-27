@@ -179,9 +179,9 @@ object StudioBridgeCableRenderer {
 
         val plugScale = cfg.bridgeCablePlugScale.coerceIn(0f, 2.5f)
         if (cfg.bridgeCableShowPlugs && plugScale > 0.05f) {
-            val ang = atan2(dy, dx) * 180f / Math.PI.toFloat()
-            drawRealisticPlug(canvas, x1, y1, thick * plugScale, facingRight = true, angleDeg = ang, baseColor, density)
-            drawRealisticPlug(canvas, x2, y2, thick * plugScale, facingRight = false, angleDeg = ang, baseColor, density)
+            // Keep bridge connectors locked flush/straight horizontally into the left & right split shell walls!
+            drawRealisticPlug(canvas, x1, y1, thick * plugScale, facingRight = true, angleDeg = 0f, baseColor, density)
+            drawRealisticPlug(canvas, x2, y2, thick * plugScale, facingRight = false, angleDeg = 0f, baseColor, density)
         }
 
         val glowStyle = cfg.bridgeCableGlowStyle
@@ -882,6 +882,19 @@ object StudioBridgeCableRenderer {
 
         canvas.save()
         canvas.rotate(angleDeg, edgeX, y)
+
+        // Recessed chassis socket flange so the plug looks physically seated INTO the keyboard wall!
+        val sockW = (3.8f * density).coerceAtLeast(bodyH * 0.34f)
+        val sockH = bodyH * 1.32f
+        val sockLeft = if (facingRight) edgeX - sockW * 0.72f else edgeX - sockW * 0.28f
+        paint.shader = null
+        paint.style = Paint.Style.FILL
+        paint.color = 0xFF0A0D12.toInt()
+        canvas.drawRoundRect(sockLeft, y - sockH * 0.5f, sockLeft + sockW, y + sockH * 0.5f, 1.8f * density, 1.8f * density, paint)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 1.0f * density
+        paint.color = 0xAA94A3B8.toInt()
+        canvas.drawRoundRect(sockLeft, y - sockH * 0.5f, sockLeft + sockW, y + sockH * 0.5f, 1.8f * density, 1.8f * density, paint)
 
         val bodyLeft = if (facingRight) edgeX - bodyW * 0.62f else edgeX - bodyW * 0.38f
         val bodyRight = bodyLeft + bodyW

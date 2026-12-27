@@ -1222,8 +1222,24 @@ private fun CyberdeckTab(
                         )
                     }
                 }
-                StudioSwitch("Rainbow ARGB ring", "Off = matches your Accessory Glow color above", config.sideFanArgb) {
-                    onUpdate(config.copy(sideFanArgb = it))
+                Text("Fan lighting style", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    StudioDeckOverlay.fanModeOptions.forEach { (id, label) ->
+                        FilterChip(
+                            selected = config.sideFanMode == id,
+                            onClick = { onUpdate(config.copy(sideFanMode = id, sideFanArgb = (id == "rainbow_ring"))) },
+                            label = { Text(label, fontSize = 12.sp) }
+                        )
+                    }
+                }
+                ColorSwatchRow("Fan LED color", config.sideFanColor) {
+                    onUpdate(config.copy(sideFanColor = it, sideFanArgb = false))
+                }
+                StudioSlider("Fan LED brightness", "${(config.sideFanBrightness * 100).roundToInt()}%", config.sideFanBrightness, 0.3f..1.6f) {
+                    onUpdate(config.copy(sideFanBrightness = it))
                 }
                 StudioSlider("Fan / vent size", "${config.sideFanSizeDp.roundToInt()} dp", config.sideFanSizeDp, 20f..64f) {
                     onUpdate(config.copy(sideFanSizeDp = it))
@@ -1239,6 +1255,104 @@ private fun CyberdeckTab(
                 }
                 StudioSlider("Fan / vent glow", "${(config.sideFanGlow * 100).roundToInt()}%", config.sideFanGlow, 0f..1f) {
                     onUpdate(config.copy(sideFanGlow = it))
+                }
+            }
+
+            // Unlimited Side Hardware Modules (Fan Top + Vent Bottom + USB Hubs + OLED Meters + Audio Jacks!)
+            Box(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).height(1.dp).background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)))
+            Text("Unlimited Side Modules (Add / Place Anywhere)", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            Text(
+                "Stack fans on top, cooling vents on bottom, USB glow hubs, OLED meters, toggle banks, or audio jacks anywhere!",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            StudioSwitch("Enable custom side modules", "Shows all your custom fans, vents, hubs & meters", config.sideModulesEnabled) {
+                onUpdate(config.copy(sideModulesEnabled = it))
+            }
+            if (config.sideModulesEnabled) {
+                var selModIdx by remember { mutableStateOf(0) }
+                val mods = config.sideModules
+                val safeMod = selModIdx.coerceIn(0, (mods.size - 1).coerceAtLeast(0))
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    mods.forEachIndexed { idx, _ ->
+                        FilterChip(
+                            selected = safeMod == idx,
+                            onClick = { selModIdx = idx },
+                            label = { Text("Mod ${idx + 1}", fontSize = 12.sp) }
+                        )
+                    }
+                    OutlinedButton(onClick = {
+                        val added = SideModuleItem(
+                            id = "m_${System.currentTimeMillis() % 100000}",
+                            style = "fan",
+                            x = 0.045f, y = 0.55f, sizeDp = 28f,
+                            color = config.sideFanColor, brightness = 1.05f, speed = 0.9f, glow = 0.78f
+                        )
+                        val next = mods + added
+                        selModIdx = next.size - 1
+                        onUpdate(config.copy(sideModules = next))
+                    }) { Text("+ Add", fontSize = 12.sp) }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = {
+                        selModIdx = 0
+                        onUpdate(config.copy(sideFanEnabled = false, sideModulesEnabled = true, sideModules = defaultSideModules()))
+                    }) { Text("Fan Top + Vent Bottom", fontSize = 12.sp) }
+                    if (mods.isNotEmpty()) {
+                        OutlinedButton(onClick = {
+                            val next = mods.toMutableList()
+                            next.removeAt(safeMod)
+                            selModIdx = (safeMod - 1).coerceAtLeast(0)
+                            onUpdate(config.copy(sideModules = next))
+                        }) { Text("Remove ${safeMod + 1}", fontSize = 12.sp) }
+                    }
+                }
+                if (mods.isNotEmpty()) {
+                    val activeMod = mods[safeMod]
+                    fun updateMod(fn: (SideModuleItem) -> SideModuleItem) {
+                        val next = mods.toMutableList()
+                        next[safeMod] = fn(activeMod)
+                        onUpdate(config.copy(sideModules = next))
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        StudioDeckOverlay.sideModuleOptions.forEach { (id, label) ->
+                            FilterChip(
+                                selected = activeMod.style == id,
+                                onClick = { updateMod { it.copy(style = id) } },
+                                label = { Text(label, fontSize = 12.sp) }
+                            )
+                        }
+                    }
+                    StudioSlider("Position X", "${(activeMod.x * 100).roundToInt()}%", activeMod.x, 0.01f..0.99f) { v ->
+                        updateMod { it.copy(x = v) }
+                    }
+                    StudioSlider("Position Y", "${(activeMod.y * 100).roundToInt()}%", activeMod.y, 0.06f..0.94f) { v ->
+                        updateMod { it.copy(y = v) }
+                    }
+                    StudioSlider("Module size", "${activeMod.sizeDp.roundToInt()} dp", activeMod.sizeDp, 16f..56f) { v ->
+                        updateMod { it.copy(sizeDp = v) }
+                    }
+                    if (activeMod.style == "fan" || activeMod.style == "dual_fan") {
+                        StudioSlider("Spin speed", "${String.format("%.2f", activeMod.speed)}x", activeMod.speed, 0f..2.0f) { v ->
+                            updateMod { it.copy(speed = v) }
+                        }
+                    }
+                    StudioSlider("Brightness", "${(activeMod.brightness * 100).roundToInt()}%", activeMod.brightness, 0.3f..1.6f) { v ->
+                        updateMod { it.copy(brightness = v) }
+                    }
+                    StudioSlider("Glow", "${(activeMod.glow * 100).roundToInt()}%", activeMod.glow, 0f..1f) { v ->
+                        updateMod { it.copy(glow = v) }
+                    }
+                    ColorSwatchRow("Module color", activeMod.color) { c ->
+                        updateMod { it.copy(color = c) }
+                    }
                 }
             }
 
@@ -1711,6 +1825,78 @@ private fun PresetsTab(
     onDeleteCustom: (CustomStudioPreset) -> Unit,
     onOpenSaveDialog: () -> Unit
 ) {
+    val cloudCtx = LocalContext.current
+    val cloudScope = rememberCoroutineScope()
+    var cloudPresets by remember { mutableStateOf(StudioCloudPresets.getCached(cloudCtx)) }
+    var cloudStatus by remember { mutableStateOf<String?>(null) }
+    var cloudBusy by remember { mutableStateOf(false) }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f),
+        shape = RoundedCornerShape(14.dp)
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Downloadable Cloud Themes (No Rebuild!)", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            Text(
+                "Tap Sync to grab new presets, cable rigs, fan setups & colors straight from your repo — no APK rebuild needed!",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Button(
+                onClick = {
+                    if (!cloudBusy) {
+                        cloudBusy = true
+                        cloudStatus = "Checking for new themes..."
+                        cloudScope.launch {
+                            val res = StudioCloudPresets.syncFromUrl(cloudCtx)
+                            cloudBusy = false
+                            res.onSuccess { list ->
+                                cloudPresets = list
+                                cloudStatus = "Downloaded ${list.size} theme(s)!"
+                            }.onFailure { e ->
+                                cloudStatus = "Sync failed: ${e.message ?: "check internet"}"
+                            }
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (cloudBusy) "Syncing..." else "Sync Themes from GitHub")
+            }
+            if (cloudStatus != null) {
+                Text(cloudStatus!!, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+            }
+            cloudPresets.forEach { cp ->
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { onRequestApplyBuiltIn(cp) },
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(Color(cp.accentHex))
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(cp.name, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            Text(cp.description, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Text("Apply", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
+                    }
+                }
+            }
+        }
+    }
+
     StudioSwitch(
         title = "Keep my spacing & key sizes",
         subtitle = "When ON, tapping a built-in preset only changes colors, glass, divider & top bar — your layout stays untouched.",
@@ -2114,13 +2300,13 @@ private fun TopBarTab(config: StudioDesignConfig, onUpdate: (StudioDesignConfig)
                         onClick = {
                             val newItem = CustomCableItem(
                                 id = "c_${System.currentTimeMillis() % 100000}",
-                                style = "braided_coil",
-                                startX = 0.25f, startY = 0.26f,
-                                endX = 0.22f, endY = 0.56f,
-                                curveX = -18f, curveY = 12f,
-                                coilCount = 7, coilWidthDp = 11f,
-                                thicknessDp = 3.5f, plugStyle = "usb_c",
-                                color = 0xFFFACC15.toInt(), glow = 0.25f
+                                style = "tight_coil",
+                                startX = 0.25f, startY = 0.25f,
+                                endX = 0.22f, endY = 0.54f,
+                                curveX = -14f, curveY = 8f,
+                                coilCount = 9, coilWidthDp = 6f,
+                                thicknessDp = 3.0f, plugStyle = "aviator_gx16",
+                                color = 0xFF22D3EE.toInt(), glow = 0.38f
                             )
                             val updated = cables + newItem
                             selectedIdx = updated.size - 1
@@ -2159,13 +2345,7 @@ private fun TopBarTab(config: StudioDesignConfig, onUpdate: (StudioDesignConfig)
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        listOf(
-                            "braided_coil" to "Braided Coil",
-                            "coiled" to "Aviator Coil",
-                            "thick_usb" to "Thick USB",
-                            "dual_wire" to "Dual Wire",
-                            "ribbon" to "Flat Ribbon"
-                        ).forEach { (id, label) ->
+                        StudioDeckOverlay.cableStyleOptions.forEach { (id, label) ->
                             FilterChip(
                                 selected = active.style == id,
                                 onClick = { updateCable { it.copy(style = id) } },
@@ -2192,7 +2372,7 @@ private fun TopBarTab(config: StudioDesignConfig, onUpdate: (StudioDesignConfig)
                     StudioSlider("Curve Y (sag / arch)", "${active.curveY.roundToInt()} dp", active.curveY, -90f..90f) { v ->
                         updateCable { it.copy(curveY = v) }
                     }
-                    if (active.style == "braided_coil" || active.style == "coiled") {
+                    if (active.style == "tight_coil" || active.style == "dual_coil" || active.style == "braided_coil" || active.style == "coiled") {
                         StudioSlider("Coil count", "${active.coilCount}", active.coilCount.toFloat(), 3f..20f) { v ->
                             updateCable { it.copy(coilCount = v.roundToInt()) }
                         }
@@ -2208,7 +2388,7 @@ private fun TopBarTab(config: StudioDesignConfig, onUpdate: (StudioDesignConfig)
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        listOf("usb_c" to "USB-C", "hdmi" to "HDMI", "aviator" to "Aviator", "bare" to "Bare").forEach { (id, label) ->
+                        StudioDeckOverlay.plugStyleOptions.forEach { (id, label) ->
                             FilterChip(
                                 selected = active.plugStyle == id,
                                 onClick = { updateCable { it.copy(plugStyle = id) } },

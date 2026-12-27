@@ -486,7 +486,7 @@ object StudioSplitShellRenderer {
             it.copy(outer = if (abs(it.outer - lOuterMin) < 10f * density) lOuterMin else it.outer)
         }
         val rightRows = rightRowsRaw.map {
-            it.copy(outer = if (abs(it.outer - rOuterMax) < 10f * density) rOuterMax else it.outer)
+            it.copy(outer = if (abs(it.outer - rOuterMax) < 2.2f * density) rOuterMax else it.outer)
         }
 
         val cornerPx = (cfg.splitShellCornerDp * density).coerceIn(2f * density, 14f * density)
