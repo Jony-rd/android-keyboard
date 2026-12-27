@@ -95,17 +95,7 @@ object StudioTopBarConsole {
         Box(
             modifier = modifier
                 .background(bgBrush)
-                .drawBehind {
-                    if (showRail) {
-                        val h = 1.6.dp.toPx()
-                        drawLine(
-                            brush = Brush.horizontalGradient(listOf(Color.Transparent, primary.copy(alpha = 0.78f), secondary.copy(alpha = 0.78f), Color.Transparent)),
-                            start = Offset(0f, size.height - h * 0.5f),
-                            end = Offset(size.width, size.height - h * 0.5f),
-                            strokeWidth = h
-                        )
-                    }
-                }
+
                 .padding(horizontal = 4.dp, vertical = 3.dp),
             contentAlignment = Alignment.Center
         ) {
@@ -190,16 +180,7 @@ object StudioTopBarConsole {
                 tint = iconTint,
                 modifier = Modifier.size(cfg.topBarIconSizeDp.coerceIn(14f, 28f).dp)
             )
-            if (cfg.topBarLedPips && style != "plain" && style != "transparent") {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 2.dp)
-                        .size(width = 11.dp, height = 2.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(if (isMoreButton) Color.White.copy(alpha = 0.9f) else primary.copy(alpha = 0.88f))
-                )
-            }
+
         }
     }
 
@@ -250,16 +231,7 @@ object StudioTopBarConsole {
                             color = if (isFirst && (cfg.topBarStyle == "desk_switches" || cfg.topBarStyle == "sculpted_3d")) (if (0.299f * primary.red + 0.587f * primary.green + 0.114f * primary.blue > 0.58f) Color(0xFF0B0E14) else Color(0xFFF8FAFC)) else if (isFirst && cfg.topBarStyle != "plain") primary else Color.White,
                             fontSize = TextUnit(11f, TextUnitType.Sp)
                         )
-                        if (cfg.topBarLedPips && cfg.topBarStyle != "plain" && cfg.topBarStyle != "transparent") {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .padding(bottom = 1.5.dp)
-                                    .size(width = 9.dp, height = 1.8.dp)
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(if (isFirst) Color.White else primary.copy(alpha = 0.85f))
-                            )
-                        }
+
                     }
                 }
             }

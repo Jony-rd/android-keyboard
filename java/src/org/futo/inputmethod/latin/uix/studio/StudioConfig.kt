@@ -17,6 +17,28 @@ import org.futo.inputmethod.latin.uix.setSetting
  * keyboard lock, and sound options. Saved as one JSON string in DataStore.
  */
 @Serializable
+data class SideModuleItem(
+    val id: String = "m1",
+    val enabled: Boolean = true,
+    val style: String = "fan", // "fan", "dual_fan", "vent", "heatpipe", "usb_hub", "oled_meter", "toggle_bank", "audio_jacks"
+    val x: Float = 0.04f,      // 0..1 across full keyboard+monitor canvas
+    val y: Float = 0.44f,      // 0..1 top of monitor bar to bottom of keyboard
+    val sizeDp: Float = 30f,
+    val color: Int = 0xFFF97316.toInt(),
+    val brightness: Float = 1.0f,
+    val speed: Float = 0.9f,
+    val glow: Float = 0.72f
+)
+
+fun defaultSideModules(): List<SideModuleItem> = listOf(
+    // Top-left & Top-right cooling fans + Bottom-left & Bottom-right chunky exhaust vents!
+    SideModuleItem(id = "fl", style = "fan", x = 0.045f, y = 0.46f, sizeDp = 30f, color = 0xFF22D3EE.toInt(), brightness = 1.05f, speed = 0.95f, glow = 0.78f),
+    SideModuleItem(id = "fr", style = "fan", x = 0.955f, y = 0.46f, sizeDp = 30f, color = 0xFF22D3EE.toInt(), brightness = 1.05f, speed = 0.95f, glow = 0.78f),
+    SideModuleItem(id = "vl", style = "vent", x = 0.045f, y = 0.76f, sizeDp = 28f, color = 0xFFF97316.toInt(), brightness = 1.0f, speed = 0f, glow = 0.72f),
+    SideModuleItem(id = "vr", style = "vent", x = 0.955f, y = 0.76f, sizeDp = 28f, color = 0xFFF97316.toInt(), brightness = 1.0f, speed = 0f, glow = 0.72f)
+)
+
+@Serializable
 data class CustomCableItem(
     val id: String = "c1",
     val enabled: Boolean = true,
@@ -37,33 +59,33 @@ data class CustomCableItem(
 )
 
 fun defaultCustomCables(): List<CustomCableItem> = listOf(
-    // 1. Left monitor bezel -> left outer Q/A side (crosses the monitor-to-keyboard seam cleanly!)
+    // 1. Left monitor -> top-left fan power lead (dual braided cyan/slate!)
     CustomCableItem(
-        id = "tl", style = "braided_coil",
-        startX = 0.14f, startY = 0.26f, endX = 0.07f, endY = 0.58f,
-        curveX = -28f, curveY = 8f, coilCount = 7, coilWidthDp = 11f,
-        thicknessDp = 3.5f, plugStyle = "usb_c", plugAngle = "auto", color = 0xFFFACC15.toInt(), glow = 0.28f
+        id = "tl", style = "dual_braid",
+        startX = 0.14f, startY = 0.25f, endX = 0.055f, endY = 0.43f,
+        curveX = -18f, curveY = 4f, coilCount = 8, coilWidthDp = 7f,
+        thicknessDp = 3.2f, plugStyle = "usb_c_boot", plugAngle = "auto", color = 0xFF22D3EE.toInt(), glow = 0.42f
     ),
-    // 2. Center monitor bezel -> center split gap / Y
+    // 2. Top-left fan -> left split keyboard power jumper (tight glossy coil!)
     CustomCableItem(
-        id = "tc", style = "braided_coil",
-        startX = 0.47f, startY = 0.26f, endX = 0.50f, endY = 0.52f,
-        curveX = 14f, curveY = 6f, coilCount = 6, coilWidthDp = 9f,
-        thicknessDp = 3.4f, plugStyle = "usb_c", plugAngle = "auto", color = 0xFFF59E0B.toInt(), glow = 0.30f
+        id = "fl_kb", style = "tight_coil",
+        startX = 0.055f, startY = 0.49f, endX = 0.115f, endY = 0.56f,
+        curveX = -10f, curveY = 8f, coilCount = 9, coilWidthDp = 5.8f,
+        thicknessDp = 2.8f, plugStyle = "dc_barrel", plugAngle = "auto", color = 0xFF38BDF8.toInt(), glow = 0.36f
     ),
-    // 3. Right monitor bezel -> right outer P/L side
+    // 3. Center monitor -> split gap triple-loom data harness!
     CustomCableItem(
-        id = "tr", style = "braided_coil",
-        startX = 0.86f, startY = 0.26f, endX = 0.93f, endY = 0.60f,
-        curveX = 28f, curveY = 10f, coilCount = 7, coilWidthDp = 11f,
-        thicknessDp = 3.5f, plugStyle = "hdmi", plugAngle = "auto", color = 0xFFFACC15.toInt(), glow = 0.28f
+        id = "tc", style = "triple_loom",
+        startX = 0.48f, startY = 0.25f, endX = 0.50f, endY = 0.44f,
+        curveX = 10f, curveY = 4f, coilCount = 7, coilWidthDp = 7f,
+        thicknessDp = 3.0f, plugStyle = "rj45_clip", plugAngle = "auto", color = 0xFFF97316.toInt(), glow = 0.34f
     ),
-    // 4. Lower-left vertical margin braided coil
+    // 4. Right monitor -> top-right fan power lead (dual braided amber!)
     CustomCableItem(
-        id = "bl", style = "braided_coil",
-        startX = 0.04f, startY = 0.70f, endX = 0.04f, endY = 0.94f,
-        curveX = -14f, curveY = 0f, coilCount = 5, coilWidthDp = 8f,
-        thicknessDp = 3.2f, plugStyle = "bare", plugAngle = "vertical", color = 0xFFEAB308.toInt(), glow = 0.26f
+        id = "tr", style = "dual_braid",
+        startX = 0.86f, startY = 0.25f, endX = 0.945f, endY = 0.43f,
+        curveX = 18f, curveY = 4f, coilCount = 8, coilWidthDp = 7f,
+        thicknessDp = 3.2f, plugStyle = "hdmi_latch", plugAngle = "auto", color = 0xFFF97316.toInt(), glow = 0.42f
     )
 )
 
@@ -243,7 +265,7 @@ data class StudioDesignConfig(
     // Upgraded 3D Top Control Console row
     val topBar3dEnabled: Boolean = true,
     val topBar3dDepthDp: Float = 2.6f,
-    val topBarLedPips: Boolean = true,
+    val topBarLedPips: Boolean = false,
     val topBarHeightDp: Float = 50.0f,
     val topBarIconSizeDp: Float = 21.0f,
 
@@ -335,8 +357,14 @@ data class StudioDesignConfig(
     val sideFanSpeed: Float = 0.85f,
     val sideFanY: Float = 0.62f,
     val sideFanOffsetXDp: Float = 2.0f,
-    val sideFanArgb: Boolean = true,
-    val sideFanGlow: Float = 0.68f,
+    val sideFanArgb: Boolean = false,
+    val sideFanColor: Int = 0xFF22D3EE.toInt(),
+    val sideFanBrightness: Float = 1.05f,
+    val sideFanMode: String = "solid", // "solid", "dual_tone", "ice_pulse", "fire_ember", "rainbow_ring"
+    val sideFanGlow: Float = 0.72f,
+    // Unlimited add/remove side hardware modules (fans on top + vents on bottom + USB hubs + OLED meters!)
+    val sideModulesEnabled: Boolean = true,
+    val sideModules: List<SideModuleItem> = defaultSideModules(),
 
     // Center trackpad manual positioning
     val trackpadOffsetXDp: Float = 0.0f,
@@ -346,7 +374,7 @@ data class StudioDesignConfig(
     // Small unique tactile typing feedback features
     val activeRowHighlightEnabled: Boolean = true,
     val splitGapBeaconEnabled: Boolean = true,
-    val typingEnergyBarEnabled: Boolean = true,
+    val typingEnergyBarEnabled: Boolean = false,
 
     // Satisfying tap sound packs
     // "creamy_thock", "water_drop", "soft_marble", "felt_whisper", "crisp_tactile", "system", "off"
@@ -433,6 +461,7 @@ data class StudioDesignConfig(
         sideFanY = sideFanY.coerceIn(0.28f, 0.88f),
         sideFanOffsetXDp = sideFanOffsetXDp.coerceIn(-16f, 28f),
         sideFanGlow = sideFanGlow.coerceIn(0f, 1f),
+        sideFanBrightness = sideFanBrightness.coerceIn(0.3f, 1.6f),
         suggestionBarCableThicknessDp = suggestionBarCableThicknessDp.coerceIn(1.5f, 6.5f),
         suggestionBarCableSagDp = suggestionBarCableSagDp.coerceIn(-8f, 24f),
         suggestionBarCableCoilCount = suggestionBarCableCoilCount.coerceIn(4, 18),
@@ -1093,6 +1122,67 @@ object StudioPresets {
                 customCablesEnabled = true, customCablesOverlayMode = true,
                 customCables = defaultCustomCables().map { it.copy(color = 0xFFEF4444.toInt()) },
                 suggestionBarHideExpandButton = true, suggestionBarFullWidth = true
+            )
+        ),
+        StudioPreset(
+            id = "fireplace_workshop",
+            name = "27. Fireplace Workshop",
+            description = "Top cyan fans wired straight to monitors & keyboard + bottom orange vents + triple-loom center harness",
+            accentHex = 0xFF22D3EE.toInt(),
+            secondaryHex = 0xFFF97316.toInt(),
+            config = baseSolid(
+                shellStyle = "cyberdeck_beveled", body = 0xFF14181F.toInt(), rim = 0xFFF97316.toInt(),
+                rightRim = 0xFF22D3EE.toInt(), keyStyle = "sculpted_matte", keyColor = 0xFF1D222B.toInt(),
+                funcColor = 0xFF14181F.toInt(), enterColor = 0xFFF97316.toInt(), spaceColor = 0xFF181C24.toInt(),
+                textColor = 0xFFF8FAFC.toInt(), cableStyle = "coiled_aviator", cableColor = 0xFF22D3EE.toInt(),
+                edgeStyle = "none", edgeColor = 0xFFF97316.toInt(), sugStyle = "quad_monitors",
+                sugAccent = 0xFFF97316.toInt(), sideMargin = 34f, shellDepth = 7.5f, keyDepth = 4.8f,
+                sound = "creamy_thock"
+            ).copy(
+                sideFanEnabled = false,
+                sideModulesEnabled = true,
+                sideModules = defaultSideModules(),
+                customCablesEnabled = true, customCablesOverlayMode = true,
+                customCables = defaultCustomCables(),
+                typingEnergyBarEnabled = false,
+                topBarLedPips = false,
+                suggestionBarHideExpandButton = true,
+                suggestionBarFullWidth = true
+            )
+        ),
+        StudioPreset(
+            id = "server_rack_pro",
+            name = "28. 1U Server Rack",
+            description = "Rack-mounted monitors with blinky LEDs + dual heat-pipes + OLED voltage meters + flat quad ribbon cables",
+            accentHex = 0xFF38BDF8.toInt(),
+            secondaryHex = 0xFF22C55E.toInt(),
+            config = baseSolid(
+                shellStyle = "brushed_frame", body = 0xFF111827.toInt(), rim = 0xFF38BDF8.toInt(),
+                rightRim = 0xFF22C55E.toInt(), keyStyle = "sculpted_matte", keyColor = 0xFF1F2937.toInt(),
+                funcColor = 0xFF111827.toInt(), enterColor = 0xFF22C55E.toInt(), spaceColor = 0xFF172030.toInt(),
+                textColor = 0xFFE2E8F0.toInt(), cableStyle = "cyber_ribbon", cableColor = 0xFF38BDF8.toInt(),
+                edgeStyle = "none", edgeColor = 0xFF38BDF8.toInt(), sugStyle = "server_rack",
+                sugAccent = 0xFF22C55E.toInt(), sideMargin = 34f, shellDepth = 7.2f, keyDepth = 4.6f,
+                sound = "clacky_mech"
+            ).copy(
+                sideFanEnabled = false,
+                sideModulesEnabled = true,
+                sideModules = listOf(
+                    SideModuleItem(id = "sr1", style = "oled_meter", x = 0.045f, y = 0.44f, sizeDp = 28f, color = 0xFF22C55E.toInt(), brightness = 1.1f, glow = 0.8f),
+                    SideModuleItem(id = "sr2", style = "heatpipe", x = 0.045f, y = 0.74f, sizeDp = 28f, color = 0xFF38BDF8.toInt(), brightness = 1.0f, glow = 0.7f),
+                    SideModuleItem(id = "sr3", style = "usb_hub", x = 0.955f, y = 0.44f, sizeDp = 28f, color = 0xFF38BDF8.toInt(), brightness = 1.1f, glow = 0.8f),
+                    SideModuleItem(id = "sr4", style = "vent", x = 0.955f, y = 0.74f, sizeDp = 28f, color = 0xFF22C55E.toInt(), brightness = 1.0f, glow = 0.7f)
+                ),
+                customCablesEnabled = true, customCablesOverlayMode = true,
+                customCables = listOf(
+                    CustomCableItem(id = "rc1", style = "quad_ribbon", startX = 0.16f, startY = 0.25f, endX = 0.06f, endY = 0.41f, curveX = -14f, curveY = 4f, thicknessDp = 3.2f, plugStyle = "molex_4pin", color = 0xFF38BDF8.toInt(), glow = 0.35f),
+                    CustomCableItem(id = "rc2", style = "triple_loom", startX = 0.49f, startY = 0.25f, endX = 0.50f, endY = 0.45f, curveX = 8f, curveY = 2f, thicknessDp = 2.8f, plugStyle = "rj45_clip", color = 0xFF22C55E.toInt(), glow = 0.4f),
+                    CustomCableItem(id = "rc3", style = "dual_coil", startX = 0.84f, startY = 0.25f, endX = 0.94f, endY = 0.41f, curveX = 14f, curveY = 4f, coilCount = 9, coilWidthDp = 5.5f, thicknessDp = 2.6f, plugStyle = "aviator_gx16", color = 0xFF38BDF8.toInt(), glow = 0.4f)
+                ),
+                typingEnergyBarEnabled = false,
+                topBarLedPips = false,
+                suggestionBarHideExpandButton = true,
+                suggestionBarFullWidth = true
             )
         )
     )

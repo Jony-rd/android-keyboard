@@ -59,6 +59,10 @@ object StudioSuggestionBar {
         "hex_truss_case" to "Hex Truss + Handle",
         "wood_dual_deck" to "Wood Dual Deck",
         "handheld_rig" to "Handheld + Harness",
+        "server_rack" to "1U Server Rack",
+        "flight_cockpit" to "Flight MFD Cockpit",
+        "oscilloscope" to "Lab Oscilloscope",
+        "cassette_deck" to "Retro Cassette Deck",
         "classic" to "Classic Flat"
     )
 
@@ -85,7 +89,7 @@ object StudioSuggestionBar {
         "crt_amber" -> "crt_top_knobs"
         "quad_monitors", "crt_top_knobs", "yarhio_wedge", "pi_port_wing",
         "sticker_deck", "acrylic_wired", "hex_truss_case", "wood_dual_deck",
-        "handheld_rig", "classic" -> raw
+        "handheld_rig", "server_rack", "flight_cockpit", "oscilloscope", "cassette_deck", "classic" -> raw
         else -> "quad_monitors"
     }
 
@@ -101,7 +105,7 @@ object StudioSuggestionBar {
     }
 
     fun isMultiPod(style: String): Boolean = when (resolveStyle(style)) {
-        "quad_monitors", "hex_truss_case", "wood_dual_deck" -> true
+        "quad_monitors", "hex_truss_case", "wood_dual_deck", "server_rack", "flight_cockpit" -> true
         else -> false
     }
 
@@ -360,11 +364,16 @@ object StudioSuggestionBar {
                             moveTo(x1, 3f * d)
                             quadraticBezierTo((x1 + x2) * 0.5f, peakY, x2, 3f * d)
                         }
-                        drawPath(p, Color.Black.copy(alpha = 0.6f), style = Stroke(width = 2.8f * d, cap = StrokeCap.Round))
-                        drawPath(p, Color(0xFF1F2937), style = Stroke(width = 1.9f * d, cap = StrokeCap.Round))
-                        // Tiny plug caps seated on top bezel
-                        drawRect(Color(0xFF475569), Offset(x1 - 1.8f * d, -0.5f * d), Size(3.6f * d, 3.2f * d))
-                        drawRect(Color(0xFF475569), Offset(x2 - 1.8f * d, -0.5f * d), Size(3.6f * d, 3.2f * d))
+                        val wireCol = listOf(Color(0xFFF97316), phosphor, Color(0xFFE2E8F0))[arcs.indexOf(Triple(f1, f2, peakY)).coerceIn(0, 2)]
+                        drawPath(p, Color.Black.copy(alpha = 0.85f), style = Stroke(width = 3.4f * d, cap = StrokeCap.Round))
+                        drawPath(p, wireCol, style = Stroke(width = 2.1f * d, cap = StrokeCap.Round))
+                        drawPath(p, Color.White.copy(alpha = 0.45f), style = Stroke(width = 0.7f * d, cap = StrokeCap.Round))
+                        // Realistic metallic socket boots seated flush on top monitor bezel!
+                        listOf(x1, x2).forEach { sx ->
+                            drawRoundRect(Color(0xFF0F172A), Offset(sx - 2.6f * d, -1.6f * d), Size(5.2f * d, 4.4f * d), CornerRadius(0.9f * d))
+                            drawRoundRect(Color(0xFFCBD5E1), Offset(sx - 2.6f * d, -1.6f * d), Size(5.2f * d, 4.4f * d), CornerRadius(0.9f * d), style = Stroke(0.75f * d))
+                            drawRect(wireCol, Offset(sx - 1.4f * d, -1.2f * d), Size(2.8f * d, 1.4f * d))
+                        }
                     }
                 }
             }
@@ -816,6 +825,139 @@ object StudioSuggestionBar {
                 ) { content() }
             }
 
+            "server_rack" -> {
+                // 1U Server Rack with side mounting ears, hex bolts, blinky status LEDs & patch ports!
+                val outerShape = RoundedCornerShape(4.dp)
+                Box(
+                    modifier = modifier
+                        .then(tiltModifier)
+                        .then(topAddonOverlay)
+                        .padding(horizontal = 3.dp, vertical = 1.dp)
+                        .background(Color(0xFF05070B).copy(alpha = op), outerShape)
+                        .padding(bottom = 3.8.dp)
+                        .background(Color(0xFF1F2937).copy(alpha = op), outerShape)
+                        .border(1.2.dp, Color(0xFF64748B).copy(alpha = 0.85f), outerShape)
+                        .drawBehind {
+                            val d = 1.dp.toPx()
+                            // Left & right rack ears + mounting bolts + link LEDs
+                            listOf(0f, size.width - 10f * d).forEach { ex ->
+                                drawRect(Color(0xFF334155), Offset(ex, 0f), Size(10f * d, size.height))
+                                drawBolt(Offset(ex + 5f * d, 6f * d), 1.8f * d)
+                                drawBolt(Offset(ex + 5f * d, size.height - 6f * d), 1.8f * d)
+                                drawCircle(Color(0xFF22C55E), 1.5f * d, Offset(ex + 5f * d, size.height * 0.42f))
+                                drawCircle(phosphor, 1.5f * d, Offset(ex + 5f * d, size.height * 0.60f))
+                            }
+                        }
+                        .padding(start = 12.dp, end = 12.dp, top = 3.dp, bottom = 3.dp),
+                    contentAlignment = Alignment.Center
+                ) { content() }
+            }
+
+            "flight_cockpit" -> {
+                // Aviation MFD Cockpit bezel with micro tactical edge buttons & amber caution trim!
+                val outerShape = RoundedCornerShape(6.dp)
+                Box(
+                    modifier = modifier
+                        .then(tiltModifier)
+                        .then(topAddonOverlay)
+                        .padding(horizontal = 3.dp, vertical = 1.dp)
+                        .background(Color(0xFF090C10).copy(alpha = op), outerShape)
+                        .padding(bottom = 4.2.dp)
+                        .background(Color(0xFF1E242B).copy(alpha = op), outerShape)
+                        .border(1.4.dp, Color(0xFFF59E0B).copy(alpha = 0.82f), outerShape)
+                        .drawBehind {
+                            val d = 1.dp.toPx()
+                            // Micro MFD soft-keys along top & bottom bezels!
+                            var bx = 18f * d
+                            while (bx < size.width - 18f * d) {
+                                drawRoundRect(Color(0xFF475569), Offset(bx, 1.2f * d), Size(6f * d, 2.5f * d), CornerRadius(0.6f * d))
+                                drawRoundRect(Color(0xFF475569), Offset(bx, size.height - 3.7f * d), Size(6f * d, 2.5f * d), CornerRadius(0.6f * d))
+                                bx += 14f * d
+                            }
+                        }
+                        .padding(start = 6.dp, end = 6.dp, top = 4.5.dp, bottom = 4.5.dp),
+                    contentAlignment = Alignment.Center
+                ) { content() }
+            }
+
+            "oscilloscope" -> {
+                // Retro Lab Oscilloscope bezel with grid ticks, micro BNC connector & side gain dial!
+                val outerShape = RoundedCornerShape(8.dp)
+                val innerShape = RoundedCornerShape(5.dp)
+                Box(
+                    modifier = modifier
+                        .then(tiltModifier)
+                        .then(topAddonOverlay)
+                        .padding(horizontal = 4.dp, vertical = 1.dp)
+                        .background(Color(0xFF14181D).copy(alpha = op), outerShape)
+                        .padding(bottom = 4.2.dp)
+                        .background(Brush.verticalGradient(listOf(Color(0xFF4B5563).copy(alpha = op), Color(0xFF272E38).copy(alpha = op))), outerShape)
+                        .border(1.3.dp, Color(0xFF9CA3AF).copy(alpha = 0.78f), outerShape)
+                        .padding(start = 6.dp, end = 34.dp, top = 3.5.dp, bottom = 3.5.dp)
+                        .drawBehind {
+                            val d = 1.dp.toPx()
+                            // Side rotary gain knob + BNC coax jack
+                            val kx = size.width + 16f * d
+                            drawCircle(Color(0xFF111827), 7.5f * d, Offset(kx, size.height * 0.34f))
+                            drawCircle(Color(0xFFCBD5E1), 6.0f * d, Offset(kx, size.height * 0.34f), style = Stroke(1.0f * d))
+                            drawLine(Color(0xFF22C55E), Offset(kx, size.height * 0.34f), Offset(kx + 3.5f * d, size.height * 0.24f), strokeWidth = 1.4f * d, cap = StrokeCap.Round)
+                            drawCircle(Color(0xFFE2E8F0), 4.0f * d, Offset(kx, size.height * 0.74f))
+                            drawCircle(Color(0xFF0F172A), 2.1f * d, Offset(kx, size.height * 0.74f))
+                        }
+                        .clip(innerShape)
+                        .background(Color(0xFF041A12).copy(alpha = (op + 0.08f).coerceAtMost(0.99f)))
+                        .border(1.3.dp, Color(0xFF22C55E).copy(alpha = 0.85f), innerShape)
+                        .drawWithContent {
+                            val d = 1.dp.toPx()
+                            // Faint oscilloscope graticule grid
+                            var gx = size.width * 0.16f
+                            while (gx < size.width) {
+                                drawLine(Color(0xFF22C55E).copy(alpha = 0.18f), Offset(gx, 0f), Offset(gx, size.height), strokeWidth = 0.8f * d)
+                                gx += size.width * 0.16f
+                            }
+                            drawLine(Color(0xFF22C55E).copy(alpha = 0.22f), Offset(0f, size.height * 0.5f), Offset(size.width, size.height * 0.5f), strokeWidth = 0.8f * d)
+                            drawContent()
+                            drawScreenEffects(cfg, Color(0xFF22C55E))
+                        },
+                    contentAlignment = Alignment.Center
+                ) { content() }
+            }
+
+            "cassette_deck" -> {
+                // Retro Walkman / cyber-cassette window with dual mini tape reels & metallic transport strip!
+                val outerShape = RoundedCornerShape(9.dp)
+                val innerShape = RoundedCornerShape(4.dp)
+                Box(
+                    modifier = modifier
+                        .then(tiltModifier)
+                        .then(topAddonOverlay)
+                        .padding(horizontal = 4.dp, vertical = 1.dp)
+                        .background(Color(0xFF0F172A).copy(alpha = op), outerShape)
+                        .padding(bottom = 4.5.dp)
+                        .background(Brush.verticalGradient(listOf(Color(0xFFD6D3D1).copy(alpha = op), Color(0xFF78716C).copy(alpha = op))), outerShape)
+                        .border(1.3.dp, Color(0xFFF5F5F4).copy(alpha = 0.8f), outerShape)
+                        .padding(start = 24.dp, end = 24.dp, top = 3.5.dp, bottom = 4.0.dp)
+                        .drawBehind {
+                            val d = 1.dp.toPx()
+                            // Twin mini tape reels flanking the word display!
+                            listOf(-12f * d, size.width + 12f * d).forEach { rx ->
+                                val ry = size.height * 0.50f
+                                drawCircle(Color(0xFF1C1917), 7.2f * d, Offset(rx, ry))
+                                drawCircle(Color(0xFFF8FAFC), 4.6f * d, Offset(rx, ry), style = Stroke(1.3f * d))
+                                drawCircle(Color(0xFFF97316), 1.9f * d, Offset(rx, ry))
+                            }
+                        }
+                        .clip(innerShape)
+                        .background(Brush.verticalGradient(listOf(lighten(litScr, 0.14f).copy(alpha = (op + 0.08f).coerceAtMost(0.99f)), litScr.copy(alpha = (op + 0.12f).coerceAtMost(0.99f)))))
+                        .border(1.2.dp, Color(0xFFF97316).copy(alpha = 0.85f), innerShape)
+                        .drawWithContent {
+                            drawContent()
+                            drawScreenEffects(cfg, phosphor)
+                        },
+                    contentAlignment = Alignment.Center
+                ) { content() }
+            }
+
             else -> {
                 // Default: 3D Orange Quad Monitor Rig (4 curved tilted pods + orange bracket + overhead jumper wires!)
                 Box(
@@ -881,6 +1023,8 @@ object StudioSuggestionBar {
         val (bezelTop, bezelBot, lipCol, bezelRim) = when (style) {
             "hex_truss_case" -> listOf(Color(0xFF475569), Color(0xFF1E293B), Color(0xFF0F172A), Color(0xFFEA580C))
             "wood_dual_deck" -> listOf(Color(0xFF27272A), Color(0xFF0F172A), Color(0xFF09090B), Color(0xFFD97706))
+            "server_rack" -> listOf(Color(0xFF334155), Color(0xFF0F172A), Color(0xFF05070B), Color(0xFF38BDF8))
+            "flight_cockpit" -> listOf(Color(0xFF293038), Color(0xFF10141A), Color(0xFF070A0E), Color(0xFFF59E0B))
             else -> listOf(
                 lighten(chassis, if (isAutocorrect) 0.24f else 0.14f),
                 darken(chassis, 0.72f),

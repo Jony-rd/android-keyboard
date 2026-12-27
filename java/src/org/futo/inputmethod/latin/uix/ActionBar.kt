@@ -10,6 +10,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -37,6 +38,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.ButtonDefaults
@@ -640,22 +642,42 @@ fun LazyItemScope.ActionItem(idx: Int, action: Action, onSelect: (Action) -> Uni
 fun ActionItemSmall(action: Action, onSelect: (Action) -> Unit, onLongSelect: (Action) -> Unit) {
     val bgCol = LocalKeyboardScheme.current.keyboardContainer
     val fgCol = LocalKeyboardScheme.current.onKeyboardContainer
-
-    val circleRadius = with(LocalDensity.current) {
-        16.dp.toPx()
-    }
+    val sCfg = StudioConfigStore.state.collectAsState().value
+    val is3dHardware = sCfg.suggestionBarStyle != "classic"
+    val chassis = Color(sCfg.suggestionBarChassisColor)
+    val accent = StudioSuggestionBar.accentColor(sCfg)
+    val btnShape = RoundedCornerShape(7.dp)
 
     Box(modifier = Modifier
         .width(42.dp)
         .fillMaxHeight()
-        .drawBehind {
-            drawCircle(
-                color = bgCol,
-                radius = circleRadius,
-                style = Fill
-            )
+        .let { m ->
+            if (is3dHardware) {
+                m
+                    .padding(horizontal = 3.dp, vertical = 5.dp)
+                    .background(Color(0xFF06090F), btnShape)
+                    .padding(bottom = 3.5.dp)
+                    .clip(btnShape)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                chassis.copy(alpha = 0.96f),
+                                Color(0xFF11161F).copy(alpha = 0.98f)
+                            )
+                        )
+                    )
+                    .border(1.1.dp, accent.copy(alpha = 0.78f), btnShape)
+                    .drawBehind {
+                        // Tiny tactile status LED dot in top-right corner of the 3D button!
+                        drawCircle(accent, radius = 1.6.dp.toPx(), center = Offset(size.width - 4.5.dp.toPx(), 4.5.dp.toPx()))
+                    }
+            } else {
+                val circleRadius = with(LocalDensity.current) { 16.dp.toPx() }
+                m.drawBehind {
+                    drawCircle(color = bgCol, radius = circleRadius, style = Fill)
+                }.clip(CircleShape)
+            }
         }
-        .clip(CircleShape)
         .combinedClickable(onLongClick = action.altPressImpl?.let { { onLongSelect(action) } }) {
             onSelect(
                 action
