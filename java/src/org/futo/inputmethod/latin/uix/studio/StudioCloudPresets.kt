@@ -118,6 +118,6 @@ object StudioCloudPresets {
         description = description,
         accentHex = accentHex,
         secondaryHex = secondaryHex,
-        config = config.normalized()
+        config = config.clamped()
     )
 }
