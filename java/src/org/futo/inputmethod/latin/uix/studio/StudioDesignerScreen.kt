@@ -2337,7 +2337,7 @@ private fun TopBarTab(config: StudioDesignConfig, onUpdate: (StudioDesignConfig)
                                 selectedIdx = 0
                                 onUpdate(config.copy(customCables = defaultCustomCables()))
                             }
-                        ) { Text("Reset 4 Defaults", fontSize = 12.sp) }
+                        ) { Text("Reset Defaults", fontSize = 12.sp) }
                     }
 
                     Text("Cable style", fontSize = 13.sp, fontWeight = FontWeight.Medium)
@@ -2383,33 +2383,66 @@ private fun TopBarTab(config: StudioDesignConfig, onUpdate: (StudioDesignConfig)
                     StudioSlider("Thickness", "${String.format("%.1f", active.thicknessDp)} dp", active.thicknessDp, 1.5f..10f) { v ->
                         updateCable { it.copy(thicknessDp = v) }
                     }
-                    Text("Plug boot", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    val curStartPlug = active.startPlugStyle.ifBlank { active.plugStyle }
+                    val curEndPlug = active.endPlugStyle.ifBlank { active.plugStyle }
+                    val curStartDir = active.startPlugAngle.ifBlank { active.plugAngle }
+                    val curEndDir = active.endPlugAngle.ifBlank { active.plugAngle }
+                    val plugDirChoices = listOf(
+                        "auto" to "Auto",
+                        "down" to "Down ↓",
+                        "up" to "Up ↑",
+                        "right" to "Right →",
+                        "left" to "Left ←",
+                        "follow" to "Follow"
+                    )
+                    Text("Start connector (plugs in flush, pins hidden)", fontSize = 13.sp, fontWeight = FontWeight.Medium)
                     Row(
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         StudioDeckOverlay.plugStyleOptions.forEach { (id, label) ->
                             FilterChip(
-                                selected = active.plugStyle == id,
-                                onClick = { updateCable { it.copy(plugStyle = id) } },
+                                selected = curStartPlug == id,
+                                onClick = { updateCable { it.copy(startPlugStyle = id) } },
                                 label = { Text(label, fontSize = 12.sp) }
                             )
                         }
                     }
-                    Text("Plug angle (keeps connector straight!)", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    Text("Start plug direction (independent!)", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        listOf(
-                            "auto" to "Straight Auto",
-                            "vertical" to "Vertical",
-                            "horizontal" to "Horizontal",
-                            "follow" to "Follow Wire"
-                        ).forEach { (id, label) ->
+                        plugDirChoices.forEach { (id, label) ->
                             FilterChip(
-                                selected = active.plugAngle == id,
-                                onClick = { updateCable { it.copy(plugAngle = id) } },
+                                selected = curStartDir == id,
+                                onClick = { updateCable { it.copy(startPlugAngle = id) } },
+                                label = { Text(label, fontSize = 12.sp) }
+                            )
+                        }
+                    }
+                    Text("End connector (can be different from Start!)", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        StudioDeckOverlay.plugStyleOptions.forEach { (id, label) ->
+                            FilterChip(
+                                selected = curEndPlug == id,
+                                onClick = { updateCable { it.copy(endPlugStyle = id) } },
+                                label = { Text(label, fontSize = 12.sp) }
+                            )
+                        }
+                    }
+                    Text("End plug direction (independent!)", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        plugDirChoices.forEach { (id, label) ->
+                            FilterChip(
+                                selected = curEndDir == id,
+                                onClick = { updateCable { it.copy(endPlugAngle = id) } },
                                 label = { Text(label, fontSize = 12.sp) }
                             )
                         }

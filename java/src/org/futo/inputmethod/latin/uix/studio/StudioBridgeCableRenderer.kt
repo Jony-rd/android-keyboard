@@ -884,21 +884,22 @@ object StudioBridgeCableRenderer {
         canvas.rotate(angleDeg, edgeX, y)
 
         // Recessed chassis socket flange so the plug looks physically seated INTO the keyboard wall!
-        val sockW = (3.8f * density).coerceAtLeast(bodyH * 0.34f)
-        val sockH = bodyH * 1.32f
-        val sockLeft = if (facingRight) edgeX - sockW * 0.72f else edgeX - sockW * 0.28f
+        val sockW = (4.2f * density).coerceAtLeast(bodyH * 0.38f)
+        val sockH = bodyH * 1.36f
+        val sockLeft = if (facingRight) edgeX - sockW * 0.85f else edgeX - sockW * 0.15f
         paint.shader = null
         paint.style = Paint.Style.FILL
-        paint.color = 0xFF0A0D12.toInt()
+        paint.color = 0xFF020408.toInt()
         canvas.drawRoundRect(sockLeft, y - sockH * 0.5f, sockLeft + sockW, y + sockH * 0.5f, 1.8f * density, 1.8f * density, paint)
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = 1.0f * density
-        paint.color = 0xAA94A3B8.toInt()
+        paint.color = 0xBB94A3B8.toInt()
         canvas.drawRoundRect(sockLeft, y - sockH * 0.5f, sockLeft + sockW, y + sockH * 0.5f, 1.8f * density, 1.8f * density, paint)
 
-        val bodyLeft = if (facingRight) edgeX - bodyW * 0.62f else edgeX - bodyW * 0.38f
+        // Molded connector shell seats dead-flush right into the dark recessed port slot (no exposed pin or gap!)
+        val bodyLeft = if (facingRight) edgeX - 0.4f * density else edgeX - bodyW + 0.4f * density
         val bodyRight = bodyLeft + bodyW
-        val bootLeft = if (facingRight) bodyRight - 0.5f * density else bodyLeft - bootW + 0.5f * density
+        val bootLeft = if (facingRight) bodyRight - 0.6f * density else bodyLeft - bootW + 0.6f * density
         val bootRight = bootLeft + bootW
 
         paint.shader = null

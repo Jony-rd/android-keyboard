@@ -8,7 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -91,6 +91,13 @@ object StudioDeckOverlay {
         return u * u * p0 + 2f * u * t * p1 + t * t * p2
     }
 
+    private fun evalCubic(t: Float, p0: Float, c1: Float, c2: Float, p3: Float): Float {
+        val u = 1f - t
+        val u2 = u * u
+        val t2 = t * t
+        return u2 * u * p0 + 3f * u2 * t * c1 + 3f * u * t2 * c2 + t2 * t * p3
+    }
+
     private fun lighten(c: Color, amt: Float): Color = Color(
         red = (c.red + (1f - c.red) * amt).coerceIn(0f, 1f),
         green = (c.green + (1f - c.green) * amt).coerceIn(0f, 1f),
@@ -112,7 +119,7 @@ object StudioDeckOverlay {
         alpha = c.alpha
     )
 
-    /** Resolves straight, flush connector angle so bending/sagging the wire NEVER twists the plug! */
+    /** Resolves independent straight, flush connector angle per endpoint (wire exits OUT along this angle). */
     fun resolvePlugAngleRad(
         x: Float,
         y: Float,
@@ -122,17 +129,38 @@ object StudioDeckOverlay {
         fullH: Float,
         mode: String
     ): Float = when (mode) {
+        "down" -> (PI / 2.0).toFloat()
+        "up" -> (-PI / 2.0).toFloat()
+        "right" -> 0f
+        "left" -> PI.toFloat()
         "vertical" -> if (y < fullH * 0.5f) (PI / 2.0).toFloat() else (-PI / 2.0).toFloat()
         "horizontal" -> if (x < fullW * 0.5f) 0f else PI.toFloat()
         "follow" -> atan2(cy - y, cx - x)
         else -> {
-            val nearMonitorBand = y in (fullH * 0.14f)..(fullH * 0.34f)
-            val minSide = minOf(x, fullW - x)
+            val nx = (x / fullW.coerceAtLeast(1f))
+            val ny = (y / fullH.coerceAtLeast(1f))
             when {
-                nearMonitorBand || y < fullH * 0.16f -> (PI / 2.0).toFloat()
-                fullH - y < fullH * 0.10f -> (-PI / 2.0).toFloat()
-                minSide < fullW * 0.12f -> if (x <= fullW - x) 0f else PI.toFloat()
-                else -> (PI / 2.0).toFloat()
+                // Bottom edge of monitor bar -> plug exits straight DOWN
+                ny in 0.16f..0.33f -> (PI / 2.0).toFloat()
+                // Bottom edge of keyboard -> exits UP
+                ny >= 0.90f -> (-PI / 2.0).toFloat()
+                // Outer left side wall of left split -> exits LEFT into side margin
+                nx in 0.09f..0.18f -> PI.toFloat()
+                // Outer right side wall of right split -> exits RIGHT into side margin
+                nx in 0.82f..0.91f -> 0f
+                // Left margin fans/vents -> exits RIGHT toward keyboard
+                nx < 0.09f -> 0f
+                // Right margin fans/vents -> exits LEFT toward keyboard
+                nx > 0.91f -> PI.toFloat()
+                // Inner split walls -> face toward center gap
+                nx in 0.40f..0.485f -> 0f
+                nx in 0.515f..0.60f -> PI.toFloat()
+                // Fallback: snap to nearest cardinal direction toward control point
+                else -> {
+                    val ang = atan2(cy - y, cx - x)
+                    val q = kotlin.math.round(ang / (PI / 2.0)) * (PI / 2.0)
+                    q.toFloat()
+                }
             }
         }
     }
@@ -144,7 +172,12 @@ object StudioDeckOverlay {
         else -> raw
     }
 
-    /** Ultra-detailed rigid connector plug seated INTO a recessed metallic chassis socket collar! */
+    /**
+     * Flush seated connector plug:
+     * - Dark recessed chassis port slot + chamfered metallic bezel sits FLAT on the hardware wall.
+     * - Molded plug housing starts right at the port face (x = 0) and extends purely outward.
+     * - ZERO exposed metal pins, prongs, blades, or tips visible outside the socket!
+     */
     private fun DrawScope.drawPlugBoot(
         x: Float,
         y: Float,
@@ -158,140 +191,151 @@ object StudioDeckOverlay {
         val deg = (angleRad * 180.0 / PI).toFloat()
 
         rotate(degrees = deg, pivot = Offset(x, y)) {
-            // 1. Recessed chassis socket flange sitting flush on the hardware surface!
+            // 1. Flush dark recessed socket cavity cut INTO the hardware surface (pins live inside here, hidden!)
             val flangeH = when (plugStyle) {
-                "hdmi_latch", "rj45_clip", "molex_4pin" -> 13.5f * d
-                "aviator_gx16" -> 12.2f * d
-                else -> 10.6f * d
+                "hdmi_latch", "rj45_clip", "molex_4pin" -> 13.8f * d
+                "aviator_gx16" -> 12.6f * d
+                "aux_35mm", "banana_plug" -> 9.6f * d
+                else -> 11.2f * d
             }
+            val sockW = 4.6f * d
+            // Outer bezel rim sitting flush on the chassis
             drawRoundRect(
-                color = Color(0xFF06080C),
-                topLeft = Offset(x - 3.6f * d, y - flangeH * 0.5f),
-                size = Size(5.6f * d, flangeH),
-                cornerRadius = CornerRadius(1.6f * d)
+                color = Color(0xFF020407),
+                topLeft = Offset(x - sockW + 1.0f * d, y - flangeH * 0.5f),
+                size = Size(sockW, flangeH),
+                cornerRadius = CornerRadius(1.8f * d)
             )
+            // Subtle dark interior slot lip shadow
             drawRoundRect(
-                color = Color(0xFF94A3B8).copy(alpha = 0.72f),
-                topLeft = Offset(x - 3.6f * d, y - flangeH * 0.5f),
-                size = Size(5.6f * d, flangeH),
-                cornerRadius = CornerRadius(1.6f * d),
-                style = Stroke(width = 0.9f * d)
+                color = Color(0xFF94A3B8).copy(alpha = 0.78f),
+                topLeft = Offset(x - sockW + 1.0f * d, y - flangeH * 0.5f),
+                size = Size(sockW, flangeH),
+                cornerRadius = CornerRadius(1.8f * d),
+                style = Stroke(width = 0.95f * d)
+            )
+            // Tiny dark recessed port shadow line right where the plug enters the socket
+            drawLine(
+                color = Color.Black,
+                start = Offset(x + 0.1f * d, y - flangeH * 0.42f),
+                end = Offset(x + 0.1f * d, y + flangeH * 0.42f),
+                strokeWidth = 1.4f * d
             )
 
-            // 2. Connector body seated right INTO that socket!
+            // 2. Molded connector shell seated flush at x = 0 extending outward (NO exposed pins!)
             when (plugStyle) {
                 "aviator_gx16" -> {
-                    val len = 13.5f * d
+                    val len = 12.8f * d
                     val hw = 4.6f * d
-                    drawRoundRect(Color.Black.copy(alpha = 0.7f), Offset(x - 1.5f * d, y - hw + 1.2f * d), Size(len, hw * 2f), CornerRadius(1.5f * d))
-                    // Brushed silver knurled coupling nut
-                    drawRoundRect(Brush.verticalGradient(listOf(Color(0xFFE2E8F0), Color(0xFF64748B), Color(0xFF1E293B))), Offset(x - 1.2f * d, y - hw), Size(5.8f * d, hw * 2f), CornerRadius(1.2f * d))
-                    // Knurl ridges
-                    listOf(0.4f, 1.9f, 3.4f).forEach { ox ->
+                    drawRoundRect(Color.Black.copy(alpha = 0.65f), Offset(x, y - hw + 1.1f * d), Size(len, hw * 2f), CornerRadius(1.4f * d))
+                    // Brushed silver knurled coupling nut threaded flush against bulkhead
+                    drawRoundRect(Brush.verticalGradient(listOf(Color(0xFFE2E8F0), Color(0xFF64748B), Color(0xFF1E293B))), Offset(x, y - hw), Size(5.0f * d, hw * 2f), CornerRadius(1.1f * d))
+                    listOf(1.2f, 2.5f, 3.8f).forEach { ox ->
                         drawLine(Color(0xFF0F172A).copy(alpha = 0.55f), Offset(x + ox * d, y - hw + 0.8f * d), Offset(x + ox * d, y + hw - 0.8f * d), strokeWidth = 0.8f * d)
                     }
-                    // Rear barrel + accent collar + spring strain relief
-                    drawRoundRect(Brush.verticalGradient(listOf(Color(0xFF94A3B8), Color(0xFF334155))), Offset(x + 4.4f * d, y - hw * 0.78f), Size(6.4f * d, hw * 1.56f), CornerRadius(1.4f * d))
-                    drawRect(accent.copy(alpha = 0.96f), Offset(x + 6.4f * d, y - hw * 0.78f), Size(1.6f * d, hw * 1.56f))
-                    drawRoundRect(Color(0xFF0F172A), Offset(x + 10.6f * d, y - hw * 0.44f), Size(3.6f * d, hw * 0.88f), CornerRadius(1f * d))
+                    // Rear barrel + accent ring + ribbed strain relief
+                    drawRoundRect(Brush.verticalGradient(listOf(Color(0xFF94A3B8), Color(0xFF334155))), Offset(x + 4.8f * d, y - hw * 0.78f), Size(5.6f * d, hw * 1.56f), CornerRadius(1.3f * d))
+                    drawRect(accent.copy(alpha = 0.96f), Offset(x + 6.5f * d, y - hw * 0.76f), Size(1.5f * d, hw * 1.52f))
+                    drawRoundRect(Color(0xFF0F172A), Offset(x + 10.2f * d, y - hw * 0.44f), Size(3.8f * d, hw * 0.88f), CornerRadius(1.0f * d))
                 }
 
                 "dc_barrel" -> {
-                    // Classic black power jack with bright yellow/gold ferrule tip
-                    drawRect(Color(0xFFFACC15), Offset(x - 2.2f * d, y - 2.8f * d), Size(3.2f * d, 5.6f * d))
-                    drawRoundRect(Color(0xFF111827), Offset(x + 0.8f * d, y - 3.8f * d), Size(8.8f * d, 7.6f * d), CornerRadius(1.6f * d))
-                    drawRoundRect(Color(0xFF64748B).copy(alpha = 0.55f), Offset(x + 0.8f * d, y - 3.8f * d), Size(8.8f * d, 7.6f * d), CornerRadius(1.6f * d), style = Stroke(0.8f * d))
-                    drawRect(accent, Offset(x + 4.0f * d, y - 3.5f * d), Size(1.5f * d, 7.0f * d))
-                    drawRoundRect(Color(0xFF0F172A), Offset(x + 9.4f * d, y - 1.9f * d), Size(3.2f * d, 3.8f * d), CornerRadius(0.9f * d))
+                    // Molded right-seated power barrel plug (metal tip hidden inside socket!)
+                    drawRoundRect(Color(0xFF111827), Offset(x, y - 3.9f * d), Size(9.4f * d, 7.8f * d), CornerRadius(1.5f * d))
+                    drawRoundRect(Color(0xFF64748B).copy(alpha = 0.65f), Offset(x, y - 3.9f * d), Size(9.4f * d, 7.8f * d), CornerRadius(1.5f * d), style = Stroke(0.85f * d))
+                    drawRect(Color(0xFFFACC15).copy(alpha = 0.95f), Offset(x + 1.4f * d, y - 3.5f * d), Size(1.2f * d, 7.0f * d))
+                    drawRect(accent, Offset(x + 4.6f * d, y - 3.5f * d), Size(1.5f * d, 7.0f * d))
+                    drawRoundRect(Color(0xFF0F172A), Offset(x + 9.2f * d, y - 1.9f * d), Size(3.6f * d, 3.8f * d), CornerRadius(0.9f * d))
                 }
 
                 "rj45_clip" -> {
-                    // Wide transparent-smoked Ethernet plug with latch tab & link LED!
-                    drawRoundRect(Color(0xFF0F172A), Offset(x - 1.2f * d, y - 5.2f * d), Size(10.8f * d, 10.4f * d), CornerRadius(1.5f * d))
-                    drawRoundRect(Color(0xFF64748B).copy(alpha = 0.8f), Offset(x - 1.2f * d, y - 5.2f * d), Size(10.8f * d, 10.4f * d), CornerRadius(1.5f * d), style = Stroke(0.9f * d))
-                    // Gold pin contact stripes
-                    listOf(-3.0f, -1.0f, 1.0f, 3.0f).forEach { oy ->
-                        drawLine(Color(0xFFF59E0B), Offset(x - 0.6f * d, y + oy * d), Offset(x + 2.2f * d, y + oy * d), strokeWidth = 0.9f * d)
+                    // Flush-seated smoked Ethernet boot with molded clip & link LED (gold pins hidden inside jack!)
+                    drawRoundRect(Color(0xFF0F172A), Offset(x, y - 5.1f * d), Size(10.0f * d, 10.2f * d), CornerRadius(1.4f * d))
+                    drawRoundRect(Color(0xFF64748B).copy(alpha = 0.82f), Offset(x, y - 5.1f * d), Size(10.0f * d, 10.2f * d), CornerRadius(1.4f * d), style = Stroke(0.9f * d))
+                    // Molded anti-snag rubber boot tab + grip ridges
+                    listOf(2.8f, 4.6f).forEach { ox ->
+                        drawLine(Color(0xFF475569), Offset(x + ox * d, y - 3.8f * d), Offset(x + ox * d, y + 3.8f * d), strokeWidth = 0.9f * d)
                     }
-                    // Tiny green link LED on socket flange!
-                    drawCircle(Color(0xFF22C55E), radius = 1.1f * d, center = Offset(x + 6.4f * d, y - 3.1f * d))
-                    drawRoundRect(Color(0xFF1E293B), Offset(x + 9.2f * d, y - 2.6f * d), Size(3.6f * d, 5.2f * d), CornerRadius(1f * d))
+                    // Tiny green link LED on the jack housing
+                    drawCircle(Color(0xFF22C55E), radius = 1.15f * d, center = Offset(x + 6.9f * d, y - 3.0f * d))
+                    drawRoundRect(Color(0xFF1E293B), Offset(x + 9.8f * d, y - 2.6f * d), Size(3.8f * d, 5.2f * d), CornerRadius(1.0f * d))
                 }
 
                 "molex_4pin" -> {
-                    // Chunky industrial white/cream 4-pin power header with dual wire lanes
-                    drawRoundRect(Color(0xFFE5E7EB), Offset(x - 1.2f * d, y - 5.4f * d), Size(9.2f * d, 10.8f * d), CornerRadius(1.4f * d))
-                    drawRoundRect(Color(0xFF334155), Offset(x - 1.2f * d, y - 5.4f * d), Size(9.2f * d, 10.8f * d), CornerRadius(1.4f * d), style = Stroke(0.9f * d))
+                    // Flush industrial 4-pin power housing with rear wire harness colors (metal pins hidden inside header!)
+                    drawRoundRect(Color(0xFFE5E7EB), Offset(x, y - 5.3f * d), Size(8.8f * d, 10.6f * d), CornerRadius(1.3f * d))
+                    drawRoundRect(Color(0xFF334155), Offset(x, y - 5.3f * d), Size(8.8f * d, 10.6f * d), CornerRadius(1.3f * d), style = Stroke(0.9f * d))
                     listOf(-3.0f, -1.0f, 1.0f, 3.0f).forEachIndexed { idx, oy ->
-                        drawRect(if (idx == 0) Color(0xFFDC2626) else if (idx == 3) Color(0xFFFACC15) else Color(0xFF111827), Offset(x + 3.2f * d, y + (oy - 0.7f) * d), Size(4.6f * d, 1.4f * d))
+                        drawRect(
+                            if (idx == 0) Color(0xFFDC2626) else if (idx == 3) Color(0xFFFACC15) else Color(0xFF111827),
+                            Offset(x + 4.4f * d, y + (oy - 0.7f) * d),
+                            Size(3.8f * d, 1.4f * d)
+                        )
                     }
-                    drawRoundRect(Color(0xFF1E293B), Offset(x + 7.8f * d, y - 3.4f * d), Size(3.6f * d, 6.8f * d), CornerRadius(1f * d))
+                    drawRoundRect(Color(0xFF1E293B), Offset(x + 8.6f * d, y - 3.4f * d), Size(3.8f * d, 6.8f * d), CornerRadius(1.0f * d))
                 }
 
                 "aux_35mm" -> {
-                    // Slim silver TRRS 3.5mm audio plug with dark insulation rings
-                    drawRect(Color(0xFFE2E8F0), Offset(x - 2.6f * d, y - 1.8f * d), Size(4.0f * d, 3.6f * d))
-                    drawRect(Color(0xFF0F172A), Offset(x - 0.8f * d, y - 1.8f * d), Size(0.8f * d, 3.6f * d))
-                    drawRoundRect(Brush.verticalGradient(listOf(Color(0xFF475569), Color(0xFF0F172A))), Offset(x + 1.2f * d, y - 3.2f * d), Size(8.8f * d, 6.4f * d), CornerRadius(1.8f * d))
-                    drawRect(accent, Offset(x + 6.4f * d, y - 3.0f * d), Size(1.3f * d, 6.0f * d))
-                    drawRoundRect(Color(0xFF0F172A), Offset(x + 9.8f * d, y - 1.6f * d), Size(3.4f * d, 3.2f * d), CornerRadius(0.9f * d))
+                    // Flush panel-jack barrel plug (TRRS metal pin hidden completely inside the socket!)
+                    drawRoundRect(Brush.verticalGradient(listOf(Color(0xFF64748B), Color(0xFF0F172A))), Offset(x, y - 3.2f * d), Size(9.4f * d, 6.4f * d), CornerRadius(1.6f * d))
+                    drawRoundRect(Color(0xFF94A3B8).copy(alpha = 0.65f), Offset(x, y - 3.2f * d), Size(9.4f * d, 6.4f * d), CornerRadius(1.6f * d), style = Stroke(0.8f * d))
+                    drawRect(accent, Offset(x + 5.8f * d, y - 3.0f * d), Size(1.3f * d, 6.0f * d))
+                    drawRoundRect(Color(0xFF0F172A), Offset(x + 9.2f * d, y - 1.6f * d), Size(3.6f * d, 3.2f * d), CornerRadius(0.9f * d))
                 }
 
                 "banana_plug" -> {
-                    // Lab/synth ribbed red/accent banana jack
-                    drawRoundRect(accent, Offset(x - 1.0f * d, y - 3.5f * d), Size(9.4f * d, 7.0f * d), CornerRadius(2.0f * d))
-                    listOf(1.2f, 3.4f, 5.6f).forEach { ox ->
+                    // Flush shrouded lab banana boot (gold pin hidden inside insulating turret jack!)
+                    drawRoundRect(accent, Offset(x, y - 3.5f * d), Size(9.0f * d, 7.0f * d), CornerRadius(1.8f * d))
+                    listOf(2.0f, 4.2f, 6.4f).forEach { ox ->
                         drawLine(Color.Black.copy(alpha = 0.45f), Offset(x + ox * d, y - 3.2f * d), Offset(x + ox * d, y + 3.2f * d), strokeWidth = 0.9f * d)
                     }
-                    drawRect(Color(0xFFFBBF24), Offset(x - 2.4f * d, y - 1.7f * d), Size(1.8f * d, 3.4f * d))
-                    drawRoundRect(Color(0xFF111827), Offset(x + 8.2f * d, y - 1.9f * d), Size(3.2f * d, 3.8f * d), CornerRadius(0.9f * d))
+                    drawRoundRect(Color(0xFF111827), Offset(x + 8.8f * d, y - 1.9f * d), Size(3.4f * d, 3.8f * d), CornerRadius(0.9f * d))
                 }
 
                 "hdmi_latch" -> {
-                    // Wide chamfered HDMI boot with grip ribs & glowing indicator strip
-                    drawRoundRect(Brush.verticalGradient(listOf(Color(0xFF334155), Color(0xFF0F172A))), Offset(x - 1.2f * d, y - 5.2f * d), Size(11.4f * d, 10.4f * d), CornerRadius(1.5f * d))
-                    drawRoundRect(Color(0xFF94A3B8).copy(alpha = 0.65f), Offset(x - 1.2f * d, y - 5.2f * d), Size(11.4f * d, 10.4f * d), CornerRadius(1.5f * d), style = Stroke(0.9f * d))
-                    listOf(2.4f, 4.4f, 6.4f).forEach { ox ->
+                    // Flush chamfered HDMI boot seated tight into bezel port (blades completely hidden!)
+                    drawRoundRect(Brush.verticalGradient(listOf(Color(0xFF334155), Color(0xFF0F172A))), Offset(x, y - 5.2f * d), Size(10.8f * d, 10.4f * d), CornerRadius(1.4f * d))
+                    drawRoundRect(Color(0xFF94A3B8).copy(alpha = 0.68f), Offset(x, y - 5.2f * d), Size(10.8f * d, 10.4f * d), CornerRadius(1.4f * d), style = Stroke(0.9f * d))
+                    listOf(2.6f, 4.6f, 6.6f).forEach { ox ->
                         drawLine(Color(0xFF64748B).copy(alpha = 0.55f), Offset(x + ox * d, y - 4.0f * d), Offset(x + ox * d, y + 4.0f * d), strokeWidth = 0.9f * d)
                     }
-                    drawRect(accent.copy(alpha = 0.95f), Offset(x + 8.0f * d, y - 3.8f * d), Size(1.6f * d, 7.6f * d))
-                    drawRoundRect(Color(0xFF0F172A), Offset(x + 10.0f * d, y - 2.5f * d), Size(3.4f * d, 5.0f * d), CornerRadius(1f * d))
+                    drawRect(accent.copy(alpha = 0.95f), Offset(x + 7.8f * d, y - 3.8f * d), Size(1.5f * d, 7.6f * d))
+                    drawRoundRect(Color(0xFF0F172A), Offset(x + 10.6f * d, y - 2.5f * d), Size(3.6f * d, 5.0f * d), CornerRadius(1.0f * d))
                 }
 
-                else -> { // usb_c_boot
-                    drawRoundRect(Color(0xFFCBD5E1), Offset(x - 2.4f * d, y - 2.6f * d), Size(2.2f * d, 5.2f * d), CornerRadius(0.8f * d))
-                    drawRoundRect(Brush.verticalGradient(listOf(Color(0xFF475569), Color(0xFF1E293B))), Offset(x - 0.6f * d, y - 3.8f * d), Size(9.4f * d, 7.6f * d), CornerRadius(1.8f * d))
-                    drawRoundRect(Color(0xFFCBD5E1).copy(alpha = 0.6f), Offset(x - 0.6f * d, y - 3.8f * d), Size(9.4f * d, 7.6f * d), CornerRadius(1.8f * d), style = Stroke(0.85f * d))
+                else -> { // usb_c_boot: aluminum shell seated dead-flush inside socket (NO exposed silver metal tip!)
+                    drawRoundRect(Brush.verticalGradient(listOf(Color(0xFF475569), Color(0xFF1E293B))), Offset(x, y - 3.8f * d), Size(9.2f * d, 7.6f * d), CornerRadius(1.7f * d))
+                    drawRoundRect(Color(0xFFCBD5E1).copy(alpha = 0.65f), Offset(x, y - 3.8f * d), Size(9.2f * d, 7.6f * d), CornerRadius(1.7f * d), style = Stroke(0.85f * d))
                     drawRect(accent, Offset(x + 4.4f * d, y - 3.4f * d), Size(1.5f * d, 6.8f * d))
-                    drawRoundRect(Color(0xFF0F172A), Offset(x + 8.6f * d, y - 2.0f * d), Size(3.4f * d, 4.0f * d), CornerRadius(0.9f * d))
+                    drawRoundRect(Color(0xFF0F172A), Offset(x + 9.0f * d, y - 2.0f * d), Size(3.6f * d, 4.0f * d), CornerRadius(0.9f * d))
                 }
             }
         }
     }
 
-    /** Glossy tight spring-coil path matching the crisp look of the bottom-center cyan aviator cable! */
-    private fun DrawScope.strokeTightSpringCoil(
-        wx1: Float, wy1: Float, cx: Float, cy: Float, wx2: Float, wy2: Float,
+    /** Glossy tight spring-coil path following a cubic Bezier so both ends exit straight from their boots! */
+    private fun DrawScope.strokeTightSpringCoilCubic(
+        wx1: Float, wy1: Float, c1x: Float, c1y: Float, c2x: Float, c2y: Float, wx2: Float, wy2: Float,
         coils: Int, coilAmp: Float, thick: Float, col: Color, glow: Float, d: Float
     ) {
-        val steps = (coils * 14).coerceIn(60, 220)
+        val steps = (coils * 12).coerceIn(56, 180)
         val p = Path()
         for (i in 0..steps) {
             val t = i.toFloat() / steps.toFloat()
-            val px = evalQuad(t, wx1, cx, wx2)
-            val py = evalQuad(t, wy1, cy, wy2)
+            val px = evalCubic(t, wx1, c1x, c2x, wx2)
+            val py = evalCubic(t, wy1, c1y, c2y, wy2)
             val tNext = (t + 0.01f).coerceAtMost(1f)
-            val dx = evalQuad(tNext, wx1, cx, wx2) - px
-            val dy = evalQuad(tNext, wy1, cy, wy2) - py
+            val dx = evalCubic(tNext, wx1, c1x, c2x, wx2) - px
+            val dy = evalCubic(tNext, wy1, c1y, c2y, wy2) - py
             val len = hypot(dx, dy).coerceAtLeast(0.001f)
             val nx = -dy / len
             val ny = dx / len
+            // Smooth zero-amplitude envelope at both ends so coil transitions cleanly into straight boot tails!
             val env = sin(t * PI).toFloat().coerceIn(0f, 1f)
-            val wave = sin(t * coils * 2.0 * PI).toFloat() * coilAmp * (0.28f + 0.72f * env)
-            // Slight helical forward lean makes it look like a REAL 3D cylindrical coiled cord!
+            val wave = sin(t * coils * 2.0 * PI).toFloat() * coilAmp * (env * env * 0.15f + env * 0.85f)
             val tx = dx / len
             val ty = dy / len
-            val lean = cos(t * coils * 2.0 * PI).toFloat() * coilAmp * 0.28f * env
+            val lean = cos(t * coils * 2.0 * PI).toFloat() * coilAmp * 0.24f * env
             val sx = px + nx * wave + tx * lean
             val sy = py + ny * wave + ty * lean
             if (i == 0) p.moveTo(sx, sy) else p.lineTo(sx, sy)
@@ -299,11 +343,8 @@ object StudioDeckOverlay {
         if (glow > 0.04f) {
             drawPath(p, col.copy(alpha = glow * 0.34f), style = Stroke(thick * 2.1f, cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
-        // Deep crisp dark outline separating each coil ring!
         drawPath(p, Color(0xFF04070B).copy(alpha = 0.88f), style = Stroke(thick * 1.32f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-        // Rich shaded core
         drawPath(p, darken(col, 0.78f), style = Stroke(thick * 0.96f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-        // Crisp glossy top-highlight streak
         drawPath(p, lighten(col, 0.42f).copy(alpha = 0.88f), style = Stroke((thick * 0.34f).coerceAtLeast(1.1f * d), cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 
@@ -312,17 +353,32 @@ object StudioDeckOverlay {
         val y1 = item.startY.coerceIn(-0.04f, 1.04f) * fullH
         val x2 = item.endX.coerceIn(-0.04f, 1.04f) * fullW
         val y2 = item.endY.coerceIn(-0.04f, 1.04f) * fullH
-        val cx = (x1 + x2) * 0.5f + item.curveX * d
-        val cy = (y1 + y2) * 0.5f + item.curveY * d
+        val midX = (x1 + x2) * 0.5f + item.curveX * d
+        val midY = (y1 + y2) * 0.5f + item.curveY * d
 
-        // Straight/flush plug directions FIRST, then launch wire straight out of each boot tail!
-        val a1 = resolvePlugAngleRad(x1, y1, cx, cy, fullW, fullH, item.plugAngle)
-        val a2 = resolvePlugAngleRad(x2, y2, cx, cy, fullW, fullH, item.plugAngle)
-        val lead = if (item.plugStyle == "bare") 0f else 8.8f * d
-        val wx1 = x1 + cos(a1) * lead
-        val wy1 = y1 + sin(a1) * lead
-        val wx2 = x2 + cos(a2) * lead
-        val wy2 = y2 + sin(a2) * lead
+        // Independent start & end directions + plug styles!
+        val startDir = item.startPlugAngle.ifBlank { item.plugAngle }
+        val endDir = item.endPlugAngle.ifBlank { item.plugAngle }
+        val startPlug = normalizePlugStyle(item.startPlugStyle.ifBlank { item.plugStyle })
+        val endPlug = normalizePlugStyle(item.endPlugStyle.ifBlank { item.plugStyle })
+
+        val a1 = resolvePlugAngleRad(x1, y1, midX, midY, fullW, fullH, startDir)
+        val a2 = resolvePlugAngleRad(x2, y2, midX, midY, fullW, fullH, endDir)
+
+        val lead1 = if (startPlug == "bare") 0f else 10.6f * d
+        val lead2 = if (endPlug == "bare") 0f else 10.6f * d
+        val wx1 = x1 + cos(a1) * lead1
+        val wy1 = y1 + sin(a1) * lead1
+        val wx2 = x2 + cos(a2) * lead2
+        val wy2 = y2 + sin(a2) * lead2
+
+        // Push cubic control points STRAIGHT OUT of each connector boot so wires never kink sideways!
+        val span = hypot(wx2 - wx1, wy2 - wy1).coerceAtLeast(18f * d)
+        val tanLen = (span * 0.42f).coerceIn(18f * d, 88f * d)
+        val c1x = wx1 + cos(a1) * tanLen + item.curveX * d * 0.45f
+        val c1y = wy1 + sin(a1) * tanLen + item.curveY * d * 0.45f
+        val c2x = wx2 + cos(a2) * tanLen + item.curveX * d * 0.45f
+        val c2y = wy2 + sin(a2) * tanLen + item.curveY * d * 0.45f
 
         val thick = item.thicknessDp.coerceIn(1.5f, 10f) * d
         val coils = item.coilCount.coerceIn(4, 22)
@@ -330,36 +386,30 @@ object StudioDeckOverlay {
         val col = Color(item.color)
         val glow = item.glow.coerceIn(0f, 1f)
 
+        val dx = wx2 - wx1
+        val dy = wy2 - wy1
+        val len = hypot(dx, dy).coerceAtLeast(1f)
+        val nx = -dy / len
+        val ny = dx / len
+
         when (item.style) {
             "tight_coil", "braided_coil", "coiled" -> {
-                strokeTightSpringCoil(wx1, wy1, cx, cy, wx2, wy2, coils, coilAmp, thick, col, glow, d)
+                strokeTightSpringCoilCubic(wx1, wy1, c1x, c1y, c2x, c2y, wx2, wy2, coils, coilAmp, thick, col, glow, d)
             }
 
             "dual_coil" -> {
-                // Two crisp parallel spring-coiled cables!
                 val off = coilAmp * 0.72f
-                val dx = wx2 - wx1
-                val dy = wy2 - wy1
-                val len = hypot(dx, dy).coerceAtLeast(1f)
-                val nx = -dy / len
-                val ny = dx / len
-                strokeTightSpringCoil(wx1 - nx * off, wy1 - ny * off, cx - nx * off, cy - ny * off, wx2 - nx * off, wy2 - ny * off, coils, coilAmp * 0.6f, thick * 0.78f, col, glow, d)
-                strokeTightSpringCoil(wx1 + nx * off, wy1 + ny * off, cx + nx * off, cy + ny * off, wx2 + nx * off, wy2 + ny * off, coils, coilAmp * 0.6f, thick * 0.78f, Color(0xFF94A3B8), glow * 0.4f, d)
+                strokeTightSpringCoilCubic(wx1 - nx * off, wy1 - ny * off, c1x - nx * off, c1y - ny * off, c2x - nx * off, c2y - ny * off, wx2 - nx * off, wy2 - ny * off, coils, coilAmp * 0.58f, thick * 0.78f, col, glow, d)
+                strokeTightSpringCoilCubic(wx1 + nx * off, wy1 + ny * off, c1x + nx * off, c1y + ny * off, c2x + nx * off, c2y + ny * off, wx2 + nx * off, wy2 + ny * off, coils, coilAmp * 0.58f, thick * 0.78f, Color(0xFF94A3B8), glow * 0.4f, d)
             }
 
             "dual_braid", "dual_wire" -> {
-                // Clean IRL twin parallel braided cables held with black cable zip-tie clips!
-                val dx = wx2 - wx1
-                val dy = wy2 - wy1
-                val len = hypot(dx, dy).coerceAtLeast(1f)
-                val nx = -dy / len
-                val ny = dx / len
                 val off = thick * 0.68f
                 val dash = PathEffect.dashPathEffect(floatArrayOf(3.0f * d, 2.2f * d), 0f)
                 listOf(-off to col, off to Color(0xFF64748B)).forEach { (shift, sc) ->
                     val p = Path().apply {
                         moveTo(wx1 + nx * shift, wy1 + ny * shift)
-                        quadraticBezierTo(cx + nx * shift, cy + ny * shift, wx2 + nx * shift, wy2 + ny * shift)
+                        cubicTo(c1x + nx * shift, c1y + ny * shift, c2x + nx * shift, c2y + ny * shift, wx2 + nx * shift, wy2 + ny * shift)
                     }
                     if (glow > 0.04f && shift < 0f) {
                         drawPath(p, col.copy(alpha = glow * 0.34f), style = Stroke(thick * 1.9f, cap = StrokeCap.Round))
@@ -368,28 +418,21 @@ object StudioDeckOverlay {
                     drawPath(p, sc, style = Stroke(thick * 0.76f, cap = StrokeCap.Round))
                     drawPath(p, Color.Black.copy(alpha = 0.30f), style = Stroke(thick * 0.72f, cap = StrokeCap.Round, pathEffect = dash))
                 }
-                // Crisp black zip-tie bands clamping both wires at 33% and 66%!
                 listOf(0.33f, 0.67f).forEach { t ->
-                    val mx = evalQuad(t, wx1, cx, wx2)
-                    val my = evalQuad(t, wy1, cy, wy2)
+                    val mx = evalCubic(t, wx1, c1x, c2x, wx2)
+                    val my = evalCubic(t, wy1, c1y, c2y, wy2)
                     drawLine(Color(0xFF0F172A), Offset(mx - nx * (off + thick * 0.65f), my - ny * (off + thick * 0.65f)), Offset(mx + nx * (off + thick * 0.65f), my + ny * (off + thick * 0.65f)), strokeWidth = 3.2f * d, cap = StrokeCap.Butt)
                     drawLine(Color(0xFF94A3B8).copy(alpha = 0.75f), Offset(mx - nx * (off + thick * 0.45f), my - ny * (off + thick * 0.45f)), Offset(mx + nx * (off + thick * 0.45f), my + ny * (off + thick * 0.45f)), strokeWidth = 1.1f * d, cap = StrokeCap.Butt)
                 }
             }
 
             "triple_loom" -> {
-                // Realistic 3-wire IRL harness bundled together with zip-ties!
-                val dx = wx2 - wx1
-                val dy = wy2 - wy1
-                val len = hypot(dx, dy).coerceAtLeast(1f)
-                val nx = -dy / len
-                val ny = dx / len
                 val step = thick * 0.78f
                 val wireCols = listOf(-step to col, 0f to Color(0xFFCBD5E1), step to darken(col, 0.72f))
                 wireCols.forEach { (shift, sc) ->
                     val p = Path().apply {
                         moveTo(wx1 + nx * shift, wy1 + ny * shift)
-                        quadraticBezierTo(cx + nx * shift, cy + ny * shift, wx2 + nx * shift, wy2 + ny * shift)
+                        cubicTo(c1x + nx * shift, c1y + ny * shift, c2x + nx * shift, c2y + ny * shift, wx2 + nx * shift, wy2 + ny * shift)
                     }
                     if (glow > 0.04f && shift == 0f) {
                         drawPath(p, col.copy(alpha = glow * 0.32f), style = Stroke(thick * 3.0f, cap = StrokeCap.Round))
@@ -398,64 +441,50 @@ object StudioDeckOverlay {
                     drawPath(p, sc, style = Stroke(thick * 0.56f, cap = StrokeCap.Round))
                 }
                 listOf(0.28f, 0.50f, 0.72f).forEach { t ->
-                    val mx = evalQuad(t, wx1, cx, wx2)
-                    val my = evalQuad(t, wy1, cy, wy2)
+                    val mx = evalCubic(t, wx1, c1x, c2x, wx2)
+                    val my = evalCubic(t, wy1, c1y, c2y, wy2)
                     drawLine(Color(0xFF0F172A), Offset(mx - nx * (step + thick * 0.55f), my - ny * (step + thick * 0.55f)), Offset(mx + nx * (step + thick * 0.55f), my + ny * (step + thick * 0.55f)), strokeWidth = 3.0f * d, cap = StrokeCap.Butt)
                 }
             }
 
             "quad_ribbon", "ribbon" -> {
-                // 4-wire flat cyberdeck IDE ribbon cable with colored pin-1 stripe!
-                val dx = wx2 - wx1
-                val dy = wy2 - wy1
-                val len = hypot(dx, dy).coerceAtLeast(1f)
-                val nx = -dy / len
-                val ny = dx / len
-                val p = Path().apply { moveTo(wx1, wy1); quadraticBezierTo(cx, cy, wx2, wy2) }
+                val p = Path().apply { moveTo(wx1, wy1); cubicTo(c1x, c1y, c2x, c2y, wx2, wy2) }
                 drawPath(p, Color(0xFF020408).copy(alpha = 0.85f), style = Stroke(thick * 2.45f, cap = StrokeCap.Butt))
                 drawPath(p, Color(0xFF334155), style = Stroke(thick * 2.15f, cap = StrokeCap.Butt))
                 listOf(-0.78f, -0.26f, 0.26f, 0.78f).forEachIndexed { idx, frac ->
                     val shift = thick * frac
                     val lp = Path().apply {
                         moveTo(wx1 + nx * shift, wy1 + ny * shift)
-                        quadraticBezierTo(cx + nx * shift, cy + ny * shift, wx2 + nx * shift, wy2 + ny * shift)
+                        cubicTo(c1x + nx * shift, c1y + ny * shift, c2x + nx * shift, c2y + ny * shift, wx2 + nx * shift, wy2 + ny * shift)
                     }
                     drawPath(lp, if (idx == 0) col else Color(0xFF64748B), style = Stroke((thick * 0.34f).coerceAtLeast(1.0f * d), cap = StrokeCap.Butt))
                 }
             }
 
             "braided_split_y" -> {
-                // Y-splitter: 2 thin side branches converging into one thick trunk with collar!
-                val mx = evalQuad(0.48f, wx1, cx, wx2)
-                val my = evalQuad(0.48f, wy1, cy, wy2)
-                val dx = wx2 - wx1
-                val dy = wy2 - wy1
-                val len = hypot(dx, dy).coerceAtLeast(1f)
-                val nx = -dy / len
-                val ny = dx / len
+                val mx = evalCubic(0.48f, wx1, c1x, c2x, wx2)
+                val my = evalCubic(0.48f, wy1, c1y, c2y, wy2)
                 val spread = thick * 1.65f
                 listOf(-spread, spread).forEach { sh ->
                     val br = Path().apply {
                         moveTo(wx1 + nx * sh, wy1 + ny * sh)
-                        quadraticBezierTo((wx1 + mx) * 0.5f + nx * sh * 0.45f, (wy1 + my) * 0.5f + ny * sh * 0.45f, mx, my)
+                        cubicTo(c1x + nx * sh * 0.55f, c1y + ny * sh * 0.55f, mx + nx * sh * 0.25f, my + ny * sh * 0.25f, mx, my)
                     }
                     drawPath(br, Color.Black.copy(alpha = 0.78f), style = Stroke(thick * 0.85f, cap = StrokeCap.Round))
                     drawPath(br, if (sh < 0f) col else Color(0xFF94A3B8), style = Stroke(thick * 0.58f, cap = StrokeCap.Round))
                 }
-                val trunk = Path().apply { moveTo(mx, my); quadraticBezierTo((mx + wx2) * 0.5f, (my + wy2) * 0.5f, wx2, wy2) }
+                val trunk = Path().apply { moveTo(mx, my); cubicTo((mx + c2x) * 0.5f, (my + c2y) * 0.5f, c2x, c2y, wx2, wy2) }
                 if (glow > 0.04f) {
                     drawPath(trunk, col.copy(alpha = glow * 0.34f), style = Stroke(thick * 2.0f, cap = StrokeCap.Round))
                 }
                 drawPath(trunk, Color.Black.copy(alpha = 0.80f), style = Stroke(thick * 1.25f, cap = StrokeCap.Round))
                 drawPath(trunk, col, style = Stroke(thick * 0.92f, cap = StrokeCap.Round))
-                // Metallic Y-splitter collar
                 drawCircle(Color(0xFF334155), radius = thick * 0.95f, center = Offset(mx, my))
                 drawCircle(Color(0xFFCBD5E1), radius = thick * 0.95f, center = Offset(mx, my), style = Stroke(1.0f * d))
             }
 
             "power_hose" -> {
-                // Chunky corrugated industrial flex conduit tube!
-                val p = Path().apply { moveTo(wx1, wy1); quadraticBezierTo(cx, cy, wx2, wy2) }
+                val p = Path().apply { moveTo(wx1, wy1); cubicTo(c1x, c1y, c2x, c2y, wx2, wy2) }
                 val ribDash = PathEffect.dashPathEffect(floatArrayOf(2.4f * d, 2.4f * d), 0f)
                 if (glow > 0.04f) {
                     drawPath(p, col.copy(alpha = glow * 0.32f), style = Stroke(thick * 2.2f, cap = StrokeCap.Round))
@@ -466,7 +495,7 @@ object StudioDeckOverlay {
             }
 
             else -> { // sleeved_thick / thick_usb
-                val p = Path().apply { moveTo(wx1, wy1); quadraticBezierTo(cx, cy, wx2, wy2) }
+                val p = Path().apply { moveTo(wx1, wy1); cubicTo(c1x, c1y, c2x, c2y, wx2, wy2) }
                 val weave = PathEffect.dashPathEffect(floatArrayOf(3.2f * d, 2.0f * d), 0f)
                 if (glow > 0.04f) {
                     drawPath(p, col.copy(alpha = glow * 0.36f), style = Stroke(thick * 2.0f, cap = StrokeCap.Round))
@@ -478,9 +507,9 @@ object StudioDeckOverlay {
             }
         }
 
-        // Plug boots drawn cleanly on top, straight & seated into recessed chassis sockets!
-        drawPlugBoot(x1, y1, a1, item.plugStyle, col, d)
-        drawPlugBoot(x2, y2, a2, item.plugStyle, col, d)
+        // Flush recessed sockets + boots seated independently on both ends (NO exposed pins!)
+        drawPlugBoot(x1, y1, a1, startPlug, col, d)
+        drawPlugBoot(x2, y2, a2, endPlug, col, d)
     }
 
     private fun resolveFanRingColor(
@@ -527,15 +556,9 @@ object StudioDeckOverlay {
         val primaryRing = resolveFanRingColor(mode, baseCol, brightness, rgbPhase, 0, 12)
 
         if (glow > 0.04f) {
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(primaryRing.copy(alpha = (0.48f * glow * brightness).coerceAtMost(0.68f)), Color.Transparent),
-                    center = center,
-                    radius = radius * 1.68f
-                ),
-                center = center,
-                radius = radius * 1.68f
-            )
+            val ga = (0.28f * glow * brightness).coerceAtMost(0.45f)
+            drawCircle(color = primaryRing.copy(alpha = ga * 0.42f), center = center, radius = radius * 1.56f)
+            drawCircle(color = primaryRing.copy(alpha = ga * 0.78f), center = center, radius = radius * 1.22f)
         }
 
         // Square dark brushed aluminum housing
@@ -604,7 +627,8 @@ object StudioDeckOverlay {
 
         // Metallic center hub cap + glowing center dot
         drawCircle(Color(0xFF1E293B), radius = radius * 0.30f, center = center)
-        drawCircle(Brush.radialGradient(listOf(Color(0xFFE2E8F0), Color(0xFF475569)), center = Offset(center.x - radius * 0.06f, center.y - radius * 0.06f), radius = radius * 0.28f), radius = radius * 0.23f, center = center)
+        drawCircle(Color(0xFF94A3B8), radius = radius * 0.23f, center = center)
+        drawCircle(Color(0xFFE2E8F0), radius = radius * 0.14f, center = Offset(center.x - radius * 0.04f, center.y - radius * 0.04f))
         drawCircle(primaryRing, radius = radius * 0.09f, center = center)
     }
 
@@ -719,23 +743,126 @@ object StudioDeckOverlay {
         val legacySpins = showLegacyFan && cfg.sideFanSpeed > 0.02f && (cfg.sideFanStyle == "argb_fan" || cfg.sideFanStyle == "dual_mini_fans" || cfg.sideFanStyle == "cyber_vents_fan")
         val needsAnim = anyModuleSpins || legacySpins || (showLegacyFan && cfg.sideFanMode != "solid")
 
+        Box(modifier = modifier.graphicsLayer { clip = false }) {
+            // LAYER 1: Static hardware + cables + plugs — ZERO animation reads, GPU-cached during typing!
+            Canvas(modifier = Modifier.matchParentSize().graphicsLayer { clip = false }) {
+                val d = 1.dp.toPx()
+                val fullW = size.width
+                val fullH = size.height
+                if (fullW < 20f || fullH < 20f) return@Canvas
+
+                if (showModules) {
+                    cfg.sideModules.forEach { mod ->
+                        if (!mod.enabled) return@forEach
+                        val isFan = mod.style == "fan" || mod.style == "dual_fan"
+                        if (isFan && mod.speed > 0.02f) return@forEach // drawn in spinning layer below
+                        val cx = mod.x.coerceIn(0.01f, 0.99f) * fullW
+                        val cy = mod.y.coerceIn(0.04f, 0.96f) * fullH
+                        val r = (mod.sizeDp.coerceIn(16f, 56f) * 0.5f) * d
+                        val mCol = Color(mod.color)
+                        val br = mod.brightness.coerceIn(0.3f, 1.6f)
+                        val gl = mod.glow.coerceIn(0f, 1f)
+                        when (mod.style) {
+                            "fan" -> drawCrispFan(Offset(cx, cy), r, 0f, 0f, mCol, cfg.sideFanMode, br, gl, d)
+                            "dual_fan" -> {
+                                val mr = r * 0.72f
+                                val gap = mr * 1.30f
+                                drawLine(Color(0xFFD97706), Offset(cx, cy - gap), Offset(cx, cy + gap), strokeWidth = 3.0f * d)
+                                drawCrispFan(Offset(cx, cy - gap), mr, 0f, 0f, mCol, cfg.sideFanMode, br, gl, d)
+                                drawCrispFan(Offset(cx, cy + gap), mr, 0f, 120f, mCol, cfg.sideFanMode, br, gl, d)
+                            }
+                            "vent" -> drawIndustrialVent(Offset(cx, cy), r * 1.45f, r * 3.1f, brighten(mCol, br), gl, d)
+                            "heatpipe" -> drawHeatpipeRadiator(Offset(cx, cy), r * 1.35f, r * 3.1f, brighten(mCol, br), gl, d)
+                            "usb_hub" -> drawUsbHubModule(Offset(cx, cy), r * 1.38f, r * 2.8f, brighten(mCol, br), gl, d)
+                            "oled_meter" -> drawOledMeter(Offset(cx, cy), r * 1.45f, r * 2.5f, brighten(mCol, br), gl, d)
+                            "toggle_bank" -> drawToggleBank(Offset(cx, cy), r * 1.38f, r * 2.8f, brighten(mCol, br), d)
+                            "audio_jacks" -> drawAudioJacks(Offset(cx, cy), r * 1.32f, r * 2.8f, brighten(mCol, br), d)
+                        }
+                    }
+                }
+
+                if (showLegacyFan && !needsAnim) {
+                    drawLegacyFans(cfg, 0f, 0f, fullW, fullH, d)
+                }
+
+                if (showCables) {
+                    cfg.customCables.forEach { item ->
+                        if (item.enabled) drawCustomCable(item, fullW, fullH, d)
+                    }
+                }
+            }
+
+            // LAYER 2: Lightweight spinning fans only (~20fps via delay, NEVER hijacks 120Hz choreographer!)
+            if (needsAnim) {
+                SpinningFansLayer(
+                    cfg = cfg,
+                    showModules = showModules,
+                    showLegacyFan = showLegacyFan,
+                    modifier = Modifier.matchParentSize()
+                )
+            }
+        }
+    }
+
+    private fun DrawScope.drawLegacyFans(
+        cfg: StudioDesignConfig,
+        spinDeg: Float,
+        rgbPhase: Float,
+        fullW: Float,
+        fullH: Float,
+        d: Float
+    ) {
+        val sides = when (cfg.sideFanSides) {
+            "left" -> listOf(true)
+            "right" -> listOf(false)
+            else -> listOf(true, false)
+        }
+        val fanR = (cfg.sideFanSizeDp.coerceIn(20f, 64f) * 0.5f) * d
+        val offX = cfg.sideFanOffsetXDp * d
+        val cy = (cfg.sideFanY.coerceIn(0.28f, 0.88f)) * fullH
+        val mode = if (cfg.sideFanArgb && cfg.sideFanMode == "solid") "rainbow_ring" else cfg.sideFanMode
+        val baseCol = Color(cfg.sideFanColor)
+        val br = cfg.sideFanBrightness.coerceIn(0.3f, 1.6f)
+        val glow = cfg.sideFanGlow.coerceIn(0f, 1f)
+        sides.forEach { isLeft ->
+            val cx = if (isLeft) (fanR + offX).coerceAtLeast(fanR * 0.45f)
+            else (fullW - fanR - offX).coerceAtMost(fullW - fanR * 0.45f)
+            when (cfg.sideFanStyle) {
+                "argb_fan" -> drawCrispFan(Offset(cx, cy), fanR, spinDeg, rgbPhase, baseCol, mode, br, glow, d)
+                "dual_mini_fans" -> {
+                    val mr = fanR * 0.72f
+                    val gap = mr * 1.30f
+                    drawLine(Color(0xFFD97706), Offset(cx, cy - gap), Offset(cx, cy + gap), strokeWidth = 3.2f * d)
+                    drawCrispFan(Offset(cx, cy - gap), mr, spinDeg, rgbPhase, baseCol, mode, br, glow, d)
+                    drawCrispFan(Offset(cx, cy + gap), mr, -spinDeg * 1.12f, rgbPhase + 140f, baseCol, mode, br, glow, d)
+                }
+                "industrial_vent" -> drawIndustrialVent(Offset(cx, cy), fanR * 1.45f, fanR * 4.2f, brighten(baseCol, br), glow, d)
+                "heatpipe_vent" -> drawHeatpipeRadiator(Offset(cx, cy), fanR * 1.35f, fanR * 4.0f, brighten(baseCol, br), glow, d)
+                "cyber_vents_fan" -> {
+                    drawIndustrialVent(Offset(cx, cy - fanR * 1.35f), fanR * 1.55f, fanR * 2.1f, brighten(baseCol, br), glow, d)
+                    drawCrispFan(Offset(cx, cy + fanR * 0.95f), fanR * 0.88f, spinDeg, rgbPhase, baseCol, mode, br, glow, d)
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun SpinningFansLayer(
+        cfg: StudioDesignConfig,
+        showModules: Boolean,
+        showLegacyFan: Boolean,
+        modifier: Modifier = Modifier
+    ) {
         var spinDeg by remember { mutableFloatStateOf(0f) }
         var rgbPhase by remember { mutableFloatStateOf(0f) }
 
-        LaunchedEffect(needsAnim, cfg.sideFanSpeed, cfg.sideFanMode) {
-            if (!needsAnim) return@LaunchedEffect
-            var lastNs = 0L
+        LaunchedEffect(cfg.sideFanSpeed, cfg.sideFanMode) {
+            val stepMs = 50L
+            val dt = stepMs / 1000f
             while (true) {
-                withFrameNanos { now ->
-                    if (lastNs == 0L) {
-                        lastNs = now
-                    } else if (now - lastNs >= 32_000_000L) {
-                        val dt = ((now - lastNs) / 1_000_000_000f).coerceAtMost(0.1f)
-                        lastNs = now
-                        spinDeg = (spinDeg + dt * 210f * cfg.sideFanSpeed.coerceAtLeast(0.6f)) % 360f
-                        rgbPhase = (rgbPhase + dt * 65f) % 360f
-                    }
-                }
+                delay(stepMs)
+                spinDeg = (spinDeg + dt * 210f * cfg.sideFanSpeed.coerceAtLeast(0.6f)) % 360f
+                rgbPhase = (rgbPhase + dt * 65f) % 360f
             }
         }
 
@@ -745,77 +872,31 @@ object StudioDeckOverlay {
             val fullH = size.height
             if (fullW < 20f || fullH < 20f) return@Canvas
 
-            // 1. Unlimited custom side hardware modules (fans on top + vents on bottom + hubs + meters!)
             if (showModules) {
                 cfg.sideModules.forEach { mod ->
-                    if (!mod.enabled) return@forEach
+                    if (!mod.enabled || mod.speed <= 0.02f) return@forEach
+                    if (mod.style != "fan" && mod.style != "dual_fan") return@forEach
                     val cx = mod.x.coerceIn(0.01f, 0.99f) * fullW
                     val cy = mod.y.coerceIn(0.04f, 0.96f) * fullH
                     val r = (mod.sizeDp.coerceIn(16f, 56f) * 0.5f) * d
                     val mCol = Color(mod.color)
                     val br = mod.brightness.coerceIn(0.3f, 1.6f)
                     val gl = mod.glow.coerceIn(0f, 1f)
-                    val modSpin = if (mod.speed > 0.02f) (spinDeg * mod.speed / cfg.sideFanSpeed.coerceAtLeast(0.6f)) else 0f
-                    when (mod.style) {
-                        "fan" -> drawCrispFan(Offset(cx, cy), r, modSpin, rgbPhase, mCol, cfg.sideFanMode, br, gl, d)
-                        "dual_fan" -> {
-                            val mr = r * 0.72f
-                            val gap = mr * 1.30f
-                            drawLine(Color(0xFFD97706), Offset(cx, cy - gap), Offset(cx, cy + gap), strokeWidth = 3.0f * d)
-                            drawCrispFan(Offset(cx, cy - gap), mr, modSpin, rgbPhase, mCol, cfg.sideFanMode, br, gl, d)
-                            drawCrispFan(Offset(cx, cy + gap), mr, -modSpin * 1.12f, rgbPhase + 120f, mCol, cfg.sideFanMode, br, gl, d)
-                        }
-                        "vent" -> drawIndustrialVent(Offset(cx, cy), r * 1.45f, r * 3.1f, brighten(mCol, br), gl, d)
-                        "heatpipe" -> drawHeatpipeRadiator(Offset(cx, cy), r * 1.35f, r * 3.1f, brighten(mCol, br), gl, d)
-                        "usb_hub" -> drawUsbHubModule(Offset(cx, cy), r * 1.38f, r * 2.8f, brighten(mCol, br), gl, d)
-                        "oled_meter" -> drawOledMeter(Offset(cx, cy), r * 1.45f, r * 2.5f, brighten(mCol, br), gl, d)
-                        "toggle_bank" -> drawToggleBank(Offset(cx, cy), r * 1.38f, r * 2.8f, brighten(mCol, br), d)
-                        "audio_jacks" -> drawAudioJacks(Offset(cx, cy), r * 1.32f, r * 2.8f, brighten(mCol, br), d)
+                    val modSpin = spinDeg * mod.speed / cfg.sideFanSpeed.coerceAtLeast(0.6f)
+                    if (mod.style == "fan") {
+                        drawCrispFan(Offset(cx, cy), r, modSpin, rgbPhase, mCol, cfg.sideFanMode, br, gl, d)
+                    } else {
+                        val mr = r * 0.72f
+                        val gap = mr * 1.30f
+                        drawLine(Color(0xFFD97706), Offset(cx, cy - gap), Offset(cx, cy + gap), strokeWidth = 3.0f * d)
+                        drawCrispFan(Offset(cx, cy - gap), mr, modSpin, rgbPhase, mCol, cfg.sideFanMode, br, gl, d)
+                        drawCrispFan(Offset(cx, cy + gap), mr, -modSpin * 1.12f, rgbPhase + 120f, mCol, cfg.sideFanMode, br, gl, d)
                     }
                 }
             }
 
-            // 2. Classic symmetrical side fan/vent quick-rig (if enabled alongside or instead of modules)
             if (showLegacyFan) {
-                val sides = when (cfg.sideFanSides) {
-                    "left" -> listOf(true)
-                    "right" -> listOf(false)
-                    else -> listOf(true, false)
-                }
-                val fanR = (cfg.sideFanSizeDp.coerceIn(20f, 64f) * 0.5f) * d
-                val offX = cfg.sideFanOffsetXDp * d
-                val cy = (cfg.sideFanY.coerceIn(0.28f, 0.88f)) * fullH
-                val mode = if (cfg.sideFanArgb && cfg.sideFanMode == "solid") "rainbow_ring" else cfg.sideFanMode
-                val baseCol = Color(cfg.sideFanColor)
-                val br = cfg.sideFanBrightness.coerceIn(0.3f, 1.6f)
-                val glow = cfg.sideFanGlow.coerceIn(0f, 1f)
-                sides.forEach { isLeft ->
-                    val cx = if (isLeft) (fanR + offX).coerceAtLeast(fanR * 0.45f)
-                    else (fullW - fanR - offX).coerceAtMost(fullW - fanR * 0.45f)
-                    when (cfg.sideFanStyle) {
-                        "argb_fan" -> drawCrispFan(Offset(cx, cy), fanR, spinDeg, rgbPhase, baseCol, mode, br, glow, d)
-                        "dual_mini_fans" -> {
-                            val mr = fanR * 0.72f
-                            val gap = mr * 1.30f
-                            drawLine(Color(0xFFD97706), Offset(cx, cy - gap), Offset(cx, cy + gap), strokeWidth = 3.2f * d)
-                            drawCrispFan(Offset(cx, cy - gap), mr, spinDeg, rgbPhase, baseCol, mode, br, glow, d)
-                            drawCrispFan(Offset(cx, cy + gap), mr, -spinDeg * 1.12f, rgbPhase + 140f, baseCol, mode, br, glow, d)
-                        }
-                        "industrial_vent" -> drawIndustrialVent(Offset(cx, cy), fanR * 1.45f, fanR * 4.2f, brighten(baseCol, br), glow, d)
-                        "heatpipe_vent" -> drawHeatpipeRadiator(Offset(cx, cy), fanR * 1.35f, fanR * 4.0f, brighten(baseCol, br), glow, d)
-                        "cyber_vents_fan" -> {
-                            drawIndustrialVent(Offset(cx, cy - fanR * 1.35f), fanR * 1.55f, fanR * 2.1f, brighten(baseCol, br), glow, d)
-                            drawCrispFan(Offset(cx, cy + fanR * 0.95f), fanR * 0.88f, spinDeg, rgbPhase, baseCol, mode, br, glow, d)
-                        }
-                    }
-                }
-            }
-
-            // 3. Full-width unclipped IRL multi-strand & tight spring-coil cables connecting monitors <-> fans <-> keys!
-            if (showCables) {
-                cfg.customCables.forEach { item ->
-                    if (item.enabled) drawCustomCable(item, fullW, fullH, d)
-                }
+                drawLegacyFans(cfg, spinDeg, rgbPhase, fullW, fullH, d)
             }
         }
     }

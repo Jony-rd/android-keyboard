@@ -100,7 +100,9 @@
             "plugStyle": "aviator_gx16",
             "plugAngle": "auto",
             "color": -13058568,
-            "glow": 0.45
+            "glow": 0.45,
+            "startPlugAngle": "down",
+            "endPlugAngle": "up"
           },
           {
             "id": "rc2",
@@ -118,7 +120,9 @@
             "plugStyle": "dc_barrel",
             "plugAngle": "auto",
             "color": -14494738,
-            "glow": 0.4
+            "glow": 0.4,
+            "startPlugAngle": "right",
+            "endPlugAngle": "left"
           },
           {
             "id": "rc3",
@@ -134,7 +138,9 @@
             "plugStyle": "rj45_clip",
             "plugAngle": "auto",
             "color": -13058568,
-            "glow": 0.35
+            "glow": 0.35,
+            "startPlugAngle": "down",
+            "endPlugAngle": "up"
           },
           {
             "id": "rc4",
@@ -150,7 +156,9 @@
             "plugStyle": "hdmi_latch",
             "plugAngle": "auto",
             "color": -14494738,
-            "glow": 0.45
+            "glow": 0.45,
+            "startPlugAngle": "down",
+            "endPlugAngle": "up"
           }
         ]
       }
@@ -249,7 +257,9 @@
             "plugStyle": "usb_c_boot",
             "plugAngle": "auto",
             "color": -1292135,
-            "glow": 0.45
+            "glow": 0.45,
+            "startPlugAngle": "down",
+            "endPlugAngle": "up"
           },
           {
             "id": "tc2",
@@ -267,7 +277,9 @@
             "plugStyle": "usb_c_boot",
             "plugAngle": "auto",
             "color": -16715521,
-            "glow": 0.45
+            "glow": 0.45,
+            "startPlugAngle": "down",
+            "endPlugAngle": "up"
           }
         ]
       }
@@ -364,7 +376,9 @@
             "plugStyle": "molex_4pin",
             "plugAngle": "auto",
             "color": -429290,
-            "glow": 0.4
+            "glow": 0.4,
+            "startPlugAngle": "down",
+            "endPlugAngle": "up"
           },
           {
             "id": "oc2",
@@ -380,7 +394,9 @@
             "plugStyle": "aviator_gx16",
             "plugAngle": "auto",
             "color": -340971,
-            "glow": 0.35
+            "glow": 0.35,
+            "startPlugAngle": "down",
+            "endPlugAngle": "up"
           },
           {
             "id": "oc3",
@@ -396,7 +412,9 @@
             "plugStyle": "molex_4pin",
             "plugAngle": "auto",
             "color": -340971,
-            "glow": 0.4
+            "glow": 0.4,
+            "startPlugAngle": "down",
+            "endPlugAngle": "up"
           }
         ]
       }
@@ -489,7 +507,9 @@
             "plugStyle": "banana_plug",
             "plugAngle": "auto",
             "color": -2525434,
-            "glow": 0.25
+            "glow": 0.25,
+            "startPlugAngle": "down",
+            "endPlugAngle": "up"
           },
           {
             "id": "ac2",
@@ -505,7 +525,9 @@
             "plugStyle": "aux_35mm",
             "plugAngle": "auto",
             "color": -680437,
-            "glow": 0.25
+            "glow": 0.25,
+            "startPlugAngle": "down",
+            "endPlugAngle": "up"
           }
         ]
       }
@@ -599,7 +621,9 @@
             "plugStyle": "rj45_clip",
             "plugAngle": "auto",
             "color": -14498466,
-            "glow": 0.35
+            "glow": 0.35,
+            "startPlugAngle": "down",
+            "endPlugAngle": "up"
           },
           {
             "id": "fc2",
@@ -615,7 +639,9 @@
             "plugStyle": "aviator_gx16",
             "plugAngle": "auto",
             "color": -680437,
-            "glow": 0.35
+            "glow": 0.35,
+            "startPlugAngle": "down",
+            "endPlugAngle": "up"
           }
         ]
       }
@@ -711,7 +737,9 @@
             "plugStyle": "aux_35mm",
             "plugAngle": "auto",
             "color": -429290,
-            "glow": 0.35
+            "glow": 0.35,
+            "startPlugAngle": "down",
+            "endPlugAngle": "up"
           },
           {
             "id": "wc2",
@@ -729,7 +757,9 @@
             "plugStyle": "banana_plug",
             "plugAngle": "auto",
             "color": -14494738,
-            "glow": 0.35
+            "glow": 0.35,
+            "startPlugAngle": "down",
+            "endPlugAngle": "up"
           }
         ]
       }
