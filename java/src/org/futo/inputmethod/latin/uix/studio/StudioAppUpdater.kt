@@ -87,7 +87,7 @@ object StudioAppUpdater {
                     tagName = tag,
                     title = name.ifBlank { tag },
                     notes = notes,
-                    remoteBuildNumber = parseBuildNumber(tag),
+                    remoteBuildNumber = parseBuildNumber(name.ifBlank { tag }),
                     apkUrl = apkUrl,
                     apkName = apkName,
                     apkSizeBytes = apkSize
