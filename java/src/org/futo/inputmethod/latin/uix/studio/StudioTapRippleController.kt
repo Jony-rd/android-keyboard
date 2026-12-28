@@ -74,7 +74,7 @@ object StudioTapRippleController {
         val burst = (190f / dt.toFloat()).coerceIn(0.18f, 0.55f)
         typingEnergy = (typingEnergy * 0.72f + burst).coerceIn(0f, 1.0f)
         lastEnergyMs = nowMs
-        val anyExtra = cfg.activeRowHighlightEnabled || cfg.splitGapBeaconEnabled || cfg.typingEnergyBarEnabled
+        val anyExtra = cfg.activeRowHighlightEnabled || cfg.splitGapBeaconEnabled
         if (!cfg.tapEffectEnabled || cfg.tapEffectStyle == "off") {
             if (anyExtra) view.postInvalidateOnAnimation()
             return
@@ -293,8 +293,8 @@ object StudioTapRippleController {
             }
         }
 
-        // 3. Live Typing Energy / Cadence Bar along top keyboard edge
-        if (cfg.typingEnergyBarEnabled && typingEnergy > 0.01f) {
+        // 3. Removed per user request (thin glow bar above number row permanently disabled)
+        if (false && cfg.typingEnergyBarEnabled && typingEnergy > 0.01f) {
             val idle = (now - lastEnergyMs).coerceAtLeast(0L)
             val decayed = typingEnergy * kotlin.math.exp((-idle / 950.0)).toFloat()
             if (decayed > 0.02f) {

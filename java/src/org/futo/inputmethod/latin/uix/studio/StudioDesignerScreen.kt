@@ -37,6 +37,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -91,6 +92,7 @@ import java.util.UUID
 import kotlin.math.roundToInt
 
 private enum class StudioTab(val label: String) {
+    LiveRig("Live Rig"),
     Presets("Presets"),
     Cyberdeck("3D Split"),
     Spacing("Spacing"),
@@ -111,7 +113,7 @@ fun StudioDesignerScreen(navController: NavHostController = rememberNavControlle
 
     var config by remember { mutableStateOf(StudioConfigStore.get(context)) }
     val mediaVersion by StudioMediaStore.version.collectAsState()
-    var activeTab by remember { mutableStateOf(StudioTab.Presets) }
+    var activeTab by remember { mutableStateOf(StudioTab.LiveRig) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
 
     // Track which key the user is picking a custom photo for (survives activity recreation)
@@ -290,7 +292,7 @@ fun StudioDesignerScreen(navController: NavHostController = rememberNavControlle
     Column(modifier = Modifier.fillMaxSize()) {
         ScreenTitle("Studio Designer", showBack = true, navController = navController)
 
-        if (!collapseMockPreview) {
+        if (!collapseMockPreview && activeTab != StudioTab.LiveRig) {
             // Sticky live spaceship/console top bar preview
             StudioTopBarConsole.PreviewBar(
                 cfg = config,
@@ -366,6 +368,10 @@ fun StudioDesignerScreen(navController: NavHostController = rememberNavControlle
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             when (activeTab) {
+                StudioTab.LiveRig -> StudioLiveRigTab(
+                    config = config,
+                    onUpdate = { update(it) }
+                )
                 StudioTab.Presets -> PresetsTab(
                     current = config,
                     customPresets = customPresets,
@@ -1827,6 +1833,103 @@ private fun PresetsTab(
 ) {
     val cloudCtx = LocalContext.current
     val cloudScope = rememberCoroutineScope()
+    val installedVer = remember { StudioAppUpdater.getInstalledVersionName(cloudCtx) }
+    val installedCode = remember { StudioAppUpdater.getInstalledVersionCode(cloudCtx) }
+    var latestRel by remember { mutableStateOf<StudioReleaseInfo?>(null) }
+    var updateStatus by remember { mutableStateOf<String?>(null) }
+    var updateBusy by remember { mutableStateOf(false) }
+    var downloadProgress by remember { mutableStateOf<Float?>(null) }
+    var downloadedApk by remember { mutableStateOf<java.io.File?>(null) }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.36f),
+        shape = RoundedCornerShape(14.dp)
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("In-App App Updater (No Browser!)", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            Text(
+                "Installed: $installedVer (build #$installedCode). Pulls new Studio Keys APKs straight from your GitHub Releases.",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = {
+                        if (!updateBusy) {
+                            updateBusy = true
+                            downloadProgress = null
+                            updateStatus = "Checking GitHub Releases..."
+                            cloudScope.launch {
+                                val res = StudioAppUpdater.checkLatestRelease()
+                                updateBusy = false
+                                res.onSuccess { rel ->
+                                    latestRel = rel
+                                    updateStatus = if (rel.remoteBuildNumber > installedCode) {
+                                        "Update ready: ${rel.title}!"
+                                    } else {
+                                        "You're up to date (${rel.title})!"
+                                    }
+                                }.onFailure { e ->
+                                    updateStatus = e.message ?: "Update check failed"
+                                }
+                            }
+                        }
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(if (updateBusy && downloadProgress == null) "Checking..." else "Check Update", fontSize = 12.sp)
+                }
+                val rel = latestRel
+                if (rel != null) {
+                    Button(
+                        onClick = {
+                            if (!updateBusy) {
+                                val ready = downloadedApk
+                                if (ready != null && ready.exists()) {
+                                    StudioAppUpdater.installApk(cloudCtx, ready).onFailure { e ->
+                                        updateStatus = e.message
+                                    }
+                                } else {
+                                    updateBusy = true
+                                    downloadProgress = 0f
+                                    updateStatus = "Downloading ${rel.apkName}..."
+                                    cloudScope.launch {
+                                        val dl = StudioAppUpdater.downloadApk(cloudCtx, rel) { prog ->
+                                            downloadProgress = prog
+                                        }
+                                        updateBusy = false
+                                        dl.onSuccess { file ->
+                                            downloadedApk = file
+                                            downloadProgress = 1f
+                                            updateStatus = "Downloaded! Opening installer..."
+                                            StudioAppUpdater.installApk(cloudCtx, file).onFailure { e ->
+                                                updateStatus = e.message
+                                            }
+                                        }.onFailure { e ->
+                                            downloadProgress = null
+                                            updateStatus = "Download failed: ${e.message}"
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(if (downloadedApk != null) "Install Now" else "Download & Install", fontSize = 12.sp)
+                    }
+                }
+            }
+            val prog = downloadProgress
+            if (prog != null) {
+                LinearProgressIndicator(progress = { prog }, modifier = Modifier.fillMaxWidth())
+            }
+            if (updateStatus != null) {
+                Text(updateStatus!!, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+            }
+        }
+    }
+
     var cloudPresets by remember { mutableStateOf(StudioCloudPresets.getCached(cloudCtx)) }
     var cloudStatus by remember { mutableStateOf<String?>(null) }
     var cloudBusy by remember { mutableStateOf(false) }
@@ -3261,11 +3364,7 @@ private fun EffectsTab(config: StudioDesignConfig, onUpdate: (StudioDesignConfig
                 "Pulses a tiny cyberdeck diamond inside the split gap with every keystroke.",
                 config.splitGapBeaconEnabled
             ) { onUpdate(config.copy(splitGapBeaconEnabled = it)) }
-            StudioSwitch(
-                "Live Typing Speed LED Bar",
-                "Thin dynamic light bar along the top edge that expands & glows faster as you type.",
-                config.typingEnergyBarEnabled
-            ) { onUpdate(config.copy(typingEnergyBarEnabled = it)) }
+
         }
     }
 }
