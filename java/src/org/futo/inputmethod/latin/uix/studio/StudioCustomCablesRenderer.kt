@@ -76,10 +76,28 @@ object StudioCustomCablesRenderer {
             "aviator" -> Triple(11.5f * density, 5.5f * density, 0xFF64748B.toInt())
             else -> Triple(8.5f * density, 3.8f * density, 0xFF334155.toInt()) // usb_c
         }
-        val tipX = x - cosA * len * 0.3f
-        val tipY = y - sinA * len * 0.3f
-        val tailX = x + cosA * len * 0.7f
-        val tailY = y + sinA * len * 0.7f
+        // Flush recessed dark socket slot on chassis wall (no exposed pin sticking out!)
+        val sockThick = 3.2f * density
+        val sockHw = hw * 1.24f
+        plugPath.reset()
+        plugPath.moveTo(x - cosA * sockThick + px * sockHw, y - sinA * sockThick + py * sockHw)
+        plugPath.lineTo(x + cosA * 0.8f * density + px * sockHw, y + sinA * 0.8f * density + py * sockHw)
+        plugPath.lineTo(x + cosA * 0.8f * density - px * sockHw, y + sinA * 0.8f * density - py * sockHw)
+        plugPath.lineTo(x - cosA * sockThick - px * sockHw, y - sinA * sockThick - py * sockHw)
+        plugPath.close()
+        paint.pathEffect = null
+        paint.style = Paint.Style.FILL
+        paint.color = 0xFF020408.toInt()
+        canvas.drawPath(plugPath, paint)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 0.9f * density
+        paint.color = 0xAA94A3B8.toInt()
+        canvas.drawPath(plugPath, paint)
+
+        val tipX = x - cosA * 0.4f * density
+        val tipY = y - sinA * 0.4f * density
+        val tailX = x + cosA * len * 0.92f
+        val tailY = y + sinA * len * 0.92f
 
         plugPath.reset()
         plugPath.moveTo(tipX + px * hw, tipY + py * hw)
@@ -273,10 +291,14 @@ object StudioCustomCablesRenderer {
             }
 
             // Connector plug boots at both endpoints
-            val a1 = StudioDeckOverlay.resolvePlugAngleRad(x1, y1, cx, cy, fullW, fullH, item.plugAngle)
-            val a2 = StudioDeckOverlay.resolvePlugAngleRad(x2, y2, cx, cy, fullW, fullH, item.plugAngle)
-            drawPlug(canvas, x1, y1, a1, item.plugStyle, col, density)
-            drawPlug(canvas, x2, y2, a2, item.plugStyle, col, density)
+            val startDir = item.startPlugAngle.ifBlank { item.plugAngle }
+            val endDir = item.endPlugAngle.ifBlank { item.plugAngle }
+            val startPlug = item.startPlugStyle.ifBlank { item.plugStyle }
+            val endPlug = item.endPlugStyle.ifBlank { item.plugStyle }
+            val a1 = StudioDeckOverlay.resolvePlugAngleRad(x1, y1, cx, cy, fullW, fullH, startDir)
+            val a2 = StudioDeckOverlay.resolvePlugAngleRad(x2, y2, cx, cy, fullW, fullH, endDir)
+            drawPlug(canvas, x1, y1, a1, startPlug, col, density)
+            drawPlug(canvas, x2, y2, a2, endPlug, col, density)
         }
     }
 }

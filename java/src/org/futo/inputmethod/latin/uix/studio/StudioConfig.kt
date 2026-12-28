@@ -53,39 +53,65 @@ data class CustomCableItem(
     val coilWidthDp: Float = 11f,
     val thicknessDp: Float = 3.8f,
     val plugStyle: String = "usb_c", // "usb_c", "hdmi", "aviator", "bare"
-    val plugAngle: String = "auto", // "auto", "vertical", "horizontal", "follow"
+    val plugAngle: String = "auto", // legacy shared fallback: "auto", "up", "down", "left", "right", "vertical", "horizontal", "follow"
+    val startPlugAngle: String = "", // independent start direction (blank = use plugAngle / smart auto)
+    val endPlugAngle: String = "",   // independent end direction (blank = use plugAngle / smart auto)
+    val startPlugStyle: String = "", // optional independent start connector style (blank = use plugStyle)
+    val endPlugStyle: String = "",   // optional independent end connector style (blank = use plugStyle)
     val color: Int = 0xFF22D3EE.toInt(),
     val glow: Float = 0.35f
 )
 
 fun defaultCustomCables(): List<CustomCableItem> = listOf(
-    // 1. Left monitor -> top-left fan power lead (dual braided cyan/slate!)
+    // 1. Left monitor bottom (DOWN) -> top-left fan top (UP) (dual braided cyan/slate!)
     CustomCableItem(
         id = "tl", style = "dual_braid",
-        startX = 0.14f, startY = 0.25f, endX = 0.055f, endY = 0.43f,
-        curveX = -18f, curveY = 4f, coilCount = 8, coilWidthDp = 7f,
-        thicknessDp = 3.2f, plugStyle = "usb_c_boot", plugAngle = "auto", color = 0xFF22D3EE.toInt(), glow = 0.42f
+        startX = 0.145f, startY = 0.25f, endX = 0.048f, endY = 0.405f,
+        curveX = -16f, curveY = 4f, coilCount = 8, coilWidthDp = 7f,
+        thicknessDp = 3.2f, plugStyle = "usb_c_boot", plugAngle = "auto",
+        startPlugAngle = "down", endPlugAngle = "up",
+        startPlugStyle = "hdmi_latch", endPlugStyle = "usb_c_boot",
+        color = 0xFF22D3EE.toInt(), glow = 0.42f
     ),
-    // 2. Top-left fan -> left split keyboard power jumper (tight glossy coil!)
+    // 2. Top-left fan bottom (DOWN) -> left split side edge (LEFT, horizontal into keyboard!)
     CustomCableItem(
         id = "fl_kb", style = "tight_coil",
-        startX = 0.055f, startY = 0.49f, endX = 0.115f, endY = 0.56f,
-        curveX = -10f, curveY = 8f, coilCount = 9, coilWidthDp = 5.8f,
-        thicknessDp = 2.8f, plugStyle = "dc_barrel", plugAngle = "auto", color = 0xFF38BDF8.toInt(), glow = 0.36f
+        startX = 0.048f, startY = 0.485f, endX = 0.118f, endY = 0.56f,
+        curveX = -12f, curveY = 10f, coilCount = 8, coilWidthDp = 5.4f,
+        thicknessDp = 2.8f, plugStyle = "dc_barrel", plugAngle = "auto",
+        startPlugAngle = "down", endPlugAngle = "left",
+        startPlugStyle = "dc_barrel", endPlugStyle = "aviator_gx16",
+        color = 0xFF38BDF8.toInt(), glow = 0.36f
     ),
-    // 3. Center monitor -> split gap triple-loom data harness!
+    // 3. Center monitor bottom (DOWN) -> left split inner wall (RIGHT)
     CustomCableItem(
         id = "tc", style = "triple_loom",
-        startX = 0.48f, startY = 0.25f, endX = 0.50f, endY = 0.44f,
-        curveX = 10f, curveY = 4f, coilCount = 7, coilWidthDp = 7f,
-        thicknessDp = 3.0f, plugStyle = "rj45_clip", plugAngle = "auto", color = 0xFFF97316.toInt(), glow = 0.34f
+        startX = 0.48f, startY = 0.25f, endX = 0.445f, endY = 0.45f,
+        curveX = 12f, curveY = 8f, coilCount = 7, coilWidthDp = 7f,
+        thicknessDp = 3.0f, plugStyle = "rj45_clip", plugAngle = "auto",
+        startPlugAngle = "down", endPlugAngle = "right",
+        startPlugStyle = "rj45_clip", endPlugStyle = "rj45_clip",
+        color = 0xFFF97316.toInt(), glow = 0.34f
     ),
-    // 4. Right monitor -> top-right fan power lead (dual braided amber!)
+    // 4. Right monitor bottom (DOWN) -> top-right fan top (UP) (dual braided amber!)
     CustomCableItem(
         id = "tr", style = "dual_braid",
-        startX = 0.86f, startY = 0.25f, endX = 0.945f, endY = 0.43f,
-        curveX = 18f, curveY = 4f, coilCount = 8, coilWidthDp = 7f,
-        thicknessDp = 3.2f, plugStyle = "hdmi_latch", plugAngle = "auto", color = 0xFFF97316.toInt(), glow = 0.42f
+        startX = 0.855f, startY = 0.25f, endX = 0.952f, endY = 0.405f,
+        curveX = 16f, curveY = 4f, coilCount = 8, coilWidthDp = 7f,
+        thicknessDp = 3.2f, plugStyle = "hdmi_latch", plugAngle = "auto",
+        startPlugAngle = "down", endPlugAngle = "up",
+        startPlugStyle = "hdmi_latch", endPlugStyle = "usb_c_boot",
+        color = 0xFFF97316.toInt(), glow = 0.42f
+    ),
+    // 5. Top-right fan bottom (DOWN) -> right split side edge (RIGHT, horizontal into keyboard!)
+    CustomCableItem(
+        id = "fr_kb", style = "tight_coil",
+        startX = 0.952f, startY = 0.485f, endX = 0.882f, endY = 0.56f,
+        curveX = 12f, curveY = 10f, coilCount = 8, coilWidthDp = 5.4f,
+        thicknessDp = 2.8f, plugStyle = "dc_barrel", plugAngle = "auto",
+        startPlugAngle = "down", endPlugAngle = "right",
+        startPlugStyle = "dc_barrel", endPlugStyle = "aviator_gx16",
+        color = 0xFFF97316.toInt(), glow = 0.36f
     )
 )
 
@@ -1175,9 +1201,9 @@ object StudioPresets {
                 ),
                 customCablesEnabled = true, customCablesOverlayMode = true,
                 customCables = listOf(
-                    CustomCableItem(id = "rc1", style = "quad_ribbon", startX = 0.16f, startY = 0.25f, endX = 0.06f, endY = 0.41f, curveX = -14f, curveY = 4f, thicknessDp = 3.2f, plugStyle = "molex_4pin", color = 0xFF38BDF8.toInt(), glow = 0.35f),
-                    CustomCableItem(id = "rc2", style = "triple_loom", startX = 0.49f, startY = 0.25f, endX = 0.50f, endY = 0.45f, curveX = 8f, curveY = 2f, thicknessDp = 2.8f, plugStyle = "rj45_clip", color = 0xFF22C55E.toInt(), glow = 0.4f),
-                    CustomCableItem(id = "rc3", style = "dual_coil", startX = 0.84f, startY = 0.25f, endX = 0.94f, endY = 0.41f, curveX = 14f, curveY = 4f, coilCount = 9, coilWidthDp = 5.5f, thicknessDp = 2.6f, plugStyle = "aviator_gx16", color = 0xFF38BDF8.toInt(), glow = 0.4f)
+                    CustomCableItem(id = "rc1", style = "quad_ribbon", startX = 0.16f, startY = 0.25f, endX = 0.052f, endY = 0.405f, curveX = -14f, curveY = 4f, thicknessDp = 3.2f, plugStyle = "molex_4pin", startPlugAngle = "down", endPlugAngle = "up", color = 0xFF38BDF8.toInt(), glow = 0.35f),
+                    CustomCableItem(id = "rc2", style = "triple_loom", startX = 0.49f, startY = 0.25f, endX = 0.445f, endY = 0.45f, curveX = 12f, curveY = 6f, thicknessDp = 2.8f, plugStyle = "rj45_clip", startPlugAngle = "down", endPlugAngle = "right", color = 0xFF22C55E.toInt(), glow = 0.4f),
+                    CustomCableItem(id = "rc3", style = "dual_coil", startX = 0.84f, startY = 0.25f, endX = 0.948f, endY = 0.405f, curveX = 14f, curveY = 4f, coilCount = 9, coilWidthDp = 5.5f, thicknessDp = 2.6f, plugStyle = "aviator_gx16", startPlugAngle = "down", endPlugAngle = "up", color = 0xFF38BDF8.toInt(), glow = 0.4f)
                 ),
                 typingEnergyBarEnabled = false,
                 topBarLedPips = false,
