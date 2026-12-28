@@ -46,6 +46,8 @@ import org.futo.inputmethod.latin.uix.studio.StudioMediaStore;
 import org.futo.inputmethod.latin.uix.studio.StudioSplitDividerRenderer;
 import org.futo.inputmethod.latin.uix.studio.StudioBridgeCableRenderer;
 import org.futo.inputmethod.latin.uix.studio.StudioCustomCablesRenderer;
+import org.futo.inputmethod.latin.uix.studio.StudioLiveMetrics;
+import org.futo.inputmethod.latin.uix.studio.StudioNixieRowRenderer;
 import org.futo.inputmethod.latin.uix.studio.StudioSplitShellRenderer;
 import org.futo.inputmethod.latin.uix.studio.StudioTapRippleController;
 import org.futo.inputmethod.latin.uix.theme.KeyOutline;
@@ -328,6 +330,7 @@ public class KeyboardView extends View {
         final boolean drawAllKeys = mInvalidateAllKeys || mInvalidatedKeys.isEmpty();
         final boolean isHardwareAccelerated = canvas.isHardwareAccelerated();
         mFrameStudioCfg = StudioConfigStore.get(getContext());
+        StudioLiveMetrics.updateFromKeyboard(keyboard, getPaddingLeft(), getPaddingTop(), getWidth(), getHeight());
         StudioSplitShellRenderer.drawUnderKeys(canvas, keyboard, getPaddingLeft(), getPaddingTop(), getContext(), this);
         if (StudioBridgeCableRenderer.isBehindKeys(getContext())) {
             StudioBridgeCableRenderer.draw(canvas, keyboard, getPaddingLeft(), getPaddingTop(), getContext(), this);
@@ -368,6 +371,7 @@ public class KeyboardView extends View {
 
         StudioSplitShellRenderer.drawSpacebarSeamIfEnabled(canvas, keyboard, getPaddingLeft(), getPaddingTop(), getContext());
         StudioSplitDividerRenderer.draw(canvas, keyboard, getPaddingLeft(), getPaddingTop(), getContext());
+        StudioNixieRowRenderer.draw(canvas, keyboard, getPaddingLeft(), getPaddingTop(), getContext(), this);
         if (!StudioBridgeCableRenderer.isBehindKeys(getContext())) {
             StudioBridgeCableRenderer.draw(canvas, keyboard, getPaddingLeft(), getPaddingTop(), getContext(), this);
         }

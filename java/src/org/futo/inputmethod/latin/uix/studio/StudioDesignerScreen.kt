@@ -92,15 +92,13 @@ import java.util.UUID
 import kotlin.math.roundToInt
 
 private enum class StudioTab(val label: String) {
-    LiveRig("Live Rig"),
+    Workspace("Workspace"),
     Presets("Presets"),
-    Cyberdeck("3D Split"),
     Spacing("Spacing"),
     Glass("Keycaps"),
     Effects("Effects"),
     Arrows("Arrows"),
     Divider("Divider"),
-    TopBar("Displays"),
     Photos("Photos"),
     Coding("Coding"),
     Sounds("Sounds")
@@ -113,7 +111,7 @@ fun StudioDesignerScreen(navController: NavHostController = rememberNavControlle
 
     var config by remember { mutableStateOf(StudioConfigStore.get(context)) }
     val mediaVersion by StudioMediaStore.version.collectAsState()
-    var activeTab by remember { mutableStateOf(StudioTab.LiveRig) }
+    var activeTab by remember { mutableStateOf(StudioTab.Workspace) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
 
     // Track which key the user is picking a custom photo for (survives activity recreation)
@@ -292,7 +290,7 @@ fun StudioDesignerScreen(navController: NavHostController = rememberNavControlle
     Column(modifier = Modifier.fillMaxSize()) {
         ScreenTitle("Studio Designer", showBack = true, navController = navController)
 
-        if (!collapseMockPreview && activeTab != StudioTab.LiveRig) {
+        if (!collapseMockPreview && activeTab != StudioTab.Workspace) {
             // Sticky live spaceship/console top bar preview
             StudioTopBarConsole.PreviewBar(
                 cfg = config,
@@ -358,6 +356,24 @@ fun StudioDesignerScreen(navController: NavHostController = rememberNavControlle
             }
         }
 
+        if (activeTab == StudioTab.Workspace) {
+            StudioWorkspaceScreen(
+                config = config,
+                mediaVersion = mediaVersion,
+                onUpdate = ::update,
+                onPickCablePhoto = { cablePhotoPicker.launch(arrayOf("image/*")) },
+                onRemoveCablePhoto = {
+                    StudioMediaStore.removeCablePhoto(context)
+                    statusMessage = "Removed custom cable graphic"
+                },
+                onPickTrackpadPhoto = { trackpadPhotoPicker.launch(arrayOf("image/*")) },
+                onRemoveTrackpadPhoto = {
+                    StudioMediaStore.removeTrackpadPhoto(context)
+                    statusMessage = "Removed custom trackpad graphic"
+                },
+                modifier = Modifier.weight(1f).fillMaxWidth()
+            )
+        } else {
         // Scrollable controls for active tab
         Column(
             modifier = Modifier
@@ -368,10 +384,7 @@ fun StudioDesignerScreen(navController: NavHostController = rememberNavControlle
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             when (activeTab) {
-                StudioTab.LiveRig -> StudioLiveRigTab(
-                    config = config,
-                    onUpdate = { update(it) }
-                )
+                StudioTab.Workspace -> Unit
                 StudioTab.Presets -> PresetsTab(
                     current = config,
                     customPresets = customPresets,
@@ -396,21 +409,7 @@ fun StudioDesignerScreen(navController: NavHostController = rememberNavControlle
                     }
                 )
 
-                StudioTab.Cyberdeck -> CyberdeckTab(
-                    config = config,
-                    mediaVersion = mediaVersion,
-                    onUpdate = ::update,
-                    onPickCablePhoto = { cablePhotoPicker.launch(arrayOf("image/*")) },
-                    onRemoveCablePhoto = {
-                        StudioMediaStore.removeCablePhoto(context)
-                        statusMessage = "Removed custom cable graphic"
-                    },
-                    onPickTrackpadPhoto = { trackpadPhotoPicker.launch(arrayOf("image/*")) },
-                    onRemoveTrackpadPhoto = {
-                        StudioMediaStore.removeTrackpadPhoto(context)
-                        statusMessage = "Removed custom trackpad graphic"
-                    }
-                )
+
 
                 StudioTab.Spacing -> SpacingTab(
                     config = config,
@@ -494,7 +493,7 @@ fun StudioDesignerScreen(navController: NavHostController = rememberNavControlle
 
                 StudioTab.Coding -> CodingTab(config, ::update)
 
-                StudioTab.TopBar -> TopBarTab(config, ::update)
+
 
                 StudioTab.Sounds -> SoundsTab(
                     config = config,
@@ -537,6 +536,7 @@ fun StudioDesignerScreen(navController: NavHostController = rememberNavControlle
                     .fillMaxWidth()
                     .padding(bottom = 12.dp)
             )
+        }
         }
 
         // Pinned real keyboard test dock so your actual phone keyboard stays open while editing sliders!
@@ -3629,4 +3629,33 @@ private fun ColorSwatchRow(title: String, selectedColor: Int, onPick: (Int) -> U
             }
         }
     }
+}
+
+@Composable
+internal fun StudioTopBarDockHost(
+    config: StudioDesignConfig,
+    onUpdate: (StudioDesignConfig) -> Unit
+) {
+    TopBarTab(config = config, onUpdate = onUpdate)
+}
+
+@Composable
+internal fun StudioCyberdeckDockHost(
+    config: StudioDesignConfig,
+    mediaVersion: Int,
+    onUpdate: (StudioDesignConfig) -> Unit,
+    onPickCablePhoto: () -> Unit,
+    onRemoveCablePhoto: () -> Unit,
+    onPickTrackpadPhoto: () -> Unit,
+    onRemoveTrackpadPhoto: () -> Unit
+) {
+    CyberdeckTab(
+        config = config,
+        mediaVersion = mediaVersion,
+        onUpdate = onUpdate,
+        onPickCablePhoto = onPickCablePhoto,
+        onRemoveCablePhoto = onRemoveCablePhoto,
+        onPickTrackpadPhoto = onPickTrackpadPhoto,
+        onRemoveTrackpadPhoto = onRemoveTrackpadPhoto
+    )
 }

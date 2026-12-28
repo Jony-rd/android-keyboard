@@ -1387,7 +1387,9 @@ class UixManager(private val latinIME: LatinIME) {
             TutorialArrow()
 
             KeyboardWindowSelector { gap ->
-                Box(modifier = Modifier.fillMaxWidth().graphicsLayer { clip = false }) {
+                Box(modifier = Modifier.fillMaxWidth().graphicsLayer { clip = false }.onSizeChanged {
+                    org.futo.inputmethod.latin.uix.studio.StudioLiveMetrics.updateOverlayBounds(it.width, it.height)
+                }) {
                 Column {
                     Box(Modifier.onGloballyPositioned { floatingPreeditPosition.value = it })
                     // TODO: Refactor how we handle expandable suggestions here to not be a mess
@@ -1447,6 +1449,10 @@ class UixManager(private val latinIME: LatinIME) {
                                     } else {
                                         latinIME.size.value!!.height
                                     }
+                                }
+                                if (it.height > 0) {
+                                    val ovH = org.futo.inputmethod.latin.uix.studio.StudioLiveMetrics.overlayH
+                                    org.futo.inputmethod.latin.uix.studio.StudioLiveMetrics.updateKeyboardBounds((ovH - it.height).coerceAtLeast(0), it.height)
                                 }
                             }
                             .absoluteOffset { IntOffset(0, keyboardViewOffset.intValue) },

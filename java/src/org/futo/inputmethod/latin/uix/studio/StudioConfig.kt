@@ -27,7 +27,8 @@ data class SideModuleItem(
     val color: Int = 0xFFF97316.toInt(),
     val brightness: Float = 1.0f,
     val speed: Float = 0.9f,
-    val glow: Float = 0.72f
+    val glow: Float = 0.72f,
+    val locked: Boolean = false
 )
 
 fun defaultSideModules(): List<SideModuleItem> = listOf(
@@ -59,7 +60,8 @@ data class CustomCableItem(
     val startPlugStyle: String = "", // optional independent start connector style (blank = use plugStyle)
     val endPlugStyle: String = "",   // optional independent end connector style (blank = use plugStyle)
     val color: Int = 0xFF22D3EE.toInt(),
-    val glow: Float = 0.35f
+    val glow: Float = 0.35f,
+    val locked: Boolean = false
 )
 
 fun defaultCustomCables(): List<CustomCableItem> = listOf(
@@ -397,6 +399,22 @@ data class StudioDesignConfig(
     val trackpadOffsetYDp: Float = 0.0f,
     val trackpadWidthDp: Float = 22.0f,
 
+    // Nixie Tube Number Row (6 realistic glass tube styles above 1..0!)
+    val nixieEnabled: Boolean = true,
+    val nixieStyle: String = "walnut_in14", // walnut_in14, brushed_brass, dark_cyber, vintage_bakelite, neon_ice, naked_socket
+    val nixieColor: Int = 0xFFFF6A00.toInt(),
+    val nixieShowBase: Boolean = true,
+    val nixieScale: Float = 1.0f,
+    val nixieOffsetYDp: Float = 0.0f,
+    val nixieSpacingScale: Float = 1.0f,
+    val nixieBrightness: Float = 1.05f,
+    val nixieGlow: Float = 0.85f,
+    val nixieBaseSpill: Float = 0.82f,
+
+    // Speed-reactive hardware lighting (Amp Jewel Lamps, Warm VU Meters, Vacuum Tubes & Nixie Row!)
+    val lightsReactToTyping: Boolean = true,
+    val lightsReactiveStrength: Float = 0.85f,
+
     // Small unique tactile typing feedback features
     val activeRowHighlightEnabled: Boolean = true,
     val splitGapBeaconEnabled: Boolean = true,
@@ -500,6 +518,13 @@ data class StudioDesignConfig(
         popupScale = popupScale.coerceIn(0.8f, 1.7f),
         popupRiseDp = popupRiseDp.coerceIn(0f, 28f),
         popupBgOpacity = popupBgOpacity.coerceIn(0.35f, 1.0f),
+        nixieScale = nixieScale.coerceIn(0.65f, 1.55f),
+        nixieOffsetYDp = nixieOffsetYDp.coerceIn(-20f, 20f),
+        nixieSpacingScale = nixieSpacingScale.coerceIn(0.80f, 1.20f),
+        nixieBrightness = nixieBrightness.coerceIn(0.4f, 1.6f),
+        nixieGlow = nixieGlow.coerceIn(0f, 1f),
+        nixieBaseSpill = nixieBaseSpill.coerceIn(0f, 1f),
+        lightsReactiveStrength = lightsReactiveStrength.coerceIn(0f, 1.2f),
         soundVolume = soundVolume.coerceIn(0f, 1.0f)
     )
 

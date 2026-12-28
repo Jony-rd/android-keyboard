@@ -3,6 +3,7 @@ package org.futo.inputmethod.latin.uix.studio
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -733,12 +734,13 @@ object StudioDeckOverlay {
     }
 
     /** Classic guitar-amp pilot jewel lamp: serrated chrome bezel + clear faceted glass dome + warm glowing filament core! */
-    private fun DrawScope.drawAmpJewelLamp(center: Offset, r: Float, col: Color, brightness: Float, glow: Float, d: Float) {
-        val lit = brighten(col, brightness)
+    private fun DrawScope.drawAmpJewelLamp(center: Offset, r: Float, col: Color, brightness: Float, glow: Float, d: Float, react: Float = 0f) {
+        val lit = brighten(col, (brightness + react * 0.55f).coerceAtMost(2.0f))
+        val rGlow = (glow + react * 0.45f).coerceAtMost(1.25f)
         val core = lighten(lit, 0.72f)
         // Soft warm ambient halo spilling onto surrounding keyboard chassis (zero per-frame gradient alloc!)
-        if (glow > 0.03f) {
-            val ga = (0.34f * glow * brightness).coerceAtMost(0.55f)
+        if (rGlow > 0.03f) {
+            val ga = (0.34f * rGlow * (brightness + react * 0.4f)).coerceAtMost(0.72f)
             drawCircle(lit.copy(alpha = ga * 0.28f), radius = r * 2.05f, center = center)
             drawCircle(lit.copy(alpha = ga * 0.54f), radius = r * 1.48f, center = center)
         }
@@ -776,10 +778,10 @@ object StudioDeckOverlay {
     }
 
     /** Vintage hi-fi warm backlit VU meter dial with curved scale, red peak zone & angled needle! */
-    private fun DrawScope.drawVuMeter(center: Offset, w: Float, h: Float, col: Color, brightness: Float, glow: Float, d: Float) {
+    private fun DrawScope.drawVuMeter(center: Offset, w: Float, h: Float, col: Color, brightness: Float, glow: Float, d: Float, react: Float = 0f) {
         val left = center.x - w * 0.5f
         val top = center.y - h * 0.5f
-        val warm = brighten(col, brightness)
+        val warm = brighten(col, (brightness + react * 0.35f).coerceAtMost(1.9f))
         if (glow > 0.03f) {
             drawRoundRect(warm.copy(alpha = (0.28f * glow).coerceAtMost(0.42f)), Offset(left - 3f * d, top - 3f * d), Size(w + 6f * d, h + 6f * d), CornerRadius(5f * d))
         }
@@ -802,7 +804,7 @@ object StudioDeckOverlay {
         val pivX = center.x
         val pivY = top + h - winPad * 1.1f
         val needleLen = winH * 0.82f
-        val needleAng = (-PI / 2.0 + 0.32).toFloat()
+        val needleAng = (-PI / 2.0 - 0.52 + (react * 1.12f).coerceIn(0f, 1.18f)).toFloat()
         drawLine(Color(0xFF0F172A), Offset(pivX, pivY), Offset(pivX + cos(needleAng) * needleLen, pivY + sin(needleAng) * needleLen), strokeWidth = 1.35f * d, cap = StrokeCap.Round)
         drawCircle(Color(0xFF1E293B), radius = 2.0f * d, center = Offset(pivX, pivY))
         // Top glass glare reflection streak
@@ -810,15 +812,15 @@ object StudioDeckOverlay {
     }
 
     /** Clear glass amplifier vacuum tube with glowing warm tungsten filament inside! */
-    private fun DrawScope.drawVacuumTube(center: Offset, w: Float, h: Float, col: Color, brightness: Float, glow: Float, d: Float) {
-        val lit = brighten(col, brightness)
+    private fun DrawScope.drawVacuumTube(center: Offset, w: Float, h: Float, col: Color, brightness: Float, glow: Float, d: Float, react: Float = 0f) {
+        val lit = brighten(col, (brightness + react * 0.55f).coerceAtMost(2.0f))
         val core = lighten(lit, 0.72f)
         val left = center.x - w * 0.5f
         val top = center.y - h * 0.5f
         val baseH = h * 0.28f
         val glassH = h - baseH
         if (glow > 0.03f) {
-            drawCircle(lit.copy(alpha = (0.34f * glow * brightness).coerceAtMost(0.50f)), radius = h * 0.62f, center = Offset(center.x, top + glassH * 0.52f))
+            drawCircle(lit.copy(alpha = (0.34f * (glow + react * 0.45f) * (brightness + react * 0.4f)).coerceAtMost(0.72f)), radius = h * (0.62f + react * 0.14f), center = Offset(center.x, top + glassH * 0.52f))
         }
         // Clear glass envelope dome
         drawRoundRect(Color(0xFFCBD5E1).copy(alpha = 0.20f), Offset(left + 1.5f * d, top), Size(w - 3f * d, glassH + 3f * d), CornerRadius((w - 3f * d) * 0.5f))
@@ -852,6 +854,9 @@ object StudioDeckOverlay {
         val anyModuleSpins = showModules && cfg.sideModules.any { it.enabled && it.speed > 0.02f && (it.style == "fan" || it.style == "dual_fan") }
         val legacySpins = showLegacyFan && cfg.sideFanSpeed > 0.02f && (cfg.sideFanStyle == "argb_fan" || cfg.sideFanStyle == "dual_mini_fans" || cfg.sideFanStyle == "cyber_vents_fan")
         val needsAnim = anyModuleSpins || legacySpins || (showLegacyFan && cfg.sideFanMode != "solid")
+        val hasReactiveLights = showModules && cfg.lightsReactToTyping && cfg.sideModules.any {
+            it.enabled && (it.style == "amp_lamp" || it.style == "vu_meter" || it.style == "vacuum_tube")
+        }
 
         Box(modifier = modifier.graphicsLayer { clip = false }) {
             // LAYER 1: Static hardware + cables + plugs — ZERO animation reads, GPU-cached during typing!
@@ -866,6 +871,8 @@ object StudioDeckOverlay {
                         if (!mod.enabled) return@forEach
                         val isFan = mod.style == "fan" || mod.style == "dual_fan"
                         if (isFan && mod.speed > 0.02f) return@forEach // drawn in spinning layer below
+                        val isLight = mod.style == "amp_lamp" || mod.style == "vu_meter" || mod.style == "vacuum_tube"
+                        if (isLight && hasReactiveLights) return@forEach // drawn in lightweight reactive layer below
                         val cx = mod.x.coerceIn(0.01f, 0.99f) * fullW
                         val cy = mod.y.coerceIn(0.04f, 0.96f) * fullH
                         val r = (mod.sizeDp.coerceIn(16f, 56f) * 0.5f) * d
@@ -903,6 +910,11 @@ object StudioDeckOverlay {
                         if (item.enabled) drawCustomCable(item, fullW, fullH, d)
                     }
                 }
+            }
+
+            // LAYER 1b: Speed-reactive Amp Jewel Lights, Warm VU Meters & Vacuum Tubes (0 frames when idle!)
+            if (hasReactiveLights) {
+                ReactiveLightsLayer(cfg = cfg, modifier = Modifier.matchParentSize())
             }
 
             // LAYER 2: Lightweight spinning fans only (~20fps via delay, NEVER hijacks 120Hz choreographer!)
@@ -1010,6 +1022,32 @@ object StudioDeckOverlay {
 
             if (showLegacyFan) {
                 drawLegacyFans(cfg, spinDeg, rgbPhase, fullW, fullH, d)
+            }
+        }
+    }
+
+    @Composable
+    private fun ReactiveLightsLayer(cfg: StudioDesignConfig, modifier: Modifier = Modifier) {
+        val energy by StudioReactiveBus.energy.collectAsState()
+        val react = (energy * cfg.lightsReactiveStrength.coerceIn(0f, 1.2f)).coerceIn(0f, 1.2f)
+        Canvas(modifier = modifier.graphicsLayer { clip = false }) {
+            val d = 1.dp.toPx()
+            val fullW = size.width
+            val fullH = size.height
+            if (fullW < 20f || fullH < 20f) return@Canvas
+            cfg.sideModules.forEach { mod ->
+                if (!mod.enabled) return@forEach
+                val cx = mod.x.coerceIn(0.01f, 0.99f) * fullW
+                val cy = mod.y.coerceIn(0.04f, 0.96f) * fullH
+                val r = (mod.sizeDp.coerceIn(16f, 56f) * 0.5f) * d
+                val mCol = Color(mod.color)
+                val br = mod.brightness.coerceIn(0.3f, 1.6f)
+                val gl = mod.glow.coerceIn(0f, 1f)
+                when (mod.style) {
+                    "amp_lamp" -> drawAmpJewelLamp(Offset(cx, cy), r * 0.92f, mCol, br, gl, d, react)
+                    "vu_meter" -> drawVuMeter(Offset(cx, cy), r * 2.5f, r * 1.55f, mCol, br, gl, d, react)
+                    "vacuum_tube" -> drawVacuumTube(Offset(cx, cy), r * 1.35f, r * 2.45f, mCol, br, gl, d, react)
+                }
             }
         }
     }

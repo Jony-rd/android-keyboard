@@ -51,7 +51,27 @@ object StudioTapRippleController {
     @Volatile private var lastTapAccent = 0xFF1F6E73.toInt()
     @Volatile private var typingEnergy = 0f
     @Volatile private var lastEnergyMs = 0L
+    @Volatile private var lastDigitTapped = -1
+    @Volatile private var lastDigitTapMs = 0L
     private var lastKeyTapMs = 0L
+
+    @JvmStatic
+    fun getTypingEnergy(): Float {
+        if (typingEnergy <= 0.01f) return 0f
+        val idle = (SystemClock.uptimeMillis() - lastEnergyMs).coerceAtLeast(0L)
+        val decayed = typingEnergy * kotlin.math.exp((-idle / 900.0)).toFloat()
+        if (decayed <= 0.015f) {
+            typingEnergy = 0f
+            return 0f
+        }
+        return decayed.coerceIn(0f, 1f)
+    }
+
+    @JvmStatic
+    fun getLastDigitTapped(): Int = lastDigitTapped
+
+    @JvmStatic
+    fun getLastDigitTapMs(): Long = lastDigitTapMs
 
     private fun withAlpha(color: Int, alpha: Float): Int {
         val a = (alpha.coerceIn(0f, 1f) * 255f).toInt().coerceIn(0, 255)
@@ -74,6 +94,14 @@ object StudioTapRippleController {
         val burst = (190f / dt.toFloat()).coerceIn(0.18f, 0.55f)
         typingEnergy = (typingEnergy * 0.72f + burst).coerceIn(0f, 1.0f)
         lastEnergyMs = nowMs
+        val lbl = key.label
+        if (lbl.length == 1 && lbl[0] in '0'..'9') {
+            lastDigitTapped = lbl[0] - '0'
+            lastDigitTapMs = nowMs
+        }
+        if (cfg.lightsReactToTyping) {
+            StudioReactiveBus.pushEnergy(typingEnergy)
+        }
         val anyExtra = cfg.activeRowHighlightEnabled || cfg.splitGapBeaconEnabled
         if (!cfg.tapEffectEnabled || cfg.tapEffectStyle == "off") {
             if (anyExtra) view.postInvalidateOnAnimation()
@@ -314,6 +342,11 @@ object StudioTapRippleController {
             }
         }
 
+        if (cfg.lightsReactToTyping && typingEnergy > 0.01f) {
+            val e = getTypingEnergy()
+            StudioReactiveBus.pushEnergy(e)
+            if (e > 0.02f) keepAnimating = true
+        }
         if (keepAnimating) {
             view.postInvalidateOnAnimation()
         }
