@@ -24,12 +24,14 @@ data class StudioReleaseInfo(
 )
 
 /**
- * Self-contained in-app APK updater backed by public GitHub Releases.
- * No tokens embedded in the APK, no browser required, no zip extraction!
+ * In-app APK updater backed by raw CDN metadata + direct GitHub Release APK download.
+ * Avoids api.github.com's 60/hr anonymous mobile-IP 403 rate limit!
  */
 object StudioAppUpdater {
-    private const val RELEASES_API =
-        "https://api.github.com/repos/Jony-rd/android-keyboard/releases/latest"
+    private const val META_URL =
+        "https://raw.githubusercontent.com/Jony-rd/android-keyboard/studio-typing/presets/latest_release.json"
+    private const val DIRECT_APK_URL =
+        "https://github.com/Jony-rd/android-keyboard/releases/download/latest/android-keyboard-unstable-release.apk"
 
     fun getInstalledVersionName(context: Context): String = runCatching {
         context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "unknown"
@@ -51,46 +53,58 @@ object StudioAppUpdater {
     }
 
     suspend fun checkLatestRelease(): Result<StudioReleaseInfo> = withContext(Dispatchers.IO) {
-        runCatching {
-            val conn = (URL(RELEASES_API).openConnection() as HttpURLConnection).apply {
+        // 1. Primary: raw.githubusercontent.com JSON (fast CDN, zero 403 rate limits on mobile data!)
+        val metaRes = runCatching {
+            val conn = (URL(META_URL).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = 9000
                 readTimeout = 10000
-                setRequestProperty("Accept", "application/vnd.github+json")
+                setRequestProperty("Cache-Control", "no-cache")
                 setRequestProperty("User-Agent", "StudioKeys-Updater")
             }
             try {
-                val code = conn.responseCode
-                if (code == 404) error("No published release yet — run one APK build first!")
-                if (code !in 200..299) error("GitHub returned HTTP $code")
+                if (conn.responseCode !in 200..299) error("HTTP ${conn.responseCode}")
                 val body = conn.inputStream.bufferedReader().use { it.readText() }
                 val json = JSONObject(body)
-                val tag = json.optString("tag_name", "")
-                val name = json.optString("name", tag)
-                val notes = json.optString("body", "")
-                val assets = json.optJSONArray("assets") ?: error("Release has no APK attached")
-                var apkUrl = ""
-                var apkName = ""
-                var apkSize = 0L
-                for (i in 0 until assets.length()) {
-                    val a = assets.getJSONObject(i)
-                    val an = a.optString("name", "")
-                    if (an.endsWith(".apk", ignoreCase = true)) {
-                        apkUrl = a.optString("browser_download_url", "")
-                        apkName = an
-                        apkSize = a.optLong("size", 0L)
-                        break
-                    }
-                }
-                if (apkUrl.isBlank()) error("Release has no .apk asset attached")
+                val apkUrl = json.optString("apkUrl", DIRECT_APK_URL).ifBlank { DIRECT_APK_URL }
+                val apkName = json.optString("apkName", "android-keyboard-unstable-release.apk")
+                val buildNum = json.optInt("buildNumber", 0)
+                val title = json.optString("title", if (buildNum > 0) "Build #$buildNum" else "Latest")
                 StudioReleaseInfo(
-                    tagName = tag,
-                    title = name.ifBlank { tag },
-                    notes = notes,
-                    remoteBuildNumber = parseBuildNumber(name.ifBlank { tag }),
+                    tagName = "latest",
+                    title = title,
+                    notes = "",
+                    remoteBuildNumber = buildNum,
                     apkUrl = apkUrl,
                     apkName = apkName,
-                    apkSizeBytes = apkSize
+                    apkSizeBytes = json.optLong("apkSizeBytes", 0L)
+                )
+            } finally {
+                conn.disconnect()
+            }
+        }
+        if (metaRes.isSuccess) return@withContext metaRes
+
+        // 2. Fallback: verify direct rolling release APK URL directly (also avoids api.github.com 403!)
+        runCatching {
+            val conn = (URL(DIRECT_APK_URL).openConnection() as HttpURLConnection).apply {
+                requestMethod = "HEAD"
+                instanceFollowRedirects = true
+                connectTimeout = 9000
+                readTimeout = 10000
+                setRequestProperty("User-Agent", "StudioKeys-Updater")
+            }
+            try {
+                if (conn.responseCode !in 200..399) error("HTTP ${conn.responseCode}")
+                val size = conn.contentLengthLong.coerceAtLeast(0L)
+                StudioReleaseInfo(
+                    tagName = "latest",
+                    title = "Latest Release",
+                    notes = "",
+                    remoteBuildNumber = Int.MAX_VALUE,
+                    apkUrl = DIRECT_APK_URL,
+                    apkName = "android-keyboard-unstable-release.apk",
+                    apkSizeBytes = size
                 )
             } finally {
                 conn.disconnect()
