@@ -68,6 +68,9 @@ object StudioDeckOverlay {
     )
 
     val sideModuleOptions: List<Pair<String, String>> = listOf(
+        "amp_lamp" to "Amp Jewel Light",
+        "vu_meter" to "Warm VU Meter",
+        "vacuum_tube" to "Vacuum Tube",
         "fan" to "Cooling Fan",
         "dual_fan" to "Dual Fans",
         "vent" to "Exhaust Vent",
@@ -729,6 +732,113 @@ object StudioDeckOverlay {
         }
     }
 
+    /** Classic guitar-amp pilot jewel lamp: serrated chrome bezel + clear faceted glass dome + warm glowing filament core! */
+    private fun DrawScope.drawAmpJewelLamp(center: Offset, r: Float, col: Color, brightness: Float, glow: Float, d: Float) {
+        val lit = brighten(col, brightness)
+        val core = lighten(lit, 0.72f)
+        // Soft warm ambient halo spilling onto surrounding keyboard chassis (zero per-frame gradient alloc!)
+        if (glow > 0.03f) {
+            val ga = (0.34f * glow * brightness).coerceAtMost(0.55f)
+            drawCircle(lit.copy(alpha = ga * 0.28f), radius = r * 2.05f, center = center)
+            drawCircle(lit.copy(alpha = ga * 0.54f), radius = r * 1.48f, center = center)
+        }
+        // Dark recessed chassis mounting collar
+        drawCircle(Color(0xFF0A0D12), radius = r * 1.18f, center = center)
+        // Brushed chrome knurled/serrated bezel ring
+        drawCircle(Color(0xFF64748B), radius = r * 1.08f, center = center)
+        drawCircle(Color(0xFFE2E8F0), radius = r * 1.00f, center = center, style = Stroke(width = 1.4f * d))
+        for (i in 0 until 12) {
+            val a = i * (2.0 * PI / 12.0)
+            drawLine(
+                color = Color(0xFF1E293B).copy(alpha = 0.65f),
+                start = Offset(center.x + (cos(a) * r * 0.88f).toFloat(), center.y + (sin(a) * r * 0.88f).toFloat()),
+                end = Offset(center.x + (cos(a) * r * 1.08f).toFloat(), center.y + (sin(a) * r * 1.08f).toFloat()),
+                strokeWidth = 1.0f * d
+            )
+        }
+        // Rich translucent dome glass
+        drawCircle(darken(lit, 0.72f), radius = r * 0.84f, center = center)
+        drawCircle(lit.copy(alpha = 0.92f), radius = r * 0.70f, center = center)
+        // Diamond facet cross-highlights simulating cut jewel glass!
+        for (i in 0 until 6) {
+            val a = i * (PI / 3.0) + 0.25
+            drawLine(
+                color = core.copy(alpha = 0.55f),
+                start = Offset(center.x + (cos(a) * r * 0.12f).toFloat(), center.y + (sin(a) * r * 0.12f).toFloat()),
+                end = Offset(center.x + (cos(a) * r * 0.68f).toFloat(), center.y + (sin(a) * r * 0.68f).toFloat()),
+                strokeWidth = 1.2f * d,
+                cap = StrokeCap.Round
+            )
+        }
+        // Warm glowing tungsten filament center + crisp glass specular glint
+        drawCircle(core.copy(alpha = 0.95f), radius = r * 0.34f, center = center)
+        drawCircle(Color.White.copy(alpha = 0.92f), radius = r * 0.15f, center = Offset(center.x - r * 0.22f, center.y - r * 0.22f))
+    }
+
+    /** Vintage hi-fi warm backlit VU meter dial with curved scale, red peak zone & angled needle! */
+    private fun DrawScope.drawVuMeter(center: Offset, w: Float, h: Float, col: Color, brightness: Float, glow: Float, d: Float) {
+        val left = center.x - w * 0.5f
+        val top = center.y - h * 0.5f
+        val warm = brighten(col, brightness)
+        if (glow > 0.03f) {
+            drawRoundRect(warm.copy(alpha = (0.28f * glow).coerceAtMost(0.42f)), Offset(left - 3f * d, top - 3f * d), Size(w + 6f * d, h + 6f * d), CornerRadius(5f * d))
+        }
+        // Dark brushed metal frame
+        drawRoundRect(Color(0xFF0C1016), Offset(left, top), Size(w, h), CornerRadius(3.4f * d))
+        drawRoundRect(Color(0xFF94A3B8).copy(alpha = 0.78f), Offset(left, top), Size(w, h), CornerRadius(3.4f * d), style = Stroke(1.05f * d))
+        // Warm backlit cream/amber glass window
+        val winPad = 2.4f * d
+        val winW = (w - winPad * 2f).coerceAtLeast(6f)
+        val winH = (h - winPad * 2f).coerceAtLeast(6f)
+        drawRoundRect(darken(warm, 0.75f).copy(alpha = 0.88f), Offset(left + winPad, top + winPad), Size(winW, winH), CornerRadius(2.0f * d))
+        drawRoundRect(lighten(warm, 0.52f).copy(alpha = (0.72f * brightness).coerceAtMost(0.92f)), Offset(left + winPad + 1.2f * d, top + winPad + 1.2f * d), Size(winW - 2.4f * d, winH - 2.4f * d), CornerRadius(1.6f * d))
+        // Curved dB scale arc + red peak zone
+        val arcTop = top + winPad + winH * 0.28f
+        val arcSize = Size(winW * 1.15f, winH * 1.15f)
+        val arcLeft = center.x - arcSize.width * 0.5f
+        drawArc(Color(0xFF1E1B18), startAngle = 218f, sweepAngle = 72f, useCenter = false, topLeft = Offset(arcLeft, arcTop), size = arcSize, style = Stroke(1.2f * d))
+        drawArc(Color(0xFFDC2626), startAngle = 290f, sweepAngle = 32f, useCenter = false, topLeft = Offset(arcLeft, arcTop), size = arcSize, style = Stroke(1.4f * d))
+        // Classic resting needle pointing slightly right of center
+        val pivX = center.x
+        val pivY = top + h - winPad * 1.1f
+        val needleLen = winH * 0.82f
+        val needleAng = (-PI / 2.0 + 0.32).toFloat()
+        drawLine(Color(0xFF0F172A), Offset(pivX, pivY), Offset(pivX + cos(needleAng) * needleLen, pivY + sin(needleAng) * needleLen), strokeWidth = 1.35f * d, cap = StrokeCap.Round)
+        drawCircle(Color(0xFF1E293B), radius = 2.0f * d, center = Offset(pivX, pivY))
+        // Top glass glare reflection streak
+        drawLine(Color.White.copy(alpha = 0.45f), Offset(left + winPad + 2f * d, top + winPad + 2.2f * d), Offset(left + w - winPad - 4f * d, top + winPad + 2.2f * d), strokeWidth = 1.1f * d, cap = StrokeCap.Round)
+    }
+
+    /** Clear glass amplifier vacuum tube with glowing warm tungsten filament inside! */
+    private fun DrawScope.drawVacuumTube(center: Offset, w: Float, h: Float, col: Color, brightness: Float, glow: Float, d: Float) {
+        val lit = brighten(col, brightness)
+        val core = lighten(lit, 0.72f)
+        val left = center.x - w * 0.5f
+        val top = center.y - h * 0.5f
+        val baseH = h * 0.28f
+        val glassH = h - baseH
+        if (glow > 0.03f) {
+            drawCircle(lit.copy(alpha = (0.34f * glow * brightness).coerceAtMost(0.50f)), radius = h * 0.62f, center = Offset(center.x, top + glassH * 0.52f))
+        }
+        // Clear glass envelope dome
+        drawRoundRect(Color(0xFFCBD5E1).copy(alpha = 0.20f), Offset(left + 1.5f * d, top), Size(w - 3f * d, glassH + 3f * d), CornerRadius((w - 3f * d) * 0.5f))
+        drawRoundRect(Color(0xFFE2E8F0).copy(alpha = 0.58f), Offset(left + 1.5f * d, top), Size(w - 3f * d, glassH + 3f * d), CornerRadius((w - 3f * d) * 0.5f), style = Stroke(1.0f * d))
+        // Internal mica plates
+        val plateW = w * 0.48f
+        drawRect(Color(0xFF334155).copy(alpha = 0.85f), Offset(center.x - plateW * 0.5f, top + glassH * 0.28f), Size(plateW, glassH * 0.48f))
+        // Glowing warm filament coils peeking out top & bottom of plate!
+        drawLine(lit, Offset(center.x - plateW * 0.34f, top + glassH * 0.26f), Offset(center.x + plateW * 0.34f, top + glassH * 0.26f), strokeWidth = 2.6f * d, cap = StrokeCap.Round)
+        drawLine(core, Offset(center.x - plateW * 0.26f, top + glassH * 0.26f), Offset(center.x + plateW * 0.26f, top + glassH * 0.26f), strokeWidth = 1.2f * d, cap = StrokeCap.Round)
+        drawLine(lit, Offset(center.x - plateW * 0.30f, top + glassH * 0.72f), Offset(center.x + plateW * 0.30f, top + glassH * 0.72f), strokeWidth = 2.4f * d, cap = StrokeCap.Round)
+        drawLine(core, Offset(center.x - plateW * 0.22f, top + glassH * 0.72f), Offset(center.x + plateW * 0.22f, top + glassH * 0.72f), strokeWidth = 1.1f * d, cap = StrokeCap.Round)
+        // Curved glass reflection highlight
+        drawLine(Color.White.copy(alpha = 0.62f), Offset(left + 4.2f * d, top + glassH * 0.18f), Offset(left + 4.2f * d, top + glassH * 0.72f), strokeWidth = 1.4f * d, cap = StrokeCap.Round)
+        // Brushed metallic/bakelite tube socket base collar
+        drawRoundRect(Color(0xFF1E293B), Offset(left, top + glassH - 1f * d), Size(w, baseH + 1f * d), CornerRadius(2.2f * d))
+        drawRoundRect(Color(0xFF94A3B8).copy(alpha = 0.75f), Offset(left, top + glassH - 1f * d), Size(w, baseH + 1f * d), CornerRadius(2.2f * d), style = Stroke(0.9f * d))
+        drawRect(Color(0xFFD97706).copy(alpha = 0.85f), Offset(left + 1.5f * d, top + glassH + baseH * 0.25f), Size(w - 3f * d, 1.4f * d))
+    }
+
     @Composable
     fun FullWidthOverlay(
         cfg: StudioDesignConfig,
@@ -777,6 +887,9 @@ object StudioDeckOverlay {
                             "oled_meter" -> drawOledMeter(Offset(cx, cy), r * 1.45f, r * 2.5f, brighten(mCol, br), gl, d)
                             "toggle_bank" -> drawToggleBank(Offset(cx, cy), r * 1.38f, r * 2.8f, brighten(mCol, br), d)
                             "audio_jacks" -> drawAudioJacks(Offset(cx, cy), r * 1.32f, r * 2.8f, brighten(mCol, br), d)
+                            "amp_lamp" -> drawAmpJewelLamp(Offset(cx, cy), r * 0.92f, mCol, br, gl, d)
+                            "vu_meter" -> drawVuMeter(Offset(cx, cy), r * 2.5f, r * 1.55f, mCol, br, gl, d)
+                            "vacuum_tube" -> drawVacuumTube(Offset(cx, cy), r * 1.35f, r * 2.45f, mCol, br, gl, d)
                         }
                     }
                 }

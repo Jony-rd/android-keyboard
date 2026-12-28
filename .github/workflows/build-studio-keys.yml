@@ -23,7 +23,7 @@ on:
           - debug
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -114,3 +114,13 @@ jobs:
           name: StudioKeys-${{ inputs.flavor }}-${{ inputs.build_type }}-arm64
           path: build/outputs/apk/**/*.apk
           if-no-files-found: error
+
+      - name: Publish GitHub Release (for In-App Updates)
+        if: inputs.build_type == 'release'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: studio-${{ github.run_number }}
+          name: Studio Keys #${{ github.run_number }}
+          body: Automated Studio Keys arm64-v8a release build from branch `${{ github.ref_name }}`. Download directly inside Studio Designer -> Presets -> Check for Update.
+          make_latest: "true"
+          files: ${{ env.APK_PATH }}
