@@ -262,6 +262,10 @@ object StudioSplitShellRenderer {
     private var cachedShellKbId: Int = 0
     private var cachedShellSig: Int = 0
     private var cachedShellGeom: ShellGeometry? = null
+    @Volatile private var liveLeftBounds: RectF? = null
+    @Volatile private var liveRightBounds: RectF? = null
+    @Volatile private var liveLeftRows: List<FloatArray> = emptyList()  // [top, bottom, outerX] in KeyboardView local coords
+    @Volatile private var liveRightRows: List<FloatArray> = emptyList() // [top, bottom, outerX] in KeyboardView local coords
     private var cachedLeftFillBmp: Bitmap? = null
     private var cachedRightFillBmp: Bitmap? = null
     private var cachedLeftFillSig: Int = 0
@@ -506,6 +510,10 @@ object StudioSplitShellRenderer {
         val lc = leftScrews.map { Pt(it.x + padLeft, it.y + padTop) }
         val rc = rightScrews.map { Pt(it.x + padLeft, it.y + padTop) }
 
+        liveLeftBounds = RectF(lb)
+        liveRightBounds = RectF(rb)
+        liveLeftRows = leftRows.map { floatArrayOf(it.top + padTop, it.bottom + padTop, it.outer + padLeft) }
+        liveRightRows = rightRows.map { floatArrayOf(it.top + padTop, it.bottom + padTop, it.outer + padLeft) }
         val leftInnerX = leftRows.minOfOrNull { it.inner }?.plus(padLeft) ?: lb.right
         val rightInnerX = rightRows.maxOfOrNull { it.inner }?.plus(padLeft) ?: rb.left
         val gapTop = (if (letterTop < Float.MAX_VALUE) letterTop else lb.top - padTop) + padTop
@@ -563,9 +571,55 @@ object StudioSplitShellRenderer {
             padLeft, padTop, rightAccent, leftAccent, isLeft = false, cfg = cfg, density = density,
             tapPulse = if (!lastTapLeft) pulseAmt else pulseAmt * 0.25f
         )
-        val fullW = (viewForAnim?.width?.toFloat() ?: 0f).let { if (it > 1f) it else (keyboard.mOccupiedWidth.toFloat() + padLeft * 2f) }
-        drawEdgeAccessories(canvas, geom.leftBounds, isLeft = true, cfg = cfg, occW = fullW, density = density)
-        drawEdgeAccessories(canvas, geom.rightBounds, isLeft = false, cfg = cfg, occW = fullW, density = density)
+        // When the full-width unclipped StudioDeckOverlay is active, draw side accessories there so they
+        // attach to the exact outer block border and extend OUTWARD into the empty screen-edge space!
+        if (!(StudioLiveMetrics.isOverlayActive && !StudioLiveMetrics.isOneHandedMode)) {
+            val fullW = (viewForAnim?.width?.toFloat() ?: 0f).let { if (it > 1f) it else (keyboard.mOccupiedWidth.toFloat() + padLeft * 2f) }
+            drawEdgeAccessories(canvas, geom.leftBounds, liveLeftRows, isLeft = true, cfg = cfg, occW = fullW, density = density, minX = 0f)
+            drawEdgeAccessories(canvas, geom.rightBounds, liveRightRows, isLeft = false, cfg = cfg, occW = fullW, density = density, minX = 0f)
+        }
+    }
+
+    /**
+     * Draws split-block side hardware accessories on the FULL-WIDTH unclipped StudioDeckOverlay canvas
+     * translated by exact KeyboardView window (kbLeftOffsetX, kbTopOffsetY). Accessories attach flush to
+     * the real stepped outer border and project OUTWARD into the open screen-edge space!
+     */
+    @JvmStatic
+    fun drawEdgeAccessoriesOverlay(
+        canvas: Canvas,
+        context: Context,
+        cfg: StudioDesignConfig,
+        kbLeftOffsetX: Float,
+        kbTopOffsetY: Float
+    ) {
+        if (!cfg.splitShellEnabled || cfg.splitShellStyle == "off" || cfg.edgeAccessoryStyle == "none") return
+        val lb = liveLeftBounds ?: return
+        val rb = liveRightBounds ?: return
+        val density = context.resources.displayMetrics.density
+        val fullMinX = -kbLeftOffsetX
+        val fullMaxX = canvas.width - kbLeftOffsetX
+        canvas.save()
+        canvas.translate(kbLeftOffsetX, kbTopOffsetY)
+        drawEdgeAccessories(canvas, lb, liveLeftRows, isLeft = true, cfg = cfg, occW = fullMaxX, density = density, minX = fullMinX)
+        drawEdgeAccessories(canvas, rb, liveRightRows, isLeft = false, cfg = cfg, occW = fullMaxX, density = density, minX = fullMinX)
+        canvas.restore()
+    }
+
+    private fun outerEdgeXAtY(rows: List<FloatArray>, y: Float, fallback: Float): Float {
+        if (rows.isEmpty()) return fallback
+        var best = fallback
+        var bestDist = Float.MAX_VALUE
+        for (r in rows) {
+            if (y >= r[0] - 2f && y <= r[1] + 2f) return r[2]
+            val cy = (r[0] + r[1]) * 0.5f
+            val d = abs(y - cy)
+            if (d < bestDist) {
+                bestDist = d
+                best = r[2]
+            }
+        }
+        return best
     }
 
     /**
@@ -576,60 +630,65 @@ object StudioSplitShellRenderer {
     private fun drawEdgeAccessories(
         canvas: Canvas,
         bounds: RectF,
+        rows: List<FloatArray>,
         isLeft: Boolean,
         cfg: StudioDesignConfig,
         occW: Float,
-        density: Float
+        density: Float,
+        minX: Float
     ) {
         val style = cfg.edgeAccessoryStyle
         if (style == "none") return
         val col = cfg.edgeAccessoryColor
         val glow = cfg.edgeAccessoryGlow.coerceIn(0f, 1f)
         val safeEdgePad = 1.5f * density
-        val edgeX = if (isLeft) bounds.left else bounds.right
-        val outDir = if (isLeft) -1f else 1f
-        val rawAvail = if (isLeft) (bounds.left - safeEdgePad) else (occW - safeEdgePad - bounds.right)
-        val avail = rawAvail.coerceAtLeast(5.5f * density)
         val midY = bounds.centerY()
+        val edgeX = outerEdgeXAtY(rows, midY, if (isLeft) bounds.left else bounds.right)
+        val outDir = if (isLeft) -1f else 1f
+        val rawAvail = if (isLeft) (edgeX - (minX + safeEdgePad)) else ((occW - safeEdgePad) - edgeX)
+        val avail = rawAvail.coerceAtLeast(6f * density)
         paint.shader = null
         when (style) {
             "plug_stub" -> {
-                // Chunky USB/audio plug seated flush on the split block edge — auto-fits side margin so NEVER clipped!
-                val py = bounds.bottom - bounds.height() * 0.24f
-                val maxOut = (rawAvail - 0.5f * density).coerceAtLeast(3.5f * density)
-                val prongLen = (maxOut * 0.34f).coerceIn(2.0f * density, 5.2f * density)
-                val pw = (maxOut - prongLen).coerceIn(5.0f * density, 10.5f * density)
-                val ph = 11.4f * density
-                // When side margin is tight, seat the collar slightly onto the block outer wall so plug + prongs stay 100% visible
-                val px = if (isLeft) {
-                    (edgeX - pw).coerceAtLeast(safeEdgePad + prongLen)
-                } else {
-                    edgeX.coerceAtMost(occW - safeEdgePad - prongLen - pw)
-                }
+                // Chunky USB/audio plug attached cleanly to the OUTSIDE of the split block border!
+                // Projects outward away from the solid block into the open side space between block and phone edge.
+                val py = bounds.bottom - bounds.height() * 0.28f
+                val wallX = outerEdgeXAtY(rows, py, edgeX)
+                val rowAvail = (if (isLeft) (wallX - (minX + safeEdgePad)) else ((occW - safeEdgePad) - wallX)).coerceAtLeast(5f * density)
+                val neckW = min(rowAvail * 0.14f, 2.2f * density).coerceAtLeast(1.0f * density)
+                val prongLen = min(rowAvail * 0.30f, 5.2f * density).coerceAtLeast(2.2f * density)
+                val pw = (rowAvail - neckW - prongLen - 0.5f * density).coerceIn(4.8f * density, 11.2f * density)
+                val ph = 11.8f * density
+                val neckL = if (isLeft) wallX - neckW else wallX
+                val neckR = if (isLeft) wallX else wallX + neckW
+                val px = if (isLeft) neckL - pw else neckR
+                val prongX = if (isLeft) (px - prongLen).coerceAtLeast(minX + safeEdgePad) else (px + pw).coerceAtMost(occW - safeEdgePad - prongLen)
+
                 paint.style = Paint.Style.FILL
                 if (glow > 0.04f) {
-                    paint.color = withAlpha(col, 0.34f * glow)
+                    paint.color = withAlpha(col, 0.36f * glow)
                     canvas.drawRoundRect(
-                        (px - 2.5f * density).coerceAtLeast(0.5f * density),
+                        (px - 2.5f * density).coerceAtLeast(minX + 0.5f * density),
                         py - ph * 0.5f - 2.5f * density,
                         (px + pw + 2.5f * density).coerceAtMost(occW - 0.5f * density),
                         py + ph * 0.5f + 2.5f * density,
                         4f * density, 4f * density, paint
                     )
                 }
+                paint.color = 0xFF334155.toInt()
+                canvas.drawRect(neckL, py - ph * 0.28f, neckR, py + ph * 0.28f, paint)
                 paint.color = 0xFF1E293B.toInt()
                 canvas.drawRoundRect(px, py - ph * 0.5f, px + pw, py + ph * 0.5f, 2.2f * density, 2.2f * density, paint)
                 paint.style = Paint.Style.STROKE
-                paint.strokeWidth = 0.85f * density
-                paint.color = 0xAA64748B.toInt()
+                paint.strokeWidth = 0.9f * density
+                paint.color = 0xBB94A3B8.toInt()
                 canvas.drawRoundRect(px, py - ph * 0.5f, px + pw, py + ph * 0.5f, 2.2f * density, 2.2f * density, paint)
                 paint.style = Paint.Style.FILL
-                paint.color = withAlpha(col, 0.96f)
-                canvas.drawRect(px + pw * 0.28f, py - ph * 0.5f + 1.5f * density, px + pw * 0.58f, py + ph * 0.5f - 1.5f * density, paint)
-                val prongX = if (isLeft) (px - prongLen).coerceAtLeast(safeEdgePad) else (px + pw).coerceAtMost(occW - safeEdgePad - prongLen)
+                paint.color = withAlpha(col, 0.98f)
+                canvas.drawRect(px + pw * 0.28f, py - ph * 0.5f + 1.6f * density, px + pw * 0.62f, py + ph * 0.5f - 1.6f * density, paint)
                 paint.color = 0xFFE2E8F0.toInt()
-                canvas.drawRoundRect(prongX, py - 3.1f * density, prongX + prongLen, py - 1.1f * density, 1f * density, 1f * density, paint)
-                canvas.drawRoundRect(prongX, py + 1.1f * density, prongX + prongLen, py + 3.1f * density, 1f * density, 1f * density, paint)
+                canvas.drawRoundRect(prongX, py - 3.2f * density, prongX + prongLen, py - 1.2f * density, 1f * density, 1f * density, paint)
+                canvas.drawRoundRect(prongX, py + 1.2f * density, prongX + prongLen, py + 3.2f * density, 1f * density, 1f * density, paint)
             }
             "usb_glow_bars" -> {
                 val barW = min(avail * 0.55f, 3.6f * density).coerceAtLeast(1.8f * density)

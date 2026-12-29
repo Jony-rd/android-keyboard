@@ -853,7 +853,8 @@ object StudioDeckOverlay {
         val showLegacyFan = cfg.sideFanEnabled && cfg.sideFanStyle != "off"
         val showModules = cfg.sideModulesEnabled && cfg.sideModules.isNotEmpty()
         val showLiveNixie = isLiveKeyboardOverlay && cfg.nixieEnabled
-        if (!showCables && !showLegacyFan && !showModules && !showLiveNixie) return
+        val showLiveEdgeAcc = isLiveKeyboardOverlay && cfg.splitShellEnabled && cfg.splitShellStyle != "off" && cfg.edgeAccessoryStyle != "none"
+        if (!showCables && !showLegacyFan && !showModules && !showLiveNixie && !showLiveEdgeAcc) return
 
         val anyModuleSpins = showModules && cfg.sideModules.any { it.enabled && it.speed > 0.02f && (it.style == "fan" || it.style == "dual_fan") }
         val legacySpins = showLegacyFan && cfg.sideFanSpeed > 0.02f && (cfg.sideFanStyle == "argb_fan" || cfg.sideFanStyle == "dual_mini_fans" || cfg.sideFanStyle == "cyber_vents_fan")
@@ -914,6 +915,11 @@ object StudioDeckOverlay {
                         if (item.enabled) drawCustomCable(item, fullW, fullH, d)
                     }
                 }
+            }
+
+            // LAYER 1a0: Unclipped Side Hardware Accessories (seated cleanly on the OUTSIDE of split blocks!)
+            if (showLiveEdgeAcc) {
+                LiveEdgeAccessoriesLayer(cfg = cfg, modifier = Modifier.matchParentSize())
             }
 
             // LAYER 1a: Unclipped Live Nixie Tube Number Row (domes rise cleanly with ZERO top-of-row clipping line!)
@@ -1057,6 +1063,34 @@ object StudioDeckOverlay {
                     "vu_meter" -> drawVuMeter(Offset(cx, cy), r * 2.5f, r * 1.55f, mCol, br, gl, d, react)
                     "vacuum_tube" -> drawVacuumTube(Offset(cx, cy), r * 1.35f, r * 2.45f, mCol, br, gl, d, react)
                 }
+            }
+        }
+    }
+
+    @Composable
+    private fun LiveEdgeAccessoriesLayer(cfg: StudioDesignConfig, modifier: Modifier = Modifier) {
+        val ctx = LocalContext.current
+        val liveCfg by StudioConfigStore.state.collectAsState()
+        val geomVer by StudioLiveMetrics.geometryVersion.collectAsState()
+        val snap by StudioLiveMetrics.snapshot.collectAsState()
+        Canvas(modifier = modifier.graphicsLayer { clip = false }) {
+            val activeCfg = if (liveCfg.edgeAccessoryStyle != "none") liveCfg else cfg
+            val _force = activeCfg.edgeAccessoryStyle.length +
+                activeCfg.edgeAccessoryColor +
+                (activeCfg.edgeAccessoryGlow * 100f).toInt() +
+                (if (activeCfg.splitShellEnabled) 1 else 0) +
+                activeCfg.splitShellStyle.length +
+                (activeCfg.splitShellPaddingDp * 10f).toInt() +
+                geomVer +
+                snap.overlayWidthPx
+            if (_force != Int.MIN_VALUE && activeCfg.splitShellEnabled && activeCfg.edgeAccessoryStyle != "none") {
+                StudioSplitShellRenderer.drawEdgeAccessoriesOverlay(
+                    canvas = drawContext.canvas.nativeCanvas,
+                    context = ctx,
+                    cfg = activeCfg,
+                    kbLeftOffsetX = StudioLiveMetrics.getKbOffsetXInOverlay(),
+                    kbTopOffsetY = StudioLiveMetrics.getKbOffsetYInOverlay()
+                )
             }
         }
     }
