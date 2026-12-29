@@ -32,6 +32,7 @@ object StudioSoundManager {
         StudioSoundPackInfo("soft_marble", "Soft Marble", "Full, crisp ceramic pebble tap"),
         StudioSoundPackInfo("felt_whisper", "Felt Whisper", "Gentle cushioned tap for quiet rooms"),
         StudioSoundPackInfo("crisp_tactile", "Crisp Tactile", "Bold snappy modern switch click"),
+        StudioSoundPackInfo("imported_zip", "Imported Mechvibes Pack", "Your imported Mechvibes .zip sound pack with per-key clicks"),
         StudioSoundPackInfo("user_custom", "My Custom Sound", "Your own imported .wav / .mp3 / .ogg key tap clip"),
         StudioSoundPackInfo("system", "System Default", "Standard Android keyboard click"),
         StudioSoundPackInfo("off", "Silent", "No tap sound")
@@ -40,7 +41,14 @@ object StudioSoundManager {
     private val random = Random()
     private var soundPool: SoundPool? = null
     private var loadedPackId: String? = null
-    private val soundIds = IntArray(4) // 0=letter, 1=space, 2=enter, 3=delete
+    private val soundIds = IntArray(5) // 0=letter, 1=space, 2=enter, 3=delete, 4=mod
+    private var importedLetterIds: List<Int> = emptyList()
+    private var lastLetterIdx: Int = -1
+
+    fun clearLoadedCache() {
+        loadedPackId = null
+        lastLetterIdx = -1
+    }
 
     private fun ensurePool(): SoundPool {
         soundPool?.let { return it }
@@ -72,9 +80,34 @@ object StudioSoundManager {
                 soundIds[i] = 0
             }
         }
+        importedLetterIds.forEach { id -> if (id != 0) pool.unload(id) }
+        importedLetterIds = emptyList()
 
         var loadedAny = false
-        if (packId == "user_custom") {
+        if (packId == "imported_zip") {
+            val dir = StudioSoundPackImporter.packDir(context)
+            val letters = ArrayList<Int>()
+            for (i in 0 until 8) {
+                val f = File(dir, "letter_${i}.wav")
+                if (f.exists() && f.length() > 0L) {
+                    val id = try { pool.load(f.absolutePath, 1) } catch (_: Exception) { 0 }
+                    if (id != 0) {
+                        letters.add(id)
+                        loadedAny = true
+                    }
+                }
+            }
+            importedLetterIds = letters
+            if (letters.isNotEmpty()) soundIds[0] = letters[0]
+            listOf("space.wav" to 1, "enter.wav" to 2, "delete.wav" to 3, "mod.wav" to 4).forEach { (fn, slot) ->
+                val f = File(dir, fn)
+                if (f.exists() && f.length() > 0L) {
+                    val id = try { pool.load(f.absolutePath, 1) } catch (_: Exception) { 0 }
+                    soundIds[slot] = id
+                    if (id != 0) loadedAny = true
+                }
+            }
+        } else if (packId == "user_custom") {
             val baseFile = customSoundFile(context, "letter")
             if (baseFile.exists() && baseFile.length() > 0L) {
                 val id = try { pool.load(baseFile.absolutePath, 1) } catch (_: Exception) { 0 }
@@ -112,7 +145,19 @@ object StudioSoundManager {
         Constants.CODE_SPACE -> 1
         Constants.CODE_ENTER, Constants.CODE_SHIFT_ENTER -> 2
         Constants.CODE_DELETE -> 3
+        Constants.CODE_SHIFT, Constants.CODE_TAB, Constants.CODE_CAPSLOCK -> 4
         else -> 0
+    }
+
+    private fun pickSoundId(slot: Int): Int {
+        if (loadedPackId == "imported_zip" && slot == 0 && importedLetterIds.isNotEmpty()) {
+            if (importedLetterIds.size == 1) return importedLetterIds[0]
+            var idx = random.nextInt(importedLetterIds.size)
+            if (idx == lastLetterIdx) idx = (idx + 1) % importedLetterIds.size
+            lastLetterIdx = idx
+            return importedLetterIds[idx]
+        }
+        return soundIds[slot].takeIf { it != 0 } ?: soundIds[0]
     }
 
     /**
@@ -143,7 +188,7 @@ object StudioSoundManager {
         if (!ensurePackLoaded(context, pack)) return false
 
         val slot = slotForCode(code)
-        val id = soundIds[slot].takeIf { it != 0 } ?: soundIds[0]
+        val id = pickSoundId(slot)
         if (id == 0) return false
 
         val vol = effectiveVolume(cfg.soundVolume)
@@ -170,7 +215,7 @@ object StudioSoundManager {
         if (!ensurePackLoaded(context, packId)) return
 
         val slot = slotForCode(code)
-        val id = soundIds[slot].takeIf { it != 0 } ?: soundIds[0]
+        val id = pickSoundId(slot)
         val vol = effectiveVolume(cfg.soundVolume).coerceAtLeast(0.45f)
 
         if (prevPack != packId) {

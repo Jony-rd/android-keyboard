@@ -80,18 +80,18 @@ object StudioTopBarConsole {
         }
         val (primary, secondary) = accentColors(cfg)
         val op = cfg.topBarBgOpacity.coerceIn(0f, 1f)
+        val trayOp = if (cfg.topBarShowLiveBg) cfg.topBarTrayOpacity.coerceIn(0f, 1f) else op
         val bgBrush = when (style) {
-            "transparent" -> Brush.verticalGradient(listOf(Color.Black.copy(alpha = op * 0.25f), Color.Black.copy(alpha = op * 0.35f)))
-            "recessed_console" -> Brush.verticalGradient(listOf(Color(0xFF0A0D12).copy(alpha = op), Color(0xFF131922).copy(alpha = op)))
-            "desk_switches" -> Brush.verticalGradient(listOf(Color(0xFF1D1A18).copy(alpha = op * 0.90f), Color(0xFF110F0E).copy(alpha = op)))
-            "sculpted_3d" -> Brush.verticalGradient(listOf(Color(0xFF181E27).copy(alpha = op * 0.85f), Color(0xFF0C1016).copy(alpha = op)))
-            "metal_toggles" -> Brush.verticalGradient(listOf(Color(0xFF334155).copy(alpha = op), Color(0xFF1E293B).copy(alpha = op)))
-            "cyber_console" -> Brush.verticalGradient(listOf(Color(0xFF080D18).copy(alpha = op), Color(0xFF11192A).copy(alpha = op)))
-            "neon_pills" -> Brush.verticalGradient(listOf(Color(0xFF0B0E17).copy(alpha = op * 0.72f), Color(0xFF05070C).copy(alpha = op * 0.90f)))
-            "glass_dock" -> Brush.verticalGradient(listOf(Color.White.copy(alpha = op * 0.16f), Color.White.copy(alpha = op * 0.06f)))
-            else -> Brush.verticalGradient(listOf(Color(0xFF121821).copy(alpha = op), Color(0xFF0A0E14).copy(alpha = op)))
+            "transparent" -> Brush.verticalGradient(listOf(Color.Black.copy(alpha = trayOp * 0.25f), Color.Black.copy(alpha = trayOp * 0.35f)))
+            "recessed_console" -> Brush.verticalGradient(listOf(Color(0xFF0A0D12).copy(alpha = trayOp), Color(0xFF131922).copy(alpha = trayOp)))
+            "desk_switches" -> Brush.verticalGradient(listOf(Color(0xFF1D1A18).copy(alpha = trayOp * 0.90f), Color(0xFF110F0E).copy(alpha = trayOp)))
+            "sculpted_3d" -> Brush.verticalGradient(listOf(Color(0xFF181E27).copy(alpha = trayOp * 0.85f), Color(0xFF0C1016).copy(alpha = trayOp)))
+            "metal_toggles" -> Brush.verticalGradient(listOf(Color(0xFF334155).copy(alpha = trayOp), Color(0xFF1E293B).copy(alpha = trayOp)))
+            "cyber_console" -> Brush.verticalGradient(listOf(Color(0xFF080D18).copy(alpha = trayOp), Color(0xFF11192A).copy(alpha = trayOp)))
+            "neon_pills" -> Brush.verticalGradient(listOf(Color(0xFF0B0E17).copy(alpha = trayOp * 0.72f), Color(0xFF05070C).copy(alpha = trayOp * 0.90f)))
+            "glass_dock" -> Brush.verticalGradient(listOf(Color.White.copy(alpha = trayOp * 0.16f), Color.White.copy(alpha = trayOp * 0.06f)))
+            else -> Brush.verticalGradient(listOf(Color(0xFF121821).copy(alpha = trayOp), Color(0xFF0A0E14).copy(alpha = trayOp)))
         }
-        val showRail = style != "transparent" && op > 0.10f
         Box(
             modifier = modifier
                 .background(bgBrush)
@@ -133,16 +133,17 @@ object StudioTopBarConsole {
             "recessed_console" -> Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.65f), primary.copy(alpha = 0.48f)))
             else -> Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.26f), primary.copy(alpha = 0.65f)))
         }
+        val effOp = if (cfg.topBarShowLiveBg) (op * 0.72f).coerceIn(0.18f, 0.92f) else op
         val bgColor = when (style) {
-            "transparent" -> if (isMoreButton) primary.copy(alpha = op * 0.28f) else Color.White.copy(alpha = op * 0.12f)
-            "desk_switches" -> if (isMoreButton) primary.copy(alpha = (op * 0.95f).coerceIn(0f, 1f)) else Color(0xFF2B2623).copy(alpha = op)
-            "sculpted_3d" -> if (isMoreButton) primary.copy(alpha = (op * 0.92f).coerceIn(0f, 1f)) else Color(0xFF252E3B).copy(alpha = op)
-            "metal_toggles" -> if (isMoreButton) secondary.copy(alpha = (op * 0.92f).coerceIn(0f, 1f)) else Color(0xFF475569).copy(alpha = op)
-            "recessed_console" -> Color(0xFF141A23).copy(alpha = op)
-            "spaceship" -> if (isMoreButton) primary.copy(alpha = op * 0.34f) else Color(0xFF202A37).copy(alpha = op)
-            "cyber_console" -> if (isMoreButton) secondary.copy(alpha = op * 0.32f) else Color(0xFF141D2D).copy(alpha = op)
-            "neon_pills" -> if (isMoreButton) secondary.copy(alpha = op * 0.32f) else Color(0xFF101824).copy(alpha = op)
-            "glass_dock" -> Color.White.copy(alpha = op * 0.20f)
+            "transparent" -> if (isMoreButton) primary.copy(alpha = effOp * 0.28f) else Color.White.copy(alpha = effOp * 0.12f)
+            "desk_switches" -> if (isMoreButton) primary.copy(alpha = (effOp * 0.95f).coerceIn(0f, 1f)) else Color(0xFF2B2623).copy(alpha = effOp)
+            "sculpted_3d" -> if (isMoreButton) primary.copy(alpha = (effOp * 0.92f).coerceIn(0f, 1f)) else Color(0xFF252E3B).copy(alpha = effOp)
+            "metal_toggles" -> if (isMoreButton) secondary.copy(alpha = (effOp * 0.92f).coerceIn(0f, 1f)) else Color(0xFF475569).copy(alpha = effOp)
+            "recessed_console" -> Color(0xFF141A23).copy(alpha = effOp)
+            "spaceship" -> if (isMoreButton) primary.copy(alpha = effOp * 0.34f) else Color(0xFF202A37).copy(alpha = effOp)
+            "cyber_console" -> if (isMoreButton) secondary.copy(alpha = effOp * 0.32f) else Color(0xFF141D2D).copy(alpha = effOp)
+            "neon_pills" -> if (isMoreButton) secondary.copy(alpha = effOp * 0.32f) else Color(0xFF101824).copy(alpha = effOp)
+            "glass_dock" -> Color.White.copy(alpha = effOp * 0.20f)
             else -> Color.Transparent
         }
         val primaryLum = 0.299f * primary.red + 0.587f * primary.green + 0.114f * primary.blue
@@ -155,7 +156,7 @@ object StudioTopBarConsole {
                     if (depthPad > 0.dp) {
                         Modifier
                             .clip(shape)
-                            .background(Color(0xFF05070B).copy(alpha = op))
+                            .background(Color(0xFF05070B).copy(alpha = effOp * 0.85f))
                             .padding(bottom = depthPad)
                     } else Modifier
                 )

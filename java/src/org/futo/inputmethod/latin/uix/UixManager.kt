@@ -1387,9 +1387,19 @@ class UixManager(private val latinIME: LatinIME) {
             TutorialArrow()
 
             KeyboardWindowSelector { gap ->
-                Box(modifier = Modifier.fillMaxWidth().graphicsLayer { clip = false }.onSizeChanged {
-                    org.futo.inputmethod.latin.uix.studio.StudioLiveMetrics.updateOverlayBounds(it.width, it.height)
-                }) {
+                val isOneHandedNow = latinIME.size.value is OneHandedKeyboardSize
+                val isFloatingNow = latinIME.size.value is FloatingKeyboardSize
+                val overlayShown = !mainKeyboardHidden.value && currWindowActionWindow.value == null && !isFloatingNow && !isOneHandedNow
+                org.futo.inputmethod.latin.uix.studio.StudioLiveMetrics.isOneHandedMode = isOneHandedNow
+                org.futo.inputmethod.latin.uix.studio.StudioLiveMetrics.isOverlayActive = overlayShown
+                Box(modifier = Modifier.fillMaxWidth().graphicsLayer { clip = false }
+                    .onGloballyPositioned { coords ->
+                        val p = coords.localToRoot(Offset.Zero)
+                        org.futo.inputmethod.latin.uix.studio.StudioLiveMetrics.overlayRootY = p.y
+                    }
+                    .onSizeChanged {
+                        org.futo.inputmethod.latin.uix.studio.StudioLiveMetrics.updateOverlayBounds(it.width, it.height)
+                    }) {
                 Column {
                     Box(Modifier.onGloballyPositioned { floatingPreeditPosition.value = it })
                     // TODO: Refactor how we handle expandable suggestions here to not be a mess
@@ -1441,6 +1451,10 @@ class UixManager(private val latinIME: LatinIME) {
                         }
                         latinIME.LegacyKeyboardView(modifier = Modifier
                             .align(Alignment.BottomCenter)
+                            .onGloballyPositioned { coords ->
+                                val p = coords.localToRoot(Offset.Zero)
+                                org.futo.inputmethod.latin.uix.studio.StudioLiveMetrics.updateKbTopFromRootY(p.y)
+                            }
                             .onSizeChanged {
                                 // TODO: Is there a better way?
                                 kbHeight.intValue = it.height.let {
@@ -1451,8 +1465,13 @@ class UixManager(private val latinIME: LatinIME) {
                                     }
                                 }
                                 if (it.height > 0) {
-                                    val ovH = org.futo.inputmethod.latin.uix.studio.StudioLiveMetrics.overlayH
-                                    org.futo.inputmethod.latin.uix.studio.StudioLiveMetrics.updateKeyboardBounds((ovH - it.height).coerceAtLeast(0), it.height)
+                                    val metrics = org.futo.inputmethod.latin.uix.studio.StudioLiveMetrics
+                                    val computedTop = if (metrics.kbRootY > 0f && metrics.overlayRootY >= 0f) {
+                                        (metrics.kbRootY - metrics.overlayRootY).toInt().coerceAtLeast(0)
+                                    } else {
+                                        (metrics.overlayH - it.height).coerceAtLeast(0)
+                                    }
+                                    metrics.updateKeyboardBounds(computedTop, it.height)
                                 }
                             }
                             .absoluteOffset { IntOffset(0, keyboardViewOffset.intValue) },
@@ -1464,11 +1483,12 @@ class UixManager(private val latinIME: LatinIME) {
                     }
                 }
 
-                if (!mainKeyboardHidden.value && currWindowActionWindow.value == null && latinIME.size.value !is FloatingKeyboardSize) {
+                if (!mainKeyboardHidden.value && currWindowActionWindow.value == null && latinIME.size.value !is FloatingKeyboardSize && latinIME.size.value !is OneHandedKeyboardSize) {
                     val overlayCfg = StudioConfigStore.state.collectAsState().value
                     StudioDeckOverlay.FullWidthOverlay(
                         cfg = overlayCfg,
-                        modifier = Modifier.matchParentSize()
+                        modifier = Modifier.matchParentSize(),
+                        isLiveKeyboardOverlay = true
                     )
                 }
                 }

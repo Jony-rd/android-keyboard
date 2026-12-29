@@ -653,16 +653,17 @@ fun ActionItemSmall(action: Action, onSelect: (Action) -> Unit, onLongSelect: (A
         .fillMaxHeight()
         .let { m ->
             if (is3dHardware) {
+                val btnAlpha = if (sCfg.topBarShowLiveBg) sCfg.topBarBgOpacity.coerceIn(0.28f, 0.92f) else 0.96f
                 m
                     .padding(horizontal = 3.dp, vertical = 5.dp)
-                    .background(Color(0xFF06090F), btnShape)
+                    .background(Color(0xFF06090F).copy(alpha = (btnAlpha * 0.85f).coerceIn(0.18f, 0.95f)), btnShape)
                     .padding(bottom = 3.5.dp)
                     .clip(btnShape)
                     .background(
                         Brush.verticalGradient(
                             listOf(
-                                chassis.copy(alpha = 0.96f),
-                                Color(0xFF11161F).copy(alpha = 0.98f)
+                                chassis.copy(alpha = btnAlpha),
+                                Color(0xFF11161F).copy(alpha = (btnAlpha + 0.04f).coerceAtMost(0.98f))
                             )
                         )
                     )
@@ -1035,7 +1036,7 @@ fun ActionBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(topRowHeight),
-                color = if (topStyle == "plain") LocalKeyboardScheme.current.keyboardSurfaceDim else Color.Transparent
+                color = if (topStyle == "plain") actionBarColor() else Color.Transparent
             ) {
                 ActionItems(onActionActivated, onActionAltActivated)
             }

@@ -96,7 +96,7 @@ object StudioBridgeCableRenderer {
         context: Context,
         viewForAnim: View? = null
     ) {
-        if (keyboard == null || !keyboard.mId.mIsSplitLayout) return
+        if (keyboard == null || !keyboard.mId.mIsSplitLayout || StudioLiveMetrics.isOneHandedMode) return
         val cfg = StudioConfigStore.get(context)
         if (!cfg.bridgeCableEnabled || cfg.bridgeCableStyle == "none") return
 
@@ -179,9 +179,12 @@ object StudioBridgeCableRenderer {
 
         val plugScale = cfg.bridgeCablePlugScale.coerceIn(0f, 2.5f)
         if (cfg.bridgeCableShowPlugs && plugScale > 0.05f) {
-            // Keep bridge connectors locked flush/straight horizontally into the left & right split shell walls!
-            drawRealisticPlug(canvas, x1, y1, thick * plugScale, facingRight = true, angleDeg = 0f, baseColor, density)
-            drawRealisticPlug(canvas, x2, y2, thick * plugScale, facingRight = false, angleDeg = 0f, baseColor, density)
+            val sStyle = cfg.bridgeCableStartPlugStyle.ifBlank { "aviator_gx16" }
+            val eStyle = cfg.bridgeCableEndPlugStyle.ifBlank { "aviator_gx16" }
+            val a1Deg = resolveBridgePlugAngleDeg(cfg.bridgeCableStartPlugAngle, x1, y1, (x1 + x2) * 0.5f + bendX, (y1 + y2) * 0.5f + bendY, defaultDeg = 0f)
+            val a2Deg = resolveBridgePlugAngleDeg(cfg.bridgeCableEndPlugAngle, x2, y2, (x1 + x2) * 0.5f + bendX, (y1 + y2) * 0.5f + bendY, defaultDeg = 180f)
+            drawTypedPlug(canvas, x1, y1, thick * plugScale, a1Deg, sStyle, baseColor, density)
+            drawTypedPlug(canvas, x2, y2, thick * plugScale, a2Deg, eStyle, baseColor, density)
         }
 
         val glowStyle = cfg.bridgeCableGlowStyle
@@ -869,6 +872,122 @@ object StudioBridgeCableRenderer {
         paint.strokeWidth = (thick * 0.24f).coerceAtLeast(1.1f * density)
         paint.color = withAlpha(color, 0.92f)
         canvas.drawPath(path, paint)
+    }
+
+    private fun resolveBridgePlugAngleDeg(mode: String, x: Float, y: Float, cx: Float, cy: Float, defaultDeg: Float): Float = when (mode) {
+        "right" -> 0f
+        "down" -> 90f
+        "left" -> 180f
+        "up" -> -90f
+        "follow" -> (atan2((cy - y).toDouble(), (cx - x).toDouble()) * 180.0 / Math.PI).toFloat()
+        else -> defaultDeg
+    }
+
+    private fun drawTypedPlug(
+        canvas: Canvas, edgeX: Float, y: Float,
+        thick: Float, angleDeg: Float, rawStyle: String, color: Int, density: Float
+    ) {
+        val style = when (rawStyle) {
+            "usb_c" -> "usb_c_boot"
+            "hdmi" -> "hdmi_latch"
+            "aviator" -> "aviator_gx16"
+            else -> rawStyle
+        }
+        if (style == "bare") return
+        val bodyW = (thick * 1.15f).coerceIn(5.5f * density, 22f * density)
+        val bodyH = (thick * 1.05f).coerceIn(5.0f * density, 20f * density)
+        val bootW = (thick * 0.65f).coerceIn(3.0f * density, 12f * density)
+        val bootH = bodyH * 0.62f
+
+        canvas.save()
+        canvas.rotate(angleDeg, edgeX, y)
+
+        // Recessed dark socket slot cut flush into wall (zero exposed pins!)
+        val sockW = (4.2f * density).coerceAtLeast(bodyH * 0.36f)
+        val sockH = when (style) {
+            "hdmi_latch", "rj45_clip", "molex_4pin" -> bodyH * 1.50f
+            "aux_35mm", "banana_plug" -> bodyH * 1.12f
+            else -> bodyH * 1.36f
+        }
+        paint.shader = null
+        paint.style = Paint.Style.FILL
+        paint.color = 0xFF020408.toInt()
+        canvas.drawRoundRect(edgeX - sockW * 0.85f, y - sockH * 0.5f, edgeX + sockW * 0.15f, y + sockH * 0.5f, 1.8f * density, 1.8f * density, paint)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 0.95f * density
+        paint.color = 0xBB94A3B8.toInt()
+        canvas.drawRoundRect(edgeX - sockW * 0.85f, y - sockH * 0.5f, edgeX + sockW * 0.15f, y + sockH * 0.5f, 1.8f * density, 1.8f * density, paint)
+
+        // Shadow under plug shell
+        paint.style = Paint.Style.FILL
+        paint.color = 0xAA020408.toInt()
+        plugRect.set(edgeX - 0.3f * density, y - bodyH * 0.5f + 1.6f * density, edgeX + bodyW, y + bodyH * 0.5f + 1.6f * density)
+        canvas.drawRoundRect(plugRect, 2.0f * density, 2.0f * density, paint)
+
+        // Strain-relief boot
+        plugRect.set(edgeX + bodyW - 0.6f * density, y - bootH * 0.5f, edgeX + bodyW + bootW, y + bootH * 0.5f)
+        paint.color = 0xFF1A1F28.toInt()
+        canvas.drawRoundRect(plugRect, 1.4f * density, 1.4f * density, paint)
+
+        // Main shell tailored per connector type
+        plugRect.set(edgeX - 0.3f * density, y - bodyH * 0.5f, edgeX + bodyW, y + bodyH * 0.5f)
+        val bodyCol = when (style) {
+            "usb_c_boot" -> 0xFF334155.toInt()
+            "hdmi_latch" -> 0xFF1E293B.toInt()
+            "dc_barrel" -> 0xFF0F172A.toInt()
+            "rj45_clip" -> 0xFF475569.toInt()
+            "molex_4pin" -> 0xFFD6D3D1.toInt()
+            "aux_35mm" -> 0xFF78716C.toInt()
+            "banana_plug" -> 0xFF1E293B.toInt()
+            else -> 0xFF64748B.toInt() // aviator_gx16
+        }
+        paint.color = bodyCol
+        canvas.drawRoundRect(plugRect, if (style == "usb_c_boot" || style == "aux_35mm") bodyH * 0.45f else 2.0f * density, if (style == "usb_c_boot" || style == "aux_35mm") bodyH * 0.45f else 2.0f * density, paint)
+
+        // Signature detail band/collar per connector
+        paint.style = Paint.Style.STROKE
+        when (style) {
+            "aviator_gx16" -> {
+                paint.strokeWidth = 1.3f * density
+                paint.color = 0xFFF59E0B.toInt()
+                canvas.drawLine(edgeX + bodyW * 0.16f, plugRect.top + 0.6f * density, edgeX + bodyW * 0.16f, plugRect.bottom - 0.6f * density, paint)
+                paint.strokeWidth = 0.8f * density
+                paint.color = 0xFFCBD5E1.toInt()
+                canvas.drawLine(edgeX + bodyW * 0.52f, plugRect.top + 0.8f * density, edgeX + bodyW * 0.52f, plugRect.bottom - 0.8f * density, paint)
+                canvas.drawLine(edgeX + bodyW * 0.72f, plugRect.top + 0.8f * density, edgeX + bodyW * 0.72f, plugRect.bottom - 0.8f * density, paint)
+            }
+            "hdmi_latch" -> {
+                paint.strokeWidth = 1.4f * density
+                paint.color = withAlpha(color, 0.90f)
+                canvas.drawLine(edgeX + bodyW * 0.25f, y, edgeX + bodyW * 0.78f, y, paint)
+            }
+            "rj45_clip" -> {
+                paint.style = Paint.Style.FILL
+                paint.color = 0xFFF59E0B.toInt()
+                canvas.drawRect(edgeX + bodyW * 0.20f, plugRect.top - 1.3f * density, edgeX + bodyW * 0.58f, plugRect.top + 0.8f * density, paint)
+                paint.style = Paint.Style.STROKE
+            }
+            "banana_plug" -> {
+                paint.strokeWidth = 1.5f * density
+                paint.color = withAlpha(color, 0.95f)
+                canvas.drawLine(edgeX + bodyW * 0.35f, plugRect.top + 0.6f * density, edgeX + bodyW * 0.35f, plugRect.bottom - 0.6f * density, paint)
+            }
+            "molex_4pin" -> {
+                paint.strokeWidth = 0.9f * density
+                paint.color = 0xFF0F172A.toInt()
+                canvas.drawLine(edgeX + bodyW * 0.33f, plugRect.top + 0.8f * density, edgeX + bodyW * 0.33f, plugRect.bottom - 0.8f * density, paint)
+                canvas.drawLine(edgeX + bodyW * 0.66f, plugRect.top + 0.8f * density, edgeX + bodyW * 0.66f, plugRect.bottom - 0.8f * density, paint)
+            }
+            else -> {
+                paint.strokeWidth = 1.2f * density
+                paint.color = withAlpha(color, 0.90f)
+                canvas.drawLine(edgeX + bodyW * 0.20f, plugRect.top + 0.8f * density, edgeX + bodyW * 0.20f, plugRect.bottom - 0.8f * density, paint)
+            }
+        }
+        paint.strokeWidth = 0.9f * density
+        paint.color = withAlpha(color, 0.80f)
+        canvas.drawRoundRect(plugRect, 2.0f * density, 2.0f * density, paint)
+        canvas.restore()
     }
 
     private fun drawRealisticPlug(

@@ -137,7 +137,7 @@ object StudioCustomCablesRenderer {
         context: Context,
         view: View?
     ) {
-        if (keyboard == null || !keyboard.mId.mIsSplitLayout) return
+        if (keyboard == null || !keyboard.mId.mIsSplitLayout || StudioLiveMetrics.isOneHandedMode) return
         val cfg = StudioConfigStore.get(context)
         if (!cfg.customCablesEnabled || cfg.customCablesOverlayMode || cfg.customCables.isEmpty()) return
 

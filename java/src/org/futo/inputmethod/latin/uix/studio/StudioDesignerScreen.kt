@@ -80,7 +80,9 @@ import androidx.compose.ui.unit.sp
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.futo.inputmethod.latin.uix.settings.ScreenTitle
 import org.futo.inputmethod.latin.uix.getSettingBlocking
 import org.futo.inputmethod.latin.uix.setSetting
@@ -252,6 +254,32 @@ fun StudioDesignerScreen(navController: NavHostController = rememberNavControlle
     }
 
     var soundRefreshKey by remember { mutableStateOf(0) }
+    var isImportingZip by remember { mutableStateOf(false) }
+    val zipSoundPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri == null) {
+            statusMessage = "ZIP import cancelled"
+        } else {
+            isImportingZip = true
+            statusMessage = "Decoding Mechvibes sound pack..."
+            scope.launch {
+                val (ok, msg) = withContext(Dispatchers.IO) {
+                    StudioSoundPackImporter.importZip(context, uri)
+                }
+                isImportingZip = false
+                if (ok) {
+                    StudioSoundManager.clearLoadedCache()
+                    soundRefreshKey++
+                    val updated = config.copy(soundPack = "imported_zip")
+                    config = updated
+                    StudioConfigStore.save(context, updated)
+                    StudioSoundManager.preview(context, "imported_zip", 'a'.code)
+                }
+                statusMessage = msg
+            }
+        }
+    }
     val customSoundPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
@@ -498,9 +526,22 @@ fun StudioDesignerScreen(navController: NavHostController = rememberNavControlle
                 StudioTab.Sounds -> SoundsTab(
                     config = config,
                     soundRefreshKey = soundRefreshKey,
+                    isImportingZip = isImportingZip,
                     onUpdate = ::update,
                     onTestPack = { packId, code ->
                         StudioSoundManager.preview(context, packId, code)
+                    },
+                    onImportZipPack = {
+                        zipSoundPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream", "*/*"))
+                    },
+                    onRemoveZipPack = {
+                        StudioSoundPackImporter.removePack(context)
+                        StudioSoundManager.clearLoadedCache()
+                        soundRefreshKey++
+                        if (config.soundPack == "imported_zip") {
+                            update(config.copy(soundPack = "creamy_thock"))
+                        }
+                        statusMessage = "Removed imported Mechvibes pack"
                     },
                     onImportCustomSound = {
                         customSoundPicker.launch(arrayOf("audio/*"))
@@ -2574,7 +2615,17 @@ private fun TopBarTab(config: StudioDesignConfig, onUpdate: (StudioDesignConfig)
     StudioSlider("Top icon size", "${config.topBarIconSizeDp.roundToInt()} dp", config.topBarIconSizeDp, 14f..28f) {
         onUpdate(config.copy(topBarIconSizeDp = it))
     }
-    StudioSlider("Top bar opacity (0% = see-through!)", "${(config.topBarBgOpacity * 100).roundToInt()}%", config.topBarBgOpacity, 0f..1f) {
+    StudioSwitch(
+        "Show live BG / GIF behind top row",
+        "Makes tray & button edges see-through so animated GIFs glow underneath",
+        config.topBarShowLiveBg
+    ) { onUpdate(config.copy(topBarShowLiveBg = it)) }
+    if (config.topBarShowLiveBg) {
+        StudioSlider("Top row tray opacity (behind buttons)", "${(config.topBarTrayOpacity * 100).roundToInt()}%", config.topBarTrayOpacity, 0f..1f) {
+            onUpdate(config.copy(topBarTrayOpacity = it))
+        }
+    }
+    StudioSlider("Top bar button opacity", "${(config.topBarBgOpacity * 100).roundToInt()}%", config.topBarBgOpacity, 0f..1f) {
         onUpdate(config.copy(topBarBgOpacity = it))
     }
     StudioSlider("Top bar button gap", "${config.topBarKeyGapDp.roundToInt()} dp", config.topBarKeyGapDp, 0f..10f) {
@@ -3449,13 +3500,80 @@ private fun CodingTab(config: StudioDesignConfig, onUpdate: (StudioDesignConfig)
 private fun SoundsTab(
     config: StudioDesignConfig,
     soundRefreshKey: Int,
+    isImportingZip: Boolean,
     onUpdate: (StudioDesignConfig) -> Unit,
     onTestPack: (String, Int) -> Unit,
+    onImportZipPack: () -> Unit,
+    onRemoveZipPack: () -> Unit,
     onImportCustomSound: () -> Unit,
     onRemoveCustomSound: () -> Unit
 ) {
     val context = LocalContext.current
     val hasCustom = remember(soundRefreshKey) { StudioSoundManager.hasCustomSound(context, "letter") }
+    val zipMeta = remember(soundRefreshKey) { StudioSoundPackImporter.readMeta(context) }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+        shape = RoundedCornerShape(14.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text("Import Mechvibes Sound Pack (.zip)", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            if (zipMeta != null) {
+                val byText = if (zipMeta.author.isNotBlank()) " by ${zipMeta.author}" else ""
+                val swText = if (zipMeta.switchType.isNotBlank()) " • ${zipMeta.switchType}" else ""
+                Text(
+                    "${zipMeta.name}$byText$swText",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    "${zipMeta.letterCount} varied letter clicks" +
+                        (if (zipMeta.hasSpace) " • Space" else "") +
+                        (if (zipMeta.hasEnter) " • Enter" else "") +
+                        (if (zipMeta.hasDelete) " • Delete" else "") +
+                        (if (zipMeta.hasMod) " • Mod" else ""),
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                Text(
+                    "Download any Mechvibes .zip (config.json + audio.ogg/wav) and pick it directly — the app slices real per-key tones on your phone automatically!",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = onImportZipPack,
+                    enabled = !isImportingZip,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(
+                        when {
+                            isImportingZip -> "Importing ZIP..."
+                            zipMeta != null -> "Replace ZIP Pack"
+                            else -> "Pick Mechvibes .zip"
+                        },
+                        fontSize = 12.sp,
+                        maxLines = 1
+                    )
+                }
+                if (zipMeta != null && !isImportingZip) {
+                    OutlinedButton(onClick = { onTestPack("imported_zip", 'a'.code) }) {
+                        Icon(Icons.Default.PlayArrow, contentDescription = "Preview", modifier = Modifier.size(18.dp))
+                    }
+                    OutlinedButton(onClick = onRemoveZipPack) {
+                        Icon(Icons.Default.Delete, contentDescription = "Remove", modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+        }
+    }
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -3522,8 +3640,13 @@ private fun SoundsTab(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(pack.name, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                    Text(pack.description, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val title = if (pack.id == "imported_zip" && zipMeta != null) zipMeta.name else pack.name
+                    val desc = if (pack.id == "imported_zip" && zipMeta != null) {
+                        (if (zipMeta.author.isNotBlank()) "by ${zipMeta.author} • " else "") +
+                            "${zipMeta.letterCount} per-key Mechvibes samples"
+                    } else pack.description
+                    Text(title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                    Text(desc, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (pack.id != "off" && pack.id != "system") {
                     IconButton(onClick = { onTestPack(pack.id, 'a'.code) }) {
@@ -3541,7 +3664,7 @@ private fun SoundsTab(
         Spacer(Modifier.height(2.dp))
         Text("Test each key tone", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("Letter" to 'a'.code, "Space" to 32, "Enter" to 10, "Delete" to -5).forEach { (label, code) ->
+            listOf("Letter" to 'a'.code, "Space" to 32, "Enter" to 10, "Delete" to -5, "Shift" to -1).forEach { (label, code) ->
                 OutlinedButton(
                     onClick = { onTestPack(config.soundPack, code) },
                     modifier = Modifier.weight(1f),

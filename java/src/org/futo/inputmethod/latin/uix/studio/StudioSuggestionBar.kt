@@ -51,6 +51,10 @@ import kotlin.math.abs
 object StudioSuggestionBar {
     val styles: List<Pair<String, String>> = listOf(
         "quad_monitors" to "3D Orange Quad Rig",
+        "quad_slim_oled" to "Quad Slim OLED",
+        "quad_glass_bridge" to "Quad Smoked Glass",
+        "quad_mech_pod" to "Quad Studio Aluminum",
+        "quad_split_twin" to "Quad Split Twins",
         "crt_top_knobs" to "CRT + Top Knobs",
         "yarhio_wedge" to "Ultrawide Wedge",
         "pi_port_wing" to "Pi Ports Wing",
@@ -87,7 +91,8 @@ object StudioSuggestionBar {
 
     private fun resolveStyle(raw: String): String = when (raw) {
         "crt_amber" -> "crt_top_knobs"
-        "quad_monitors", "crt_top_knobs", "yarhio_wedge", "pi_port_wing",
+        "quad_monitors", "quad_slim_oled", "quad_glass_bridge", "quad_mech_pod", "quad_split_twin",
+        "crt_top_knobs", "yarhio_wedge", "pi_port_wing",
         "sticker_deck", "acrylic_wired", "hex_truss_case", "wood_dual_deck",
         "handheld_rig", "server_rack", "flight_cockpit", "oscilloscope", "cassette_deck", "classic" -> raw
         else -> "quad_monitors"
@@ -105,7 +110,8 @@ object StudioSuggestionBar {
     }
 
     fun isMultiPod(style: String): Boolean = when (resolveStyle(style)) {
-        "quad_monitors", "hex_truss_case", "wood_dual_deck", "server_rack", "flight_cockpit" -> true
+        "quad_monitors", "quad_slim_oled", "quad_glass_bridge", "quad_mech_pod", "quad_split_twin",
+        "hex_truss_case", "wood_dual_deck", "server_rack", "flight_cockpit" -> true
         else -> false
     }
 
@@ -958,6 +964,95 @@ object StudioSuggestionBar {
                 ) { content() }
             }
 
+            "quad_slim_oled" -> {
+                // Ultra-clean anodized titanium slim quad strip (minimal shadow rail, maximum crisp text!)
+                Box(
+                    modifier = modifier
+                        .then(tiltModifier)
+                        .then(topAddonOverlay)
+                        .padding(horizontal = 4.dp, vertical = 1.dp)
+                        .drawBehind {
+                            val d = 1.dp.toPx()
+                            // Thin sleek mounting spine behind the pods
+                            drawRoundRect(
+                                Color(0xFF0A0E14).copy(alpha = (op * 0.55f).coerceIn(0f, 0.85f)),
+                                Offset(10f * d, size.height * 0.50f - 2.5f * d),
+                                Size((size.width - 20f * d).coerceAtLeast(10f), 5f * d),
+                                CornerRadius(2.5f * d)
+                            )
+                        },
+                    contentAlignment = Alignment.Center
+                ) { content() }
+            }
+
+            "quad_glass_bridge" -> {
+                // Floating translucent smoked-glass quad monitors so live BG GIF shines right between gaps!
+                Box(
+                    modifier = modifier
+                        .then(tiltModifier)
+                        .then(topAddonOverlay)
+                        .padding(horizontal = 4.dp, vertical = 1.dp)
+                        .drawBehind {
+                            val d = 1.dp.toPx()
+                            // Hairline glass-rail connectors along top edge only
+                            drawLine(
+                                phosphor.copy(alpha = 0.35f),
+                                Offset(14f * d, 1.5f * d),
+                                Offset(size.width - 14f * d, 1.5f * d),
+                                strokeWidth = 1.1f * d,
+                                cap = StrokeCap.Round
+                            )
+                        },
+                    contentAlignment = Alignment.Center
+                ) { content() }
+            }
+
+            "quad_mech_pod" -> {
+                // Studio machined aluminum crossbar holding 4 razor-clean tilted display pods!
+                Box(
+                    modifier = modifier
+                        .then(tiltModifier)
+                        .then(topAddonOverlay)
+                        .padding(horizontal = 3.dp, vertical = 1.dp)
+                        .drawBehind {
+                            val d = 1.dp.toPx()
+                            // Brushed aluminum horizontal gantry bar + tiny end-cap screws
+                            drawRoundRect(
+                                Brush.verticalGradient(listOf(Color(0xFF64748B), Color(0xFF334155))),
+                                Offset(2f * d, size.height * 0.36f),
+                                Size((size.width - 4f * d).coerceAtLeast(10f), 6.5f * d),
+                                CornerRadius(2f * d)
+                            )
+                            drawBolt(Offset(5f * d, size.height * 0.36f + 3.25f * d), 1.6f * d)
+                            drawBolt(Offset(size.width - 5f * d, size.height * 0.36f + 3.25f * d), 1.6f * d)
+                        }
+                        .padding(horizontal = 4.dp),
+                    contentAlignment = Alignment.Center
+                ) { content() }
+            }
+
+            "quad_split_twin" -> {
+                // Two twin angled monitor pairs separated by a clean center split bridge!
+                Box(
+                    modifier = modifier
+                        .then(tiltModifier)
+                        .then(topAddonOverlay)
+                        .padding(horizontal = 3.dp, vertical = 1.dp)
+                        .drawBehind {
+                            val d = 1.dp.toPx()
+                            val mid = size.width * 0.5f
+                            val barH = 3.4f * d
+                            // Left & right twin rails
+                            drawRoundRect(Color(0xFF1F2937).copy(alpha = 0.85f), Offset(6f * d, size.height * 0.50f - barH * 0.5f), Size((mid - 16f * d).coerceAtLeast(8f), barH), CornerRadius(1.5f * d))
+                            drawRoundRect(Color(0xFF1F2937).copy(alpha = 0.85f), Offset(mid + 10f * d, size.height * 0.50f - barH * 0.5f), Size((mid - 16f * d).coerceAtLeast(8f), barH), CornerRadius(1.5f * d))
+                            // Subtle glowing center bridge link wire matching the split keyboard divider!
+                            drawLine(accent.copy(alpha = 0.72f), Offset(mid - 10f * d, size.height * 0.50f), Offset(mid + 10f * d, size.height * 0.50f), strokeWidth = 1.6f * d, cap = StrokeCap.Round)
+                            drawCircle(accent.copy(alpha = 0.90f), 1.8f * d, Offset(mid, size.height * 0.50f))
+                        },
+                    contentAlignment = Alignment.Center
+                ) { content() }
+            }
+
             else -> {
                 // Default: 3D Orange Quad Monitor Rig (4 curved tilted pods + orange bracket + overhead jumper wires!)
                 Box(
@@ -1009,18 +1104,25 @@ object StudioSuggestionBar {
             } else base
         }
 
-        // Curved cockpit 3D pod rotationY!
-        val curve = cfg.suggestionBarCurveDeg.coerceIn(0f, 24f)
+        // Sleek 3D pod rotationY — gentler clamp so suggestion text stays razor-readable on all 4 pods!
+        val isCleanQuad = style == "quad_slim_oled" || style == "quad_glass_bridge" || style == "quad_mech_pod" || style == "quad_split_twin"
+        val curve = cfg.suggestionBarCurveDeg.coerceIn(0f, if (isCleanQuad) 14f else 18f)
         val norm = if (totalSlots > 1) ((slotIndex.toFloat() / (totalSlots - 1).toFloat()) * 2f - 1f) else 0f
+        val isCenterGapRight = (style == "quad_split_twin" && totalSlots >= 2 && slotIndex == totalSlots / 2)
+        val isCenterGapLeft = (style == "quad_split_twin" && totalSlots >= 2 && slotIndex == (totalSlots / 2) - 1)
         val curveMod = Modifier.graphicsLayer {
             clip = false
             rotationY = -norm * curve
-            translationY = abs(norm) * 1.8.dp.toPx()
-            cameraDistance = 10f * density
+            translationY = abs(norm) * (if (isCleanQuad) 1.2.dp else 1.5.dp).toPx()
+            cameraDistance = 12f * density
         }
 
-        // Authentic palette per multi-pod rig!
+        // Authentic sleek palettes per multi-pod rig (wide clean unobstructed text area!)
         val (bezelTop, bezelBot, lipCol, bezelRim) = when (style) {
+            "quad_slim_oled" -> listOf(Color(0xFF14181F), Color(0xFF07090D), Color(0xFF020305), if (isAutocorrect) accent else Color(0xFF334155))
+            "quad_glass_bridge" -> listOf(Color(0xFF1E293B), Color(0xFF0F172A), Color(0xFF020617), if (isAutocorrect) phosphor else Color(0xFF64748B).copy(alpha = 0.65f))
+            "quad_mech_pod" -> listOf(Color(0xFF4B5563), Color(0xFF1F2937), Color(0xFF0F172A), if (isAutocorrect) Color(0xFFF97316) else Color(0xFF94A3B8))
+            "quad_split_twin" -> listOf(Color(0xFF232832), Color(0xFF101319), Color(0xFF05070A), if (isAutocorrect) accent else Color(0xFF475569))
             "hex_truss_case" -> listOf(Color(0xFF475569), Color(0xFF1E293B), Color(0xFF0F172A), Color(0xFFEA580C))
             "wood_dual_deck" -> listOf(Color(0xFF27272A), Color(0xFF0F172A), Color(0xFF09090B), Color(0xFFD97706))
             "server_rack" -> listOf(Color(0xFF334155), Color(0xFF0F172A), Color(0xFF05070B), Color(0xFF38BDF8))
@@ -1032,37 +1134,81 @@ object StudioSuggestionBar {
                 if (isAutocorrect && cfg.suggestionBarHighlightPrimary) Color(0xFFF97316) else darken(chassis, 0.55f)
             )
         }
-        val scrBorder = if (isAutocorrect && cfg.suggestionBarHighlightPrimary) accent.copy(alpha = 0.96f) else phosphor.copy(alpha = 0.48f)
-        val outerShape = RoundedCornerShape(topStart = 7.dp, topEnd = 7.dp, bottomStart = 5.dp, bottomEnd = 5.dp)
-        val screenShape = RoundedCornerShape(3.5.dp)
+        val scrBorder = when {
+            style == "quad_slim_oled" || style == "quad_glass_bridge" -> Color.Transparent
+            isAutocorrect && cfg.suggestionBarHighlightPrimary -> accent.copy(alpha = 0.90f)
+            else -> phosphor.copy(alpha = 0.36f)
+        }
+        val outerShape = when (style) {
+            "quad_slim_oled" -> RoundedCornerShape(6.dp)
+            "quad_glass_bridge" -> RoundedCornerShape(8.dp)
+            "quad_mech_pod" -> RoundedCornerShape(5.dp)
+            "quad_split_twin" -> RoundedCornerShape(6.dp)
+            else -> RoundedCornerShape(topStart = 7.dp, topEnd = 7.dp, bottomStart = 5.dp, bottomEnd = 5.dp)
+        }
+        val screenShape = RoundedCornerShape(if (isCleanQuad) 4.dp else 3.5.dp)
+        val startGap = if (isCenterGapRight) 6.dp else slotGap.coerceAtLeast(1.6.dp)
+        val endGap = if (isCenterGapLeft) 6.dp else slotGap.coerceAtLeast(1.6.dp)
+        val lipH = when (style) {
+            "quad_slim_oled" -> 1.8.dp
+            "quad_glass_bridge" -> 1.4.dp
+            "quad_mech_pod" -> 2.8.dp
+            "quad_split_twin" -> 2.6.dp
+            else -> 2.6.dp
+        }
+        val innerPadH = if (isCleanQuad) 1.5.dp else 2.0.dp
+        val innerPadV = if (isCleanQuad) 1.5.dp else 2.0.dp
+        val scrAlpha = when (style) {
+            "quad_glass_bridge" -> (op * 0.58f).coerceIn(0.24f, 0.78f)
+            "quad_slim_oled" -> (op * 0.88f).coerceIn(0.35f, 0.95f)
+            else -> (op + 0.04f).coerceAtMost(0.96f)
+        }
 
         return base
             .then(curveMod)
-            .padding(horizontal = slotGap.coerceAtLeast(1.8.dp), vertical = 1.dp)
-            .background(lipCol.copy(alpha = op), outerShape)
-            .padding(bottom = 4.2.dp)
-            .background(Brush.verticalGradient(listOf(bezelTop.copy(alpha = op), bezelBot.copy(alpha = op))), outerShape)
-            .border(1.15.dp, bezelRim, outerShape)
-            .padding(start = 3.2.dp, end = 3.2.dp, top = 2.8.dp, bottom = 3.2.dp)
-            .drawBehind {
-                if (cfg.suggestionBarBoltsEnabled) {
-                    val br = 1.35.dp.toPx()
-                    val isBrass = (style == "wood_dual_deck")
-                    drawBolt(Offset(-1.3.dp.toPx(), -1.1.dp.toPx()), br, brass = isBrass)
-                    drawBolt(Offset(size.width + 1.3.dp.toPx(), -1.1.dp.toPx()), br, brass = isBrass)
-                }
-            }
+            .padding(start = startGap, end = endGap, top = 1.dp, bottom = 1.dp)
+            .background(lipCol.copy(alpha = if (style == "quad_glass_bridge") op * 0.45f else op), outerShape)
+            .padding(bottom = lipH)
+            .background(Brush.verticalGradient(listOf(bezelTop.copy(alpha = if (style == "quad_glass_bridge") op * 0.55f else op), bezelBot.copy(alpha = if (style == "quad_glass_bridge") op * 0.65f else op))), outerShape)
+            .border(if (isCleanQuad) 1.0.dp else 1.1.dp, bezelRim, outerShape)
+            .padding(start = innerPadH, end = innerPadH, top = innerPadV, bottom = innerPadV)
             .clip(screenShape)
-            .background(Brush.verticalGradient(listOf(lighten(litScr, 0.16f).copy(alpha = (op + 0.08f).coerceAtMost(0.99f)), litScr.copy(alpha = (op + 0.12f).coerceAtMost(0.99f)))))
-            .border(0.95.dp, scrBorder, screenShape)
+            .background(Brush.verticalGradient(listOf(lighten(litScr, 0.14f).copy(alpha = scrAlpha), litScr.copy(alpha = (scrAlpha + 0.04f).coerceAtMost(0.98f)))))
+            .then(if (scrBorder != Color.Transparent) Modifier.border(0.8.dp, scrBorder, screenShape) else Modifier)
             .drawWithContent {
                 drawContent()
-                drawScreenEffects(cfg, phosphor)
-                if (cfg.suggestionBarBoltsEnabled) {
+                // Crisp bottom accent rail for active autocorrect word (never covers text!)
+                if (isAutocorrect && cfg.suggestionBarHighlightPrimary) {
+                    val railH = 2.0.dp.toPx()
+                    drawLine(
+                        phosphor.copy(alpha = 0.95f),
+                        Offset(size.width * 0.18f, size.height - railH * 0.6f),
+                        Offset(size.width * 0.82f, size.height - railH * 0.6f),
+                        strokeWidth = railH,
+                        cap = StrokeCap.Round
+                    )
+                }
+                // Subtle glass highlight line at top bezel (zero obstruction!)
+                if (style == "quad_glass_bridge" || style == "quad_slim_oled") {
+                    drawLine(
+                        Color.White.copy(alpha = 0.22f),
+                        Offset(4.dp.toPx(), 1.dp.toPx()),
+                        Offset(size.width - 4.dp.toPx(), 1.dp.toPx()),
+                        strokeWidth = 0.8.dp.toPx()
+                    )
+                }
+                // Corner micro-bolts strictly on non-minimal rigs, pushed cleanly to outer rim corners
+                if (cfg.suggestionBarBoltsEnabled && (style == "quad_monitors" || style == "wood_dual_deck" || style == "quad_mech_pod")) {
+                    val br = 1.05.dp.toPx()
+                    val isBrass = (style == "wood_dual_deck")
+                    drawBolt(Offset(2.5.dp.toPx(), 2.5.dp.toPx()), br, brass = isBrass)
+                    drawBolt(Offset(size.width - 2.5.dp.toPx(), 2.5.dp.toPx()), br, brass = isBrass)
+                }
+                if (cfg.suggestionBarBoltsEnabled && style != "quad_slim_oled" && style != "quad_glass_bridge") {
                     drawCircle(
                         if (isAutocorrect) Color(0xFF22C55E) else phosphor,
-                        radius = 1.45.dp.toPx(),
-                        center = Offset(size.width - 3.dp.toPx(), size.height - 2.6.dp.toPx())
+                        radius = 1.1.dp.toPx(),
+                        center = Offset(size.width - 3.dp.toPx(), size.height - 2.5.dp.toPx())
                     )
                 }
             }

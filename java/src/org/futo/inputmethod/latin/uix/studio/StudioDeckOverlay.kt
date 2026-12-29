@@ -24,6 +24,8 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlin.math.PI
 import kotlin.math.atan2
@@ -844,12 +846,14 @@ object StudioDeckOverlay {
     @Composable
     fun FullWidthOverlay(
         cfg: StudioDesignConfig,
-        modifier: Modifier = Modifier
+        modifier: Modifier = Modifier,
+        isLiveKeyboardOverlay: Boolean = false
     ) {
         val showCables = cfg.customCablesOverlayMode && cfg.customCablesEnabled && cfg.customCables.isNotEmpty()
         val showLegacyFan = cfg.sideFanEnabled && cfg.sideFanStyle != "off"
         val showModules = cfg.sideModulesEnabled && cfg.sideModules.isNotEmpty()
-        if (!showCables && !showLegacyFan && !showModules) return
+        val showLiveNixie = isLiveKeyboardOverlay && cfg.nixieEnabled
+        if (!showCables && !showLegacyFan && !showModules && !showLiveNixie) return
 
         val anyModuleSpins = showModules && cfg.sideModules.any { it.enabled && it.speed > 0.02f && (it.style == "fan" || it.style == "dual_fan") }
         val legacySpins = showLegacyFan && cfg.sideFanSpeed > 0.02f && (cfg.sideFanStyle == "argb_fan" || cfg.sideFanStyle == "dual_mini_fans" || cfg.sideFanStyle == "cyber_vents_fan")
@@ -910,6 +914,11 @@ object StudioDeckOverlay {
                         if (item.enabled) drawCustomCable(item, fullW, fullH, d)
                     }
                 }
+            }
+
+            // LAYER 1a: Unclipped Live Nixie Tube Number Row (domes rise cleanly with ZERO top-of-row clipping line!)
+            if (showLiveNixie) {
+                LiveNixieLayer(cfg = cfg, modifier = Modifier.matchParentSize())
             }
 
             // LAYER 1b: Speed-reactive Amp Jewel Lights, Warm VU Meters & Vacuum Tubes (0 frames when idle!)
@@ -1048,6 +1057,29 @@ object StudioDeckOverlay {
                     "vu_meter" -> drawVuMeter(Offset(cx, cy), r * 2.5f, r * 1.55f, mCol, br, gl, d, react)
                     "vacuum_tube" -> drawVacuumTube(Offset(cx, cy), r * 1.35f, r * 2.45f, mCol, br, gl, d, react)
                 }
+            }
+        }
+    }
+
+    @Composable
+    private fun LiveNixieLayer(cfg: StudioDesignConfig, modifier: Modifier = Modifier) {
+        val ctx = LocalContext.current
+        // Subscribe to reactive energy & last digit tap pulses cleanly (zero work when idle)
+        val energy by StudioReactiveBus.energy.collectAsState()
+        val snap by StudioLiveMetrics.snapshot.collectAsState()
+        val kbTopPx = StudioLiveMetrics.kbTopPx.toFloat().let { raw ->
+            if (raw > 0f) raw else (snap.kbTopFrac * snap.overlayHeightPx)
+        }
+        Canvas(modifier = modifier.graphicsLayer { clip = false }) {
+            // Read energy + snap so Compose redraws on typing flares & keyboard height changes
+            if (energy >= -1f && snap.overlayHeightPx >= 0) {
+                val native = drawContext.canvas.nativeCanvas
+                StudioNixieRowRenderer.drawLiveOverlay(
+                    canvas = native,
+                    context = ctx,
+                    kbTopOffsetY = kbTopPx,
+                    viewForAnim = null
+                )
             }
         }
     }

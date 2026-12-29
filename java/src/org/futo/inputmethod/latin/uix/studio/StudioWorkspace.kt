@@ -385,6 +385,14 @@ fun StudioWorkspaceScreen(
                                             if (hypot(c.endX - nx, c.endY - ny) < hitTol * 1.3f) { dragTarget = "c_end"; return@detectDragGestures }
                                         }
                                     }
+                                    if (selKind == "bridge" && curCfg.bridgeCableEnabled) {
+                                        val bx1 = if (curCfg.bridgeCableCustomAnchors) curCfg.bridgeCableStartX else 0.44f
+                                        val by1 = if (curCfg.bridgeCableCustomAnchors) curCfg.bridgeCableStartY else 0.46f
+                                        val bx2 = if (curCfg.bridgeCableCustomAnchors) curCfg.bridgeCableEndX else 0.56f
+                                        val by2 = if (curCfg.bridgeCableCustomAnchors) curCfg.bridgeCableEndY else 0.46f
+                                        if (hypot(bx1 - nx, by1 - ny) < hitTol * 1.4f) { dragTarget = "b_start"; return@detectDragGestures }
+                                        if (hypot(bx2 - nx, by2 - ny) < hitTol * 1.4f) { dragTarget = "b_end"; return@detectDragGestures }
+                                    }
                                     if (selKind == "mod" && selIdx in curCfg.sideModules.indices) {
                                         val m = curCfg.sideModules[selIdx]
                                         if (m.enabled && !m.locked && hypot(m.x - nx, m.y - ny) < hitTol * 1.6f) {
@@ -435,6 +443,24 @@ fun StudioWorkspaceScreen(
                                                 next[selIdx] = old.copy(endX = sp?.x ?: rawX, endY = sp?.y ?: rawY, endPlugAngle = sp?.dir ?: old.endPlugAngle)
                                                 curUpdate(curCfg.copy(customCables = next))
                                             }
+                                        }
+                                        "b_start" -> {
+                                            val sp = nearestSnap(rawX, rawY)
+                                            curUpdate(curCfg.copy(
+                                                bridgeCableCustomAnchors = true,
+                                                bridgeCableStartX = sp?.x ?: rawX,
+                                                bridgeCableStartY = sp?.y ?: rawY,
+                                                bridgeCableStartPlugAngle = sp?.dir ?: curCfg.bridgeCableStartPlugAngle
+                                            ))
+                                        }
+                                        "b_end" -> {
+                                            val sp = nearestSnap(rawX, rawY)
+                                            curUpdate(curCfg.copy(
+                                                bridgeCableCustomAnchors = true,
+                                                bridgeCableEndX = sp?.x ?: rawX,
+                                                bridgeCableEndY = sp?.y ?: rawY,
+                                                bridgeCableEndPlugAngle = sp?.dir ?: curCfg.bridgeCableEndPlugAngle
+                                            ))
                                         }
                                     }
                                 }
@@ -533,6 +559,17 @@ fun StudioWorkspaceScreen(
                             drawCircle(colE, 8.5.dp.toPx() * inv, Offset(c.endX * w, c.endY * h))
                             drawCircle(Color.White, 2.8.dp.toPx() * inv, Offset(c.endX * w, c.endY * h))
                         }
+                        if (selKind == "bridge") {
+                            val bx1 = if (config.bridgeCableCustomAnchors) config.bridgeCableStartX else 0.44f
+                            val by1 = if (config.bridgeCableCustomAnchors) config.bridgeCableStartY else 0.46f
+                            val bx2 = if (config.bridgeCableCustomAnchors) config.bridgeCableEndX else 0.56f
+                            val by2 = if (config.bridgeCableCustomAnchors) config.bridgeCableEndY else 0.46f
+                            drawLine(Color(0xFF22D3EE).copy(alpha = 0.65f), Offset(bx1 * w, by1 * h), Offset(bx2 * w, by2 * h), strokeWidth = 2.dp.toPx() * inv)
+                            drawCircle(Color(0xFF06B6D4), 8.5.dp.toPx() * inv, Offset(bx1 * w, by1 * h))
+                            drawCircle(Color.White, 2.8.dp.toPx() * inv, Offset(bx1 * w, by1 * h))
+                            drawCircle(Color(0xFFF59E0B), 8.5.dp.toPx() * inv, Offset(bx2 * w, by2 * h))
+                            drawCircle(Color.White, 2.8.dp.toPx() * inv, Offset(bx2 * w, by2 * h))
+                        }
                     }
                 }
             }
@@ -570,6 +607,25 @@ fun StudioWorkspaceScreen(
                 when (dockTab) {
                     DockTab.Layers -> {
                         Text("Tap a layer to select it (never accidentally grab a nearby wire!)", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        // First-class Center Bridge Cable layer!
+                        run {
+                            val isSel = selKind == "bridge"
+                            val bCol = Color(if (config.bridgeCableUseAccent) config.splitShellLeftColor else config.bridgeCableColor)
+                            Surface(
+                                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable {
+                                    selKind = "bridge"; dockTab = DockTab.Edit
+                                },
+                                color = if (isSel) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.50f)
+                            ) {
+                                Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Box(Modifier.size(12.dp).clip(CircleShape).background(bCol))
+                                    Text("Center Bridge Cable (${config.bridgeCableStyle})", fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                    Text(if (config.bridgeCableEnabled) "ON" else "OFF", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable {
+                                        onUpdate(config.copy(bridgeCableEnabled = !config.bridgeCableEnabled))
+                                    })
+                                }
+                            }
+                        }
                         config.sideModules.forEachIndexed { idx, m ->
                             val isSel = selKind == "mod" && selIdx == idx
                             val label = StudioDeckOverlay.sideModuleOptions.firstOrNull { it.first == m.style }?.second ?: m.style
@@ -646,6 +702,10 @@ fun StudioWorkspaceScreen(
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Text("Module #${selIdx + 1}", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    OutlinedButton(onClick = {
+                                        val dup = m.copy(id = "m_${System.currentTimeMillis() % 100000}", x = (1f - m.x).coerceIn(0.02f, 0.98f), locked = false)
+                                        val next = config.sideModules + dup; selIdx = next.size - 1; onUpdate(config.copy(sideModules = next))
+                                    }) { Text("Mirror", fontSize = 11.sp) }
                                     OutlinedButton(onClick = { patch { it.copy(locked = !it.locked) } }) { Text(if (m.locked) "Unlock" else "Lock", fontSize = 11.sp) }
                                     OutlinedButton(onClick = {
                                         val next = config.sideModules.toMutableList().apply { removeAt(selIdx) }
@@ -676,6 +736,16 @@ fun StudioWorkspaceScreen(
                             Slider(value = m.brightness, onValueChange = { v -> patch { it.copy(brightness = v) } }, valueRange = 0.3f..1.6f)
                             Text("Glow: ${(m.glow * 100).roundToInt()}%", fontSize = 11.sp)
                             Slider(value = m.glow, onValueChange = { v -> patch { it.copy(glow = v) } }, valueRange = 0f..1f)
+                            if (m.style == "fan" || m.style == "dual_fan") {
+                                Text("Fan spin speed: ${String.format("%.1f", m.speed)}x", fontSize = 11.sp)
+                                Slider(value = m.speed, onValueChange = { v -> patch { it.copy(speed = v) } }, valueRange = 0f..2f)
+                                Text("Fan LED mode", fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    StudioDeckOverlay.fanModeOptions.forEach { (id, lbl) ->
+                                        FilterChip(selected = config.sideFanMode == id, onClick = { onUpdate(config.copy(sideFanMode = id)) }, label = { Text(lbl, fontSize = 10.sp) })
+                                    }
+                                }
+                            }
                         } else if (selKind == "cable" && selIdx in config.customCables.indices) {
                             val c = config.customCables[selIdx]
                             val sDir = c.startPlugAngle.ifBlank { c.plugAngle }
@@ -689,6 +759,19 @@ fun StudioWorkspaceScreen(
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Text("Cable #${selIdx + 1}", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    OutlinedButton(onClick = {
+                                        val flipAngle = { a: String -> when (a) { "left" -> "right"; "right" -> "left"; else -> a } }
+                                        val dup = c.copy(
+                                            id = "c_${System.currentTimeMillis() % 100000}",
+                                            startX = (1f - c.startX).coerceIn(0.01f, 0.99f),
+                                            endX = (1f - c.endX).coerceIn(0.01f, 0.99f),
+                                            curveX = -c.curveX,
+                                            startPlugAngle = flipAngle(c.startPlugAngle),
+                                            endPlugAngle = flipAngle(c.endPlugAngle),
+                                            locked = false
+                                        )
+                                        val next = config.customCables + dup; selIdx = next.size - 1; onUpdate(config.copy(customCables = next))
+                                    }) { Text("Mirror", fontSize = 11.sp) }
                                     OutlinedButton(onClick = { patch { it.copy(locked = !it.locked) } }) { Text(if (c.locked) "Unlock" else "Lock", fontSize = 11.sp) }
                                     OutlinedButton(onClick = {
                                         val next = config.customCables.toMutableList().apply { removeAt(selIdx) }
@@ -726,6 +809,98 @@ fun StudioWorkspaceScreen(
                             Slider(value = c.curveY, onValueChange = { v -> patch { it.copy(curveY = v) } }, valueRange = -80f..80f)
                             Text("Thickness: ${String.format("%.1f", c.thicknessDp)} dp", fontSize = 11.sp)
                             Slider(value = c.thicknessDp, onValueChange = { v -> patch { it.copy(thicknessDp = v) } }, valueRange = 1.5f..8f)
+                            Text("Coil loop count: ${c.coilCount}", fontSize = 11.sp)
+                            Slider(value = c.coilCount.toFloat(), onValueChange = { v -> patch { it.copy(coilCount = v.roundToInt().coerceIn(4, 22)) } }, valueRange = 4f..22f)
+                            Text("Coil loop width: ${String.format("%.1f", c.coilWidthDp)} dp", fontSize = 11.sp)
+                            Slider(value = c.coilWidthDp, onValueChange = { v -> patch { it.copy(coilWidthDp = v) } }, valueRange = 3f..16f)
+                            Text("Glow: ${(c.glow * 100).roundToInt()}%", fontSize = 11.sp)
+                            Slider(value = c.glow, onValueChange = { v -> patch { it.copy(glow = v) } }, valueRange = 0f..1f)
+                            Text("Fine nudge Start (Cyan) / End (Amber)", fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                OutlinedButton(onClick = { patch { it.copy(startX = (it.startX - 0.005f).coerceIn(0.01f, 0.99f)) } }, modifier = Modifier.weight(1f)) { Text("S←", fontSize = 10.sp) }
+                                OutlinedButton(onClick = { patch { it.copy(startY = (it.startY - 0.005f).coerceIn(0.04f, 0.96f)) } }, modifier = Modifier.weight(1f)) { Text("S↑", fontSize = 10.sp) }
+                                OutlinedButton(onClick = { patch { it.copy(startY = (it.startY + 0.005f).coerceIn(0.04f, 0.96f)) } }, modifier = Modifier.weight(1f)) { Text("S↓", fontSize = 10.sp) }
+                                OutlinedButton(onClick = { patch { it.copy(startX = (it.startX + 0.005f).coerceIn(0.01f, 0.99f)) } }, modifier = Modifier.weight(1f)) { Text("S→", fontSize = 10.sp) }
+                            }
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                OutlinedButton(onClick = { patch { it.copy(endX = (it.endX - 0.005f).coerceIn(0.01f, 0.99f)) } }, modifier = Modifier.weight(1f)) { Text("E←", fontSize = 10.sp) }
+                                OutlinedButton(onClick = { patch { it.copy(endY = (it.endY - 0.005f).coerceIn(0.04f, 0.96f)) } }, modifier = Modifier.weight(1f)) { Text("E↑", fontSize = 10.sp) }
+                                OutlinedButton(onClick = { patch { it.copy(endY = (it.endY + 0.005f).coerceIn(0.04f, 0.96f)) } }, modifier = Modifier.weight(1f)) { Text("E↓", fontSize = 10.sp) }
+                                OutlinedButton(onClick = { patch { it.copy(endX = (it.endX + 0.005f).coerceIn(0.01f, 0.99f)) } }, modifier = Modifier.weight(1f)) { Text("E→", fontSize = 10.sp) }
+                            }
+                        } else if (selKind == "bridge") {
+                            val bridgeStyles = listOf(
+                                "top_arc" to "Top Arc",
+                                "coiled_aviator" to "Coiled Aviator",
+                                "braided_dual" to "Braided Dual",
+                                "helical_dna" to "Helical DNA",
+                                "trrs_armored" to "TRRS Armored",
+                                "fiber_optic" to "Fiber Optic",
+                                "ribbon_ide" to "IDE Ribbon",
+                                "usb_c_braid" to "USB-C Braid",
+                                "twin_copper" to "Twin Copper",
+                                "chain_links" to "Chain Links",
+                                "plasma_conduit" to "Plasma Conduit",
+                                "zip_tied_loom" to "Zip-Tied Loom",
+                                "bungee_loop" to "Bungee Loop",
+                                "neon_tube" to "Neon Tube",
+                                "s_curve" to "S-Curve",
+                                "cyber_ribbon" to "Cyber Ribbon",
+                                "spacebar_bridge" to "Spacebar Bridge",
+                                "none" to "Hidden"
+                            )
+                            val dirs = listOf("auto" to "Auto", "right" to "→", "left" to "←", "down" to "↓", "up" to "↑", "follow" to "Wire")
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text("Center Bridge Cable", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                Switch(checked = config.bridgeCableEnabled, onCheckedChange = { onUpdate(config.copy(bridgeCableEnabled = it)) })
+                            }
+                            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                bridgeStyles.forEach { (id, lbl) ->
+                                    FilterChip(selected = config.bridgeCableStyle == id, onClick = { onUpdate(config.copy(bridgeCableStyle = id)) }, label = { Text(lbl, fontSize = 10.sp) })
+                                }
+                            }
+                            Text("Start plug (Left / Cyan dot)", fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                dirs.forEach { (id, lbl) -> FilterChip(selected = config.bridgeCableStartPlugAngle == id, onClick = { onUpdate(config.copy(bridgeCableStartPlugAngle = id)) }, label = { Text(lbl, fontSize = 11.sp) }) }
+                            }
+                            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                StudioDeckOverlay.plugStyleOptions.forEach { (id, lbl) -> FilterChip(selected = config.bridgeCableStartPlugStyle == id, onClick = { onUpdate(config.copy(bridgeCableStartPlugStyle = id)) }, label = { Text(lbl, fontSize = 10.sp) }) }
+                            }
+                            Text("End plug (Right / Amber dot)", fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                dirs.forEach { (id, lbl) -> FilterChip(selected = config.bridgeCableEndPlugAngle == id, onClick = { onUpdate(config.copy(bridgeCableEndPlugAngle = id)) }, label = { Text(lbl, fontSize = 11.sp) }) }
+                            }
+                            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                StudioDeckOverlay.plugStyleOptions.forEach { (id, lbl) -> FilterChip(selected = config.bridgeCableEndPlugStyle == id, onClick = { onUpdate(config.copy(bridgeCableEndPlugStyle = id)) }, label = { Text(lbl, fontSize = 10.sp) }) }
+                            }
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                FilterChip(selected = config.bridgeCableLayer == "front", onClick = { onUpdate(config.copy(bridgeCableLayer = "front")) }, label = { Text("In Front", fontSize = 11.sp) })
+                                FilterChip(selected = config.bridgeCableLayer == "behind_keys", onClick = { onUpdate(config.copy(bridgeCableLayer = "behind_keys")) }, label = { Text("Behind Keys", fontSize = 11.sp) })
+                                OutlinedButton(onClick = { onUpdate(config.copy(bridgeCableCustomAnchors = false, bridgeCableStartPlugAngle = "right", bridgeCableEndPlugAngle = "left")) }) { Text("Snap Gap", fontSize = 10.sp) }
+                            }
+                            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                wsSwatches.forEach { col ->
+                                    Box(Modifier.size(26.dp).clip(CircleShape).background(Color(col)).border(if (!config.bridgeCableUseAccent && config.bridgeCableColor == col) 2.5.dp else 1.dp, if (!config.bridgeCableUseAccent && config.bridgeCableColor == col) Color.White else Color.Black.copy(alpha = 0.4f), CircleShape).clickable { onUpdate(config.copy(bridgeCableUseAccent = false, bridgeCableColor = col)) })
+                                }
+                            }
+                            Text("Coil loop count: ${config.bridgeCableCoilCount.roundToInt()}", fontSize = 11.sp)
+                            Slider(value = config.bridgeCableCoilCount, onValueChange = { onUpdate(config.copy(bridgeCableCoilCount = it)) }, valueRange = 2f..32f)
+                            Text("Coil loop width: ${String.format("%.1f", config.bridgeCableCoilWidthDp)} dp", fontSize = 11.sp)
+                            Slider(value = config.bridgeCableCoilWidthDp, onValueChange = { onUpdate(config.copy(bridgeCableCoilWidthDp = it)) }, valueRange = 2f..24f)
+                            Text("Thickness: ${String.format("%.1f", config.bridgeCableThicknessDp)} dp", fontSize = 11.sp)
+                            Slider(value = config.bridgeCableThicknessDp, onValueChange = { onUpdate(config.copy(bridgeCableThicknessDp = it)) }, valueRange = 1.5f..18f)
+                            Text("Plug scale: ${(config.bridgeCablePlugScale * 100).roundToInt()}%", fontSize = 11.sp)
+                            Slider(value = config.bridgeCablePlugScale, onValueChange = { onUpdate(config.copy(bridgeCablePlugScale = it)) }, valueRange = 0f..2.2f)
+                            Text("Vertical position in gap: ${(config.bridgeCablePosition * 100).roundToInt()}%", fontSize = 11.sp)
+                            Slider(value = config.bridgeCablePosition, onValueChange = { onUpdate(config.copy(bridgeCablePosition = it, bridgeCableCustomAnchors = false)) }, valueRange = 0f..1f)
+                            Text("Sag / Arch: ${String.format("%.2f", config.bridgeCableSag)}", fontSize = 11.sp)
+                            Slider(value = config.bridgeCableSag, onValueChange = { onUpdate(config.copy(bridgeCableSag = it)) }, valueRange = -2f..2f)
+                            Text("Curve X: ${config.bridgeCableCurveX.roundToInt()} dp", fontSize = 11.sp)
+                            Slider(value = config.bridgeCableCurveX, onValueChange = { onUpdate(config.copy(bridgeCableCurveX = it)) }, valueRange = -120f..120f)
+                            Text("Curve Y: ${config.bridgeCableCurveY.roundToInt()} dp", fontSize = 11.sp)
+                            Slider(value = config.bridgeCableCurveY, onValueChange = { onUpdate(config.copy(bridgeCableCurveY = it)) }, valueRange = -120f..120f)
+                            Text("Glow: ${(config.bridgeCableGlow * 100).roundToInt()}%", fontSize = 11.sp)
+                            Slider(value = config.bridgeCableGlow, onValueChange = { onUpdate(config.copy(bridgeCableGlow = it)) }, valueRange = 0f..1.4f)
                         } else {
                             Text("Pick any item from Layers or tap it on the canvas to edit it here.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -737,7 +912,7 @@ fun StudioWorkspaceScreen(
                             Switch(checked = config.nixieEnabled, onCheckedChange = { onUpdate(config.copy(nixieEnabled = it)) })
                         }
                         if (config.nixieEnabled) {
-                            Text("6 realistic glass tube styles", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("7 realistic glass tube styles (split bases follow your gap!)", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             StudioNixieRowRenderer.styles.chunked(2).forEach { pair ->
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                                     pair.forEach { (id, label) ->

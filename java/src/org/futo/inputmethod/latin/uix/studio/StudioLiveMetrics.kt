@@ -39,6 +39,19 @@ object StudioLiveMetrics {
     @Volatile var overlayH: Int = 0
     @Volatile var kbTopPx: Int = 0
     @Volatile var kbHeightPx: Int = 0
+    @Volatile var overlayRootY: Float = 0f
+    @Volatile var kbRootY: Float = 0f
+    @Volatile var isOneHandedMode: Boolean = false
+    @Volatile var isOverlayActive: Boolean = false
+
+    @JvmStatic
+    fun updateKbTopFromRootY(kbY: Float) {
+        kbRootY = kbY
+        if (overlayRootY > 0f || kbY > 0f) {
+            val delta = (kbY - overlayRootY).toInt()
+            if (delta >= 0) kbTopPx = delta
+        }
+    }
 
     private val _snapshot = MutableStateFlow(LiveKeyboardSnapshot())
     val snapshot: StateFlow<LiveKeyboardSnapshot> = _snapshot.asStateFlow()

@@ -272,6 +272,10 @@ data class StudioDesignConfig(
     val bridgeCableGlowStyle: String = "comet_orb",
     val bridgeCableGlowUseCustomColor: Boolean = false,
     val bridgeCableGlowColor: Int = 0xFF22D3EE.toInt(),
+    val bridgeCableStartPlugStyle: String = "aviator_gx16",
+    val bridgeCableEndPlugStyle: String = "aviator_gx16",
+    val bridgeCableStartPlugAngle: String = "right",
+    val bridgeCableEndPlugAngle: String = "left",
 
     // Interactive Center Trackpad Divider (drag to move cursor + live thumb glow!)
     val trackpadEnabled: Boolean = true,
@@ -342,6 +346,8 @@ data class StudioDesignConfig(
     // Top bar extra transparency & spacing control
     val topBarBgOpacity: Float = 0.88f,
     val topBarKeyGapDp: Float = 4.0f,
+    val topBarShowLiveBg: Boolean = true,
+    val topBarTrayOpacity: Float = 0.20f,
 
     // Cyberdeck hardware monitor display & attachable cable controls
     val suggestionBarGapDp: Float = 2.0f,
@@ -493,6 +499,7 @@ data class StudioDesignConfig(
         edgeAccessoryGlow = edgeAccessoryGlow.coerceIn(0f, 1f),
         topBarBgOpacity = topBarBgOpacity.coerceIn(0f, 1f),
         topBarKeyGapDp = topBarKeyGapDp.coerceIn(0f, 10f),
+        topBarTrayOpacity = topBarTrayOpacity.coerceIn(0f, 1f),
         suggestionBarGapDp = suggestionBarGapDp.coerceIn(0f, 10f),
         suggestionBarHeightDp = suggestionBarHeightDp.coerceIn(34f, 68f),
         suggestionBarTiltDeg = suggestionBarTiltDeg.coerceIn(0f, 38f),
