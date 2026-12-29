@@ -194,6 +194,9 @@ data class StudioDesignConfig(
     // Live animated GIF / photo keyboard background
     val liveBgEnabled: Boolean = true,
     val liveBgDimAlpha: Float = 0.28f,
+    val liveBgScale: Float = 1.0f,
+    val liveBgOffsetX: Float = 0.0f,
+    val liveBgOffsetY: Float = 0.0f,
 
     // Separate left / right split half photos (kept razor sharp — clips to 3D stepped shells!)
     val splitHalfBgEnabled: Boolean = true,
@@ -449,6 +452,9 @@ data class StudioDesignConfig(
         tapEffectAlpha = tapEffectAlpha.coerceIn(0.15f, 1.0f),
         tapEffectDurationMs = tapEffectDurationMs.coerceIn(180f, 700f),
         liveBgDimAlpha = liveBgDimAlpha.coerceIn(0f, 0.85f),
+        liveBgScale = liveBgScale.coerceIn(1.0f, 3.5f),
+        liveBgOffsetX = liveBgOffsetX.coerceIn(-1.0f, 1.0f),
+        liveBgOffsetY = liveBgOffsetY.coerceIn(-1.0f, 1.0f),
         splitHalfBgOpacity = splitHalfBgOpacity.coerceIn(0.15f, 1.0f),
         splitHalfBgDimAlpha = splitHalfBgDimAlpha.coerceIn(0f, 0.85f),
         splitHalfBgBlur = splitHalfBgBlur.coerceIn(0f, 18f),
@@ -563,6 +569,9 @@ data class StudioDesignConfig(
                 keepSpacingOnPreset = this.keepSpacingOnPreset,
                 liveBgEnabled = this.liveBgEnabled,
                 liveBgDimAlpha = this.liveBgDimAlpha,
+                liveBgScale = this.liveBgScale,
+                liveBgOffsetX = this.liveBgOffsetX,
+                liveBgOffsetY = this.liveBgOffsetY,
                 splitHalfBgEnabled = this.splitHalfBgEnabled,
                 splitHalfBgOpacity = this.splitHalfBgOpacity,
                 splitHalfBgDimAlpha = this.splitHalfBgDimAlpha,

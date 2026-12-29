@@ -83,6 +83,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import android.content.Context
+import android.content.ClipData
+import android.content.ClipboardManager
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.input.pointer.pointerInput
 import org.futo.inputmethod.latin.uix.settings.ScreenTitle
 import org.futo.inputmethod.latin.uix.getSettingBlocking
 import org.futo.inputmethod.latin.uix.setSetting
@@ -181,11 +187,59 @@ fun StudioDesignerScreen(navController: NavHostController = rememberNavControlle
         } else {
             val (ok, msg) = StudioMediaStore.saveLiveBackground(context, uri)
             if (ok) {
-                val updated = config.copy(liveBgEnabled = true)
+                val updated = config.copy(
+                    liveBgEnabled = true,
+                    liveBgScale = 1.0f,
+                    liveBgOffsetX = 0.0f,
+                    liveBgOffsetY = 0.0f
+                )
                 config = updated
                 scope.launch { StudioConfigStore.save(context, updated) }
             }
             statusMessage = msg
+        }
+    }
+    val exportLiveBgLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("*/*")
+    ) { uri: Uri? ->
+        val src = StudioMediaStore.getLiveBackgroundFile(context)
+        if (uri == null) {
+            statusMessage = "Export cancelled"
+        } else if (src == null || !src.exists()) {
+            statusMessage = "No background GIF/photo saved yet"
+        } else {
+            scope.launch {
+                val res = withContext(Dispatchers.IO) {
+                    try {
+                        context.contentResolver.openOutputStream(uri)?.use { out ->
+                            src.inputStream().use { inp -> inp.copyTo(out) }
+                        } ?: return@withContext false to "Could not open destination file"
+                        true to "Saved ${src.name}! You can attach it in chat with your setup JSON."
+                    } catch (e: Exception) {
+                        false to "Save failed: ${e.message ?: "storage error"}"
+                    }
+                }
+                statusMessage = res.second
+            }
+        }
+    }
+    val onExportLiveBg: () -> Unit = {
+        val src = StudioMediaStore.getLiveBackgroundFile(context)
+        if (src == null || !src.exists()) {
+            statusMessage = "No background GIF/photo saved yet"
+        } else {
+            val ext = src.extension.lowercase().ifBlank { "gif" }
+            exportLiveBgLauncher.launch("studio_setup_bg.$ext")
+        }
+    }
+    val onCopySetupJson: () -> Unit = {
+        try {
+            val encoded = StudioConfigStore.encode(config)
+            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(ClipData.newPlainText("Studio Setup JSON", encoded))
+            statusMessage = "Copied setup JSON! Paste it in chat (zero typing data included)."
+        } catch (e: Exception) {
+            statusMessage = "Could not copy setup: ${e.message ?: "clipboard error"}"
         }
     }
 
@@ -434,7 +488,10 @@ fun StudioDesignerScreen(navController: NavHostController = rememberNavControlle
                     onOpenSaveDialog = {
                         newPresetName = "My Setup ${customPresets.size + 1}"
                         showSavePresetDialog = true
-                    }
+                    },
+                    onCopySetupJson = onCopySetupJson,
+                    onExportLiveBg = onExportLiveBg,
+                    hasLiveBg = StudioMediaStore.hasLiveBackground(context)
                 )
 
 
@@ -507,6 +564,7 @@ fun StudioDesignerScreen(navController: NavHostController = rememberNavControlle
                         StudioMediaStore.removeLiveBackground(context)
                         statusMessage = "Removed live GIF/photo background"
                     },
+                    onExportLiveBg = onExportLiveBg,
                     onPickSplitLeft = { splitLeftPicker.launch(arrayOf("image/*")) },
                     onRemoveSplitLeft = {
                         StudioMediaStore.removeSplitHalfPhoto(context, isLeft = true)
@@ -776,6 +834,9 @@ private fun StudioLivePreviewCard(
                 file = liveBgFile,
                 dimAlpha = config.liveBgDimAlpha,
                 reloadKey = mediaVersion,
+                scale = config.liveBgScale,
+                offsetX = config.liveBgOffsetX,
+                offsetY = config.liveBgOffsetY,
                 modifier = Modifier.fillMaxSize()
             )
         } else if (!hasSplitBg) {
@@ -1870,7 +1931,10 @@ private fun PresetsTab(
     onRequestApplyBuiltIn: (StudioPreset) -> Unit,
     onRequestApplyCustom: (CustomStudioPreset) -> Unit,
     onDeleteCustom: (CustomStudioPreset) -> Unit,
-    onOpenSaveDialog: () -> Unit
+    onOpenSaveDialog: () -> Unit,
+    onCopySetupJson: () -> Unit,
+    onExportLiveBg: () -> Unit,
+    hasLiveBg: Boolean
 ) {
     val cloudCtx = LocalContext.current
     val cloudScope = rememberCoroutineScope()
@@ -2055,6 +2119,30 @@ private fun PresetsTab(
         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
         Text("Save Current Setup as Preset")
+    }
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+        shape = RoundedCornerShape(14.dp)
+    ) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Share Exact Setup (Settings Only)", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            Text(
+                "Load your setup first (e.g. Setup #5), then tap Copy Setup JSON (includes GIF crop/zoom, zero typing or word data). Use Save BG GIF to grab the exact animated file too.",
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onCopySetupJson, modifier = Modifier.weight(1f)) {
+                    Text("Copy Setup JSON", fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (hasLiveBg) {
+                    OutlinedButton(onClick = onExportLiveBg, modifier = Modifier.weight(1f)) {
+                        Text("Save BG GIF", fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
     }
 
     if (customPresets.isNotEmpty()) {
@@ -2919,6 +3007,7 @@ private fun PhotosTab(
     onRemoveKeyPhoto: (String) -> Unit,
     onPickLiveBg: () -> Unit,
     onRemoveLiveBg: () -> Unit,
+    onExportLiveBg: () -> Unit,
     onPickSplitLeft: () -> Unit,
     onRemoveSplitLeft: () -> Unit,
     onPickSplitRight: () -> Unit,
@@ -2985,6 +3074,128 @@ private fun PhotosTab(
                     0f..0.85f
                 ) {
                     onUpdate(config.copy(liveBgDimAlpha = it))
+                }
+                val liveFile = remember(mediaVersion, hasLiveBg) { StudioMediaStore.getLiveBackgroundFile(context) }
+                if (liveFile != null && config.liveBgEnabled) {
+                    val latestCfg by rememberUpdatedState(config)
+                    val latestUpd by rememberUpdatedState(onUpdate)
+                    Text(
+                        "Drag to position • Pinch to zoom (matches keyboard + top row)",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(148.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+                            .pointerInput(liveFile.absolutePath) {
+                                detectTransformGestures { _, pan, zoom, _ ->
+                                    val cur = latestCfg
+                                    val nextScale = (cur.liveBgScale * zoom).coerceIn(1.0f, 3.5f)
+                                    val panSens = 1.6f / nextScale.coerceAtLeast(1.0f)
+                                    val dx = if (size.width > 0) (pan.x / size.width.toFloat()) * panSens else 0f
+                                    val dy = if (size.height > 0) (pan.y / size.height.toFloat()) * panSens else 0f
+                                    latestUpd(
+                                        cur.copy(
+                                            liveBgScale = nextScale,
+                                            liveBgOffsetX = (cur.liveBgOffsetX + dx).coerceIn(-1.0f, 1.0f),
+                                            liveBgOffsetY = (cur.liveBgOffsetY + dy).coerceIn(-1.0f, 1.0f)
+                                        )
+                                    )
+                                }
+                            }
+                    ) {
+                        StudioLiveBackgroundView(
+                            file = liveFile,
+                            dimAlpha = config.liveBgDimAlpha,
+                            reloadKey = mediaVersion,
+                            scale = config.liveBgScale,
+                            offsetX = config.liveBgOffsetX,
+                            offsetY = config.liveBgOffsetY,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        // Subtle wireframe showing top row + key grid zone
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val topBarH = size.height * 0.16f
+                            drawLine(
+                                color = Color.White.copy(alpha = 0.55f),
+                                start = androidx.compose.ui.geometry.Offset(0f, topBarH),
+                                end = androidx.compose.ui.geometry.Offset(size.width, topBarH),
+                                strokeWidth = 1.2.dp.toPx()
+                            )
+                            val rowCount = 4
+                            for (r in 1 until rowCount) {
+                                val ry = topBarH + (size.height - topBarH) * (r.toFloat() / rowCount.toFloat())
+                                drawLine(
+                                    color = Color.White.copy(alpha = 0.22f),
+                                    start = androidx.compose.ui.geometry.Offset(0f, ry),
+                                    end = androidx.compose.ui.geometry.Offset(size.width, ry),
+                                    strokeWidth = 0.8.dp.toPx()
+                                )
+                            }
+                            drawLine(
+                                color = Color.White.copy(alpha = 0.22f),
+                                start = androidx.compose.ui.geometry.Offset(size.width * 0.5f, topBarH),
+                                end = androidx.compose.ui.geometry.Offset(size.width * 0.5f, size.height),
+                                strokeWidth = 0.8.dp.toPx()
+                            )
+                        }
+                        Surface(
+                            color = Color.Black.copy(alpha = 0.45f),
+                            shape = RoundedCornerShape(6.dp),
+                            modifier = Modifier.align(Alignment.TopStart).padding(6.dp)
+                        ) {
+                            Text(
+                                "TOP ROW EDGE",
+                                fontSize = 9.sp,
+                                color = Color.White.copy(alpha = 0.9f),
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                    StudioSlider(
+                        "GIF / Photo zoom",
+                        "${String.format("%.2f", config.liveBgScale)}x",
+                        config.liveBgScale,
+                        1.0f..3.5f
+                    ) {
+                        onUpdate(config.copy(liveBgScale = it))
+                    }
+                    StudioSlider(
+                        "Move horizontal",
+                        "${(config.liveBgOffsetX * 100).roundToInt()}%",
+                        config.liveBgOffsetX,
+                        -1.0f..1.0f
+                    ) {
+                        onUpdate(config.copy(liveBgOffsetX = it))
+                    }
+                    StudioSlider(
+                        "Move vertical",
+                        "${(config.liveBgOffsetY * 100).roundToInt()}%",
+                        config.liveBgOffsetY,
+                        -1.0f..1.0f
+                    ) {
+                        onUpdate(config.copy(liveBgOffsetY = it))
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                onUpdate(config.copy(liveBgScale = 1.0f, liveBgOffsetX = 0.0f, liveBgOffsetY = 0.0f))
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Reset Framing", fontSize = 11.sp, maxLines = 1)
+                        }
+                        OutlinedButton(
+                            onClick = onExportLiveBg,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Save BG GIF", fontSize = 11.sp, maxLines = 1)
+                        }
+                    }
                 }
             }
         }

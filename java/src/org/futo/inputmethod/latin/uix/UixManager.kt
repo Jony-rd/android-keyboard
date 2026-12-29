@@ -240,6 +240,9 @@ fun BoxScope.KeyboardBackground(
                 file = liveBgFile,
                 dimAlpha = studioBgCfg.liveBgDimAlpha,
                 reloadKey = studioMediaVer,
+                scale = studioBgCfg.liveBgScale,
+                offsetX = studioBgCfg.liveBgOffsetX,
+                offsetY = studioBgCfg.liveBgOffsetY,
                 modifier = Modifier.matchParentSize()
             )
         }
