@@ -654,10 +654,18 @@ fun ActionItemSmall(action: Action, onSelect: (Action) -> Unit, onLongSelect: (A
         .let { m ->
             if (is3dHardware) {
                 val btnAlpha = if (sCfg.topBarShowLiveBg) sCfg.topBarBgOpacity.coerceIn(0.28f, 0.92f) else 0.96f
+                val rimStr = sCfg.topBar3dRimStrength.coerceIn(0f, 1f)
+                val lipColor = when (sCfg.topBar3dRimMode) {
+                    "silver" -> Color(0xFF94A3B8).copy(alpha = (0.38f + 0.52f * rimStr) * btnAlpha.coerceAtLeast(0.45f))
+                    "accent" -> accent.copy(alpha = (0.35f + 0.55f * rimStr) * btnAlpha.coerceAtLeast(0.45f))
+                    "gunmetal" -> Color(0xFF475569).copy(alpha = (0.42f + 0.50f * rimStr) * btnAlpha.coerceAtLeast(0.45f))
+                    else -> Color(0xFF06090F).copy(alpha = (btnAlpha * 0.85f).coerceIn(0.18f, 0.95f))
+                }
+                val lipDp = if (sCfg.topBar3dEnabled) sCfg.topBar3dDepthDp.coerceIn(0f, 3.2f).dp else 0.dp
                 m
-                    .padding(horizontal = 3.dp, vertical = 5.dp)
-                    .background(Color(0xFF06090F).copy(alpha = (btnAlpha * 0.85f).coerceIn(0.18f, 0.95f)), btnShape)
-                    .padding(bottom = 3.5.dp)
+                    .padding(horizontal = 2.5.dp, vertical = 4.dp)
+                    .background(lipColor, btnShape)
+                    .padding(bottom = lipDp)
                     .clip(btnShape)
                     .background(
                         Brush.verticalGradient(
@@ -667,7 +675,13 @@ fun ActionItemSmall(action: Action, onSelect: (Action) -> Unit, onLongSelect: (A
                             )
                         )
                     )
-                    .border(1.1.dp, accent.copy(alpha = 0.78f), btnShape)
+                    .border(
+                        1.25.dp,
+                        Brush.verticalGradient(
+                            listOf(Color.White.copy(alpha = 0.42f + 0.30f * rimStr), accent.copy(alpha = 0.78f))
+                        ),
+                        btnShape
+                    )
                     .drawBehind {
                         // Tiny tactile status LED dot in top-right corner of the 3D button!
                         drawCircle(accent, radius = 1.6.dp.toPx(), center = Offset(size.width - 4.5.dp.toPx(), 4.5.dp.toPx()))

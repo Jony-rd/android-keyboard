@@ -912,7 +912,7 @@ fun StudioWorkspaceScreen(
                             Switch(checked = config.nixieEnabled, onCheckedChange = { onUpdate(config.copy(nixieEnabled = it)) })
                         }
                         if (config.nixieEnabled) {
-                            Text("7 realistic glass tube styles (split bases follow your gap!)", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("9 glass tube styles (slim 2.5dp split bases!)", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             StudioNixieRowRenderer.styles.chunked(2).forEach { pair ->
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                                     pair.forEach { (id, label) ->
@@ -938,6 +938,8 @@ fun StudioWorkspaceScreen(
                             }
                             Text("Tube size: ${(config.nixieScale * 100).roundToInt()}%", fontSize = 11.sp)
                             Slider(value = config.nixieScale, onValueChange = { onUpdate(config.copy(nixieScale = it)) }, valueRange = 0.65f..1.55f)
+                            Text("Tube height (vertical): ${(config.nixieHeightScale * 100).roundToInt()}%", fontSize = 11.sp)
+                            Slider(value = config.nixieHeightScale, onValueChange = { onUpdate(config.copy(nixieHeightScale = it)) }, valueRange = 0.50f..1.35f)
                             Text("Vertical nudge (Y): ${config.nixieOffsetYDp.roundToInt()} dp", fontSize = 11.sp)
                             Slider(value = config.nixieOffsetYDp, onValueChange = { onUpdate(config.copy(nixieOffsetYDp = it)) }, valueRange = -20f..20f)
                             Text("Spacing width: ${(config.nixieSpacingScale * 100).roundToInt()}%", fontSize = 11.sp)

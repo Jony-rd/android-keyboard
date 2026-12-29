@@ -1,5 +1,6 @@
 package org.futo.inputmethod.latin.uix.studio
 
+import android.view.View
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -31,8 +32,9 @@ data class LiveKeyboardSnapshot(
 }
 
 /**
- * Records the REAL measured dimensions and key coordinates from the user's live keyboard
- * so the Blender/Photoshop-style Workspace canvas matches 1:1 with zero guesswork!
+ * Records REAL measured dimensions and exact Android-window coordinates from the live
+ * keyboard so both StudioDeckOverlay (unclipped Nixie row!) and Workspace match 1:1
+ * with ZERO horizontal or vertical drift across split margins, safe padding & landscape.
  */
 object StudioLiveMetrics {
     @Volatile var overlayW: Int = 0
@@ -41,8 +43,69 @@ object StudioLiveMetrics {
     @Volatile var kbHeightPx: Int = 0
     @Volatile var overlayRootY: Float = 0f
     @Volatile var kbRootY: Float = 0f
+    @Volatile var overlayWinX: Int = 0
+    @Volatile var overlayWinY: Int = 0
+    @Volatile var hasOverlayWinPos: Boolean = false
+    @Volatile var kbWinX: Int = 0
+    @Volatile var kbWinY: Int = 0
+    @Volatile var hasKbWinPos: Boolean = false
     @Volatile var isOneHandedMode: Boolean = false
     @Volatile var isOverlayActive: Boolean = false
+
+    private val tmpWinLoc = IntArray(2)
+
+    private val _geometryVersion = MutableStateFlow(0)
+    val geometryVersion: StateFlow<Int> = _geometryVersion.asStateFlow()
+
+    @JvmStatic
+    fun bumpGeometry() {
+        _geometryVersion.value = _geometryVersion.value + 1
+    }
+
+    @JvmStatic
+    fun updateOverlayWindowPos(winX: Int, winY: Int) {
+        val changed = !hasOverlayWinPos || overlayWinX != winX || overlayWinY != winY
+        overlayWinX = winX
+        overlayWinY = winY
+        overlayRootY = winY.toFloat()
+        hasOverlayWinPos = true
+        if (changed) bumpGeometry()
+    }
+
+    @JvmStatic
+    fun updateKbWindowFromView(view: View) {
+        view.getLocationInWindow(tmpWinLoc)
+        val wx = tmpWinLoc[0]
+        val wy = tmpWinLoc[1]
+        val changed = !hasKbWinPos || kbWinX != wx || kbWinY != wy
+        kbWinX = wx
+        kbWinY = wy
+        kbRootY = wy.toFloat()
+        hasKbWinPos = true
+        if (hasOverlayWinPos) {
+            val dy = wy - overlayWinY
+            if (dy >= 0) kbTopPx = dy
+        }
+        if (changed) bumpGeometry()
+    }
+
+    @JvmStatic
+    fun getKbOffsetXInOverlay(): Float {
+        return if (hasKbWinPos && hasOverlayWinPos) {
+            (kbWinX - overlayWinX).toFloat()
+        } else 0f
+    }
+
+    @JvmStatic
+    fun getKbOffsetYInOverlay(): Float {
+        if (hasKbWinPos && hasOverlayWinPos) {
+            val dy = kbWinY - overlayWinY
+            if (dy >= 0) return dy.toFloat()
+        }
+        return kbTopPx.toFloat().let { raw ->
+            if (raw > 0f) raw else (_snapshot.value.kbTopFrac * _snapshot.value.overlayHeightPx)
+        }
+    }
 
     @JvmStatic
     fun updateKbTopFromRootY(kbY: Float) {
@@ -56,7 +119,6 @@ object StudioLiveMetrics {
     private val _snapshot = MutableStateFlow(LiveKeyboardSnapshot())
     val snapshot: StateFlow<LiveKeyboardSnapshot> = _snapshot.asStateFlow()
 
-    // Cached so we don't rebuild NormalizedKeyBox list every frame while typing
     @Volatile private var lastSig: Int = 0
 
     @JvmStatic
@@ -78,24 +140,23 @@ object StudioLiveMetrics {
         if (keyboard == null || viewW <= 0 || viewH <= 0) return
         val fullW = (if (overlayW > 0) overlayW else viewW).toFloat().coerceAtLeast(1f)
         val fullH = (if (overlayH > 0) overlayH else (kbTopPx + viewH)).toFloat().coerceAtLeast(1f)
-        val topOff = if (overlayH > viewH) (overlayH - viewH).coerceAtMost(kbTopPx.takeIf { it > 0 } ?: (overlayH - viewH)) else 0
-        val sig = (fullW.toInt() * 31 + fullH.toInt()) * 31 + keyboard.sortedKeys.size * 17 + topOff
+        val offX = getKbOffsetXInOverlay()
+        val topOff = getKbOffsetYInOverlay().toInt().coerceAtLeast(0)
+        val sig = (((fullW.toInt() * 31 + fullH.toInt()) * 31 + keyboard.sortedKeys.size * 17 + topOff) * 31 + offX.toInt())
         if (sig == lastSig && _snapshot.value.hasRealMetrics) return
         lastSig = sig
 
         val list = ArrayList<NormalizedKeyBox>(keyboard.sortedKeys.size)
         var ll = 1f; var lt = 1f; var lr = 0f; var lb = 0f
         var rl = 1f; var rt = 1f; var rr = 0f; var rb = 0f
-        val midX = viewW * 0.5f
-
+        val midX = offX + viewW * 0.5f
         var minTop = Int.MAX_VALUE
         for (k in keyboard.sortedKeys) {
             if (k.y < minTop) minTop = k.y
         }
         val numRowLimit = minTop + (viewH * 0.14f).toInt()
-
         for (k in keyboard.sortedKeys) {
-            val lPx = (k.drawX + padLeft).toFloat()
+            val lPx = k.drawX + padLeft + offX
             val tPx = (k.y + padTop + topOff).toFloat()
             val rPx = lPx + k.drawWidth
             val bPx = tPx + k.height

@@ -1397,8 +1397,8 @@ class UixManager(private val latinIME: LatinIME) {
                 org.futo.inputmethod.latin.uix.studio.StudioLiveMetrics.isOverlayActive = overlayShown
                 Box(modifier = Modifier.fillMaxWidth().graphicsLayer { clip = false }
                     .onGloballyPositioned { coords ->
-                        val p = coords.localToRoot(Offset.Zero)
-                        org.futo.inputmethod.latin.uix.studio.StudioLiveMetrics.overlayRootY = p.y
+                        val p = coords.localToWindow(Offset.Zero)
+                        org.futo.inputmethod.latin.uix.studio.StudioLiveMetrics.updateOverlayWindowPos(p.x.toInt(), p.y.toInt())
                     }
                     .onSizeChanged {
                         org.futo.inputmethod.latin.uix.studio.StudioLiveMetrics.updateOverlayBounds(it.width, it.height)
@@ -1455,7 +1455,7 @@ class UixManager(private val latinIME: LatinIME) {
                         latinIME.LegacyKeyboardView(modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .onGloballyPositioned { coords ->
-                                val p = coords.localToRoot(Offset.Zero)
+                                val p = coords.localToWindow(Offset.Zero)
                                 org.futo.inputmethod.latin.uix.studio.StudioLiveMetrics.updateKbTopFromRootY(p.y)
                             }
                             .onSizeChanged {

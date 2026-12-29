@@ -326,7 +326,9 @@ class BasicThemeProvider(val context: Context, val colorScheme: KeyboardColorSch
             accentColor = accentColor,
             pressed = isPressed,
             isAccentKey = isAccentKey,
-            density = dens
+            density = dens,
+            rimMode = StudioConfigStore.get(context).keycap3dRimMode,
+            rimStrength = StudioConfigStore.get(context).keycap3dRimStrength
         )
         return VisualStyleDescriptor(
             backgroundDrawable = bg(false),

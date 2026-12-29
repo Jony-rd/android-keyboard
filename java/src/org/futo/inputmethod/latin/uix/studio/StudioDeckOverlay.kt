@@ -1064,19 +1064,35 @@ object StudioDeckOverlay {
     @Composable
     private fun LiveNixieLayer(cfg: StudioDesignConfig, modifier: Modifier = Modifier) {
         val ctx = LocalContext.current
-        // Subscribe to reactive energy & last digit tap pulses cleanly (zero work when idle)
+        // Read live config state directly so slider/style/size changes redraw INSTANTLY while KB stays open!
+        val liveCfg by StudioConfigStore.state.collectAsState()
         val energy by StudioReactiveBus.energy.collectAsState()
+        val geomVer by StudioLiveMetrics.geometryVersion.collectAsState()
         val snap by StudioLiveMetrics.snapshot.collectAsState()
-        val kbTopPx = StudioLiveMetrics.kbTopPx.toFloat().let { raw ->
-            if (raw > 0f) raw else (snap.kbTopFrac * snap.overlayHeightPx)
-        }
         Canvas(modifier = modifier.graphicsLayer { clip = false }) {
-            // Read energy + snap so Compose redraws on typing flares & keyboard height changes
-            if (energy >= -1f && snap.overlayHeightPx >= 0) {
-                val native = drawContext.canvas.nativeCanvas
+            val activeCfg = if (liveCfg.nixieEnabled) liveCfg else cfg
+            // Explicitly read reactive inputs inside DrawScope so Compose always invalidates on change!
+            val _force = activeCfg.nixieStyle.length +
+                activeCfg.nixieColor +
+                (if (activeCfg.nixieShowBase) 1 else 0) +
+                geomVer +
+                snap.overlayWidthPx +
+                (activeCfg.nixieScale * 100f).toInt() +
+                (activeCfg.nixieHeightScale * 100f).toInt() +
+                (activeCfg.nixieOffsetYDp * 10f).toInt() +
+                (activeCfg.nixieSpacingScale * 100f).toInt() +
+                (activeCfg.nixieBrightness * 100f).toInt() +
+                (activeCfg.nixieGlow * 100f).toInt() +
+                (activeCfg.nixieBaseSpill * 100f).toInt() +
+                (energy * 100f).toInt()
+            if (_force != Int.MIN_VALUE && activeCfg.nixieEnabled) {
+                val kbLeftPx = StudioLiveMetrics.getKbOffsetXInOverlay()
+                val kbTopPx = StudioLiveMetrics.getKbOffsetYInOverlay()
                 StudioNixieRowRenderer.drawLiveOverlay(
-                    canvas = native,
+                    canvas = drawContext.canvas.nativeCanvas,
                     context = ctx,
+                    cfg = activeCfg,
+                    kbLeftOffsetX = kbLeftPx,
                     kbTopOffsetY = kbTopPx,
                     viewForAnim = null
                 )

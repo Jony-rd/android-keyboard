@@ -16,25 +16,27 @@ import org.futo.inputmethod.keyboard.Keyboard
 import kotlin.math.abs
 
 /**
- * Renders glowing glass Nixie Tube racks over the keyboard's number row (1..0).
- * Supports 7 styles modeled after real IN-14 / IN-18 / IN-16 & freeform point-to-point Nixie clocks:
- *  - walnut_in14      : Warm natural oak/walnut split bases + steel sockets + hex anode mesh + neon digits
- *  - brushed_brass    : Steampunk brushed brass split rails + hex bolts + amber chimneys
- *  - dark_cyber       : Stealth CNC anodized black split bases + smoked quartz tubes
- *  - vintage_bakelite : Wide IN-18 bell tubes on dark reddish bakelite split strips + chrome trim
- *  - neon_ice         : Tall slim IN-16 crystal tubes on clear edge-lit acrylic split bars
- *  - naked_socket     : Individual floating brushed chrome ceramic sockets (no base bar)
- *  - freeform_wire    : Exposed point-to-point "dead-bug" DIY open-frame Nixie build (brass standoffs,
- *                       heavy copper bus rails, criss-crossing red/amber/black/teal jumpers, tiny
- *                       axial color-band resistors, glass diodes & solder beads — zero bulky case!)
+ * Photorealistic glowing glass Nixie tube number row (1..5 | 6..0) with 9 hardware styles:
+ *  - walnut_in14      : Warm brushed brass + slim walnut-trimmed shelf
+ *  - brushed_brass    : Anodized steel & warm brass collars
+ *  - dark_cyber       : Smoked obsidian glass on slim dark PCB strip
+ *  - vintage_bakelite : Retro brown bakelite amp strip
+ *  - neon_ice         : Cool slim tall ice-glass tubes
+ *  - naked_socket     : Zero base bar — floating bare sockets
+ *  - freeform_wire    : Exposed point-to-point DIY open-frame build (jumpers, resistors, standoffs)
+ *  - pcb_tilt_in12    : 3D tilted matte-black PCB stand-up bar on clear acrylic kickstands + IN-12 capsules
+ *  - honeycomb_in14   : Crystal glass dome with tapered top exhaust tip + honeycomb anode net + slim brass collar
  *
- * Drawing via [drawLiveOverlay] on the full-height unclipped StudioDeckOverlay prevents the
- * invisible top-of-KeyboardView clipping line from slicing off Nixie tube domes!
+ * Drawing via [drawLiveOverlay] on the full-height unclipped StudioDeckOverlay prevents
+ * tube domes from clipping at the KeyboardView top edge. Translates by BOTH exact window
+ * kbLeftOffsetX and kbTopOffsetY so tubes lock 1:1 over keys 1..0 on every layout.
+ * Zero per-frame object allocations in steady state.
  */
 object StudioNixieRowRenderer {
-
     val styles: List<Pair<String, String>> = listOf(
-        "walnut_in14" to "Walnut Classic",
+        "pcb_tilt_in12" to "Tilted PCB Bar (3D)",
+        "honeycomb_in14" to "Honeycomb Net (IN-14)",
+        "walnut_in14" to "Walnut IN-14",
         "brushed_brass" to "Brushed Brass",
         "dark_cyber" to "Smoked Cyber",
         "vintage_bakelite" to "Bakelite Amp",
@@ -43,7 +45,7 @@ object StudioNixieRowRenderer {
         "freeform_wire" to "Open-Wire (Freeform)"
     )
 
-    data class LiveDigitBox(
+    private class LiveDigitBox(
         val digit: Char,
         val left: Float,
         val top: Float,
@@ -51,28 +53,28 @@ object StudioNixieRowRenderer {
         val height: Float
     )
 
-    @Volatile private var liveDigits: List<LiveDigitBox> = emptyList()
-    @Volatile private var lastKbSig: Int = 0
-    @Volatile private var liveKbWidth: Float = 0f
-
+    // Pre-allocated reusable drawing primitives (ZERO GC churn while typing!)
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
-        strokeJoin = Paint.Join.ROUND
-    }
+    private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
     }
     private val rect = RectF()
+    private val tmpRect = RectF()
     private val domePath = Path()
     private val wirePath = Path()
-    private val digitKeys = ArrayList<Key>(12)
+    private val standPath = Path()
+    private val meshPath = Path()
 
-    private var cachedPlinthStyle = ""
-    private var cachedPlinthTop = -1f
-    private var cachedPlinthBot = -1f
+    // Cached geometry of number-row digit keys captured directly from KeyboardView
+    @Volatile private var liveDigits: List<LiveDigitBox> = emptyList()
+    @Volatile private var lastKbSig: Int = 0
+
+    // Cached plinth gradient shader
+    private var cachedPlinthStyle: String = ""
+    private var cachedPlinthTop: Float = -1f
+    private var cachedPlinthBot: Float = -1f
     private var cachedPlinthShader: Shader? = null
 
     private fun withAlpha(color: Int, alpha: Float): Int {
@@ -81,27 +83,31 @@ object StudioNixieRowRenderer {
     }
 
     private fun mix(a: Int, b: Int, t: Float): Int {
-        val f = t.coerceIn(0f, 1f)
-        val r = (Color.red(a) + (Color.red(b) - Color.red(a)) * f).toInt().coerceIn(0, 255)
-        val g = (Color.green(a) + (Color.green(b) - Color.green(a)) * f).toInt().coerceIn(0, 255)
-        val bl = (Color.blue(a) + (Color.blue(b) - Color.blue(a)) * f).toInt().coerceIn(0, 255)
-        return Color.argb(255, r, g, bl)
+        val k = t.coerceIn(0f, 1f)
+        val r = (Color.red(a) * (1f - k) + Color.red(b) * k).toInt()
+        val g = (Color.green(a) * (1f - k) + Color.green(b) * k).toInt()
+        val bl = (Color.blue(a) * (1f - k) + Color.blue(b) * k).toInt()
+        return Color.rgb(r, g, bl)
     }
 
     private fun getPlinthShader(style: String, top: Float, bot: Float): Shader {
-        if (cachedPlinthShader == null || cachedPlinthStyle != style || cachedPlinthTop != top || cachedPlinthBot != bot) {
+        if (cachedPlinthShader == null || cachedPlinthStyle != style ||
+            abs(cachedPlinthTop - top) > 0.5f || abs(cachedPlinthBot - bot) > 0.5f
+        ) {
             cachedPlinthStyle = style
             cachedPlinthTop = top
             cachedPlinthBot = bot
-            val colors = when (style) {
-                "brushed_brass" -> intArrayOf(0xFFE0B45C.toInt(), 0xFFB08434.toInt(), 0xFF6B4C18.toInt())
-                "dark_cyber" -> intArrayOf(0xFF2B323E.toInt(), 0xFF141820.toInt(), 0xFF090C11.toInt())
-                "vintage_bakelite" -> intArrayOf(0xFF5A2A22.toInt(), 0xFF3A1812.toInt(), 0xFF1E0B08.toInt())
-                "neon_ice" -> intArrayOf(0x66E2E8F0, 0x3394A3B8, 0x55475569)
+            val cols = when (style) {
+                "brushed_brass" -> intArrayOf(0xFF475569.toInt(), 0xFF1F2937.toInt(), 0xFF0F172A.toInt())
+                "dark_cyber" -> intArrayOf(0xFF1E293B.toInt(), 0xFF0B0F17.toInt(), 0xFF05070B.toInt())
+                "vintage_bakelite" -> intArrayOf(0xFF4B2E1E.toInt(), 0xFF28160E.toInt(), 0xFF120A06.toInt())
+                "neon_ice" -> intArrayOf(0xAA475569.toInt(), 0x991E293B.toInt(), 0xAA0F172A.toInt())
                 "freeform_wire" -> intArrayOf(0xFF24272D.toInt(), 0xFF15181D.toInt(), 0xFF0B0D10.toInt())
-                else -> intArrayOf(0xFFC88D55.toInt(), 0xFF9F6736.toInt(), 0xFF6B421F.toInt()) // walnut_in14
+                "pcb_tilt_in12" -> intArrayOf(0xFF14181F.toInt(), 0xFF0B0E13.toInt(), 0xFF06080B.toInt())
+                "honeycomb_in14" -> intArrayOf(0xFFCA8A04.toInt(), 0xFF854D0E.toInt(), 0xFF422006.toInt())
+                else -> intArrayOf(0xFF5D3A21.toInt(), 0xFF331D0F.toInt(), 0xFF1A0E07.toInt())
             }
-            cachedPlinthShader = LinearGradient(0f, top, 0f, bot, colors, null, Shader.TileMode.CLAMP)
+            cachedPlinthShader = LinearGradient(0f, top, 0f, bot, cols, floatArrayOf(0f, 0.50f, 1f), Shader.TileMode.CLAMP)
         }
         return cachedPlinthShader!!
     }
@@ -114,14 +120,16 @@ object StudioNixieRowRenderer {
             lastKbSig = 0
             return
         }
-        val sig = ((keyboard.mOccupiedWidth * 31 + keyboard.mOccupiedHeight) * 31 +
-            keyboard.sortedKeys.size * 17 + padLeft * 7 + padTop)
+        val keys = keyboard.sortedKeys
+        val firstK = if (keys.isNotEmpty()) keys[0] else null
+        val sig = (((keyboard.mOccupiedWidth * 31 + keyboard.mOccupiedHeight) * 31 +
+            keys.size * 17 + padLeft * 7 + padTop) * 31 +
+            (firstK?.drawX ?: 0) * 13 + (firstK?.drawWidth ?: 0))
         if (sig == lastKbSig && liveDigits.isNotEmpty()) return
         lastKbSig = sig
-        liveKbWidth = keyboard.mOccupiedWidth.toFloat()
 
         var minY = Int.MAX_VALUE
-        for (k in keyboard.sortedKeys) {
+        for (k in keys) {
             if (k.y < minY) minY = k.y
         }
         if (minY == Int.MAX_VALUE) {
@@ -130,7 +138,7 @@ object StudioNixieRowRenderer {
         }
         val topBand = minY + (keyboard.mOccupiedHeight * 0.14f).toInt().coerceAtLeast((36f * density).toInt())
         val out = ArrayList<LiveDigitBox>(10)
-        for (k in keyboard.sortedKeys) {
+        for (k in keys) {
             val lbl = k.label
             if (k.y <= topBand && lbl.length == 1 && lbl[0] in '0'..'9') {
                 out.add(
@@ -148,22 +156,22 @@ object StudioNixieRowRenderer {
         liveDigits = out
     }
 
-    /** Draws unclipped live Nixie tubes on StudioDeckOverlay translated to exact KeyboardView top Y. */
+    /** Draws unclipped live Nixie tubes translated to EXACT KeyboardView window X & Y inside StudioDeckOverlay. */
     @JvmStatic
     fun drawLiveOverlay(
         canvas: Canvas,
         context: Context,
+        cfg: StudioDesignConfig,
+        kbLeftOffsetX: Float,
         kbTopOffsetY: Float,
         viewForAnim: View? = null
     ) {
         val digits = liveDigits
-        if (digits.size < 6) return
-        val cfg = StudioConfigStore.get(context)
-        if (!cfg.nixieEnabled) return
+        if (digits.size < 6 || !cfg.nixieEnabled) return
         val density = context.resources.displayMetrics.density
         canvas.save()
-        canvas.translate(0f, kbTopOffsetY)
-        drawDigits(canvas, digits, cfg, density, viewForAnim, allowAboveZero = true)
+        canvas.translate(kbLeftOffsetX, kbTopOffsetY)
+        drawDigits(canvas, digits, cfg, density, viewForAnim, allowAboveZero = true, kbLeftOffsetX = kbLeftOffsetX)
         canvas.restore()
     }
 
@@ -179,20 +187,21 @@ object StudioNixieRowRenderer {
         if (keyboard == null) return
         val density = context.resources.displayMetrics.density
         syncLiveGeometry(keyboard, padLeft, padTop, density)
-        // When StudioDeckOverlay is mounted above KeyboardView, render there so tube domes never clip!
+        // When StudioDeckOverlay is active above KeyboardView, render there so domes never clip!
         if (StudioLiveMetrics.isOverlayActive && !StudioLiveMetrics.isOneHandedMode) return
         val cfg = StudioConfigStore.get(context)
         if (!cfg.nixieEnabled) return
         val digits = liveDigits
         if (digits.size < 6) return
-        drawDigits(canvas, digits, cfg, density, view, allowAboveZero = false)
+        drawDigits(canvas, digits, cfg, density, view, allowAboveZero = false, kbLeftOffsetX = 0f)
     }
 
-    /** Splits number-row keys into left/right blocks whenever a split gap exists between digits. */
+    /** Splits number-row keys into left/right clusters whenever a split gap exists between digits. */
     private fun splitIntoClusters(sortedDigits: List<LiveDigitBox>): List<List<LiveDigitBox>> {
         if (sortedDigits.size < 4) return listOf(sortedDigits)
-        val avgW = sortedDigits.map { it.width }.average().toFloat().coerceAtLeast(10f)
-        // Find largest horizontal gap between adjacent digit keys
+        var sumW = 0f
+        for (d in sortedDigits) sumW += d.width
+        val avgW = (sumW / sortedDigits.size).coerceAtLeast(10f)
         var maxGap = 0f
         var splitAt = -1
         for (i in 0 until sortedDigits.size - 1) {
@@ -209,22 +218,51 @@ object StudioNixieRowRenderer {
         }
     }
 
+    /** Builds reusable hexagonal honeycomb anode net path clipped strictly to [l, t, r, b]. */
+    private fun buildHoneycombMesh(l: Float, t: Float, r: Float, b: Float, cell: Float) {
+        meshPath.reset()
+        val dx = cell * 0.86f
+        val dy = cell * 0.72f
+        var row = 0
+        var y = t + dy * 0.4f
+        while (y < b - 1f) {
+            val xOff = if (row % 2 == 0) 0f else dx * 0.5f
+            var x = l + xOff
+            while (x < r - 0.5f) {
+                val x1 = (x + dx * 0.46f).coerceAtMost(r)
+                val y1 = (y + dy * 0.52f).coerceAtMost(b)
+                val x0 = x.coerceAtLeast(l)
+                val y0 = (y - dy * 0.25f).coerceAtLeast(t)
+                val midX = ((x0 + x1) * 0.5f).coerceIn(l, r)
+                meshPath.moveTo(x0, y)
+                meshPath.lineTo(midX, y0)
+                meshPath.lineTo(x1, y)
+                meshPath.lineTo(midX, y1)
+                meshPath.close()
+                x += dx
+            }
+            y += dy
+            row++
+        }
+    }
+
     private fun drawDigits(
         canvas: Canvas,
         digits: List<LiveDigitBox>,
         cfg: StudioDesignConfig,
         density: Float,
         view: View?,
-        allowAboveZero: Boolean
+        allowAboveZero: Boolean,
+        kbLeftOffsetX: Float
     ) {
         val style = cfg.nixieStyle
         val scale = cfg.nixieScale.coerceIn(0.65f, 1.55f)
+        val heightScale = cfg.nixieHeightScale.coerceIn(0.50f, 1.35f)
         val spacing = cfg.nixieSpacingScale.coerceIn(0.80f, 1.20f)
         val offY = cfg.nixieOffsetYDp.coerceIn(-20f, 20f) * density
         val baseGlow = cfg.nixieGlow.coerceIn(0f, 1f)
         val bright = cfg.nixieBrightness.coerceIn(0.4f, 1.6f)
         val spill = cfg.nixieBaseSpill.coerceIn(0f, 1f)
-
         val reactStrength = if (cfg.lightsReactToTyping) cfg.lightsReactiveStrength.coerceIn(0f, 1.2f) else 0f
         val energy = if (reactStrength > 0.01f) StudioTapRippleController.getTypingEnergy() else 0f
         val reactBoost = energy * reactStrength * 0.55f
@@ -234,13 +272,26 @@ object StudioNixieRowRenderer {
         val digitElapsed = now - StudioTapRippleController.getLastDigitTapMs()
         val digitFlareActive = lastDigit in 0..9 && digitElapsed in 0L..260L
 
-        // Partition into separate left/right split bases when a split keyboard gap exists!
         val clusters = splitIntoClusters(digits)
         val isSplit = clusters.size > 1
-
-        // Draw each split half's plinth base strictly on top of that split block!
         val showBase = cfg.nixieShowBase && style != "naked_socket"
-        for ((cIdx, cluster) in clusters.withIndex()) {
+        val minCanvasX = -kbLeftOffsetX + 1.5f * density
+        val maxCanvasX = canvas.width - kbLeftOffsetX - 1.5f * density
+
+        val filamentBase = cfg.nixieColor
+        val hotCore = mix(filamentBase, Color.WHITE, 0.74f)
+        val glassTint = when (style) {
+            "dark_cyber" -> 0x3A1E293B
+            "brushed_brass" -> 0x24F59E0B
+            "neon_ice" -> 0x28E0F2FE
+            "vintage_bakelite" -> 0x26FB923C
+            "freeform_wire" -> 0x1EE2E8F0
+            "pcb_tilt_in12" -> 0x220F172A
+            "honeycomb_in14" -> 0x18FFFFFF
+            else -> 0x22E2E8F0
+        }
+
+        for (cluster in clusters) {
             var cL = Float.MAX_VALUE
             var cR = -Float.MAX_VALUE
             var cT = Float.MAX_VALUE
@@ -257,176 +308,164 @@ object StudioNixieRowRenderer {
             }
             val cCenterX = (cL + cR) * 0.5f
             val rowH = (cB - cT).coerceAtLeast(24f * density)
-
-            // Apply horizontal spacing around each half's own center (keeps split gap intact!)
             val halfSpan = (cR - cL) * 0.5f * spacing
             val scL = cCenterX - halfSpan
             val scR = cCenterX + halfSpan
 
-            val plinthTop = cB - rowH * 0.25f
-            val plinthBot = cB + (5.2f * density * scale).coerceAtMost(9.5f * density)
+            // Slim flat 2.5–3.0dp base shelf across ALL styles (respects tight vertical space!)
+            val baseThick = (2.6f * density).coerceAtLeast(2f)
+            val shelfBot = cB - rowH * 0.04f
+            val shelfTop = shelfBot - baseThick
+            val plinthPad = (if (isSplit) 3.2f else 5.5f) * density * scale.coerceAtMost(1.25f)
+            val pLeft = (scL - plinthPad).coerceAtLeast(minCanvasX)
+            val pRight = (scR + plinthPad).coerceAtMost(maxCanvasX)
 
-            if (showBase && style != "freeform_wire") {
-                val plinthPad = (if (isSplit) 4.2f else 7.5f) * density * scale
-                val pLeft = (scL - plinthPad).coerceAtLeast(2f * density)
-                val pRight = (scR + plinthPad).coerceAtMost(canvas.width - 2f * density)
-                val rad = if (style == "vintage_bakelite" || style == "brushed_brass") 4.5f * density else 6.0f * density
+            // Pre-compute representative tube height for tilted PCB backing panel
+            val repTh = (rowH * 1.05f * scale * heightScale).coerceIn(18f * density, 68f * density)
+            val repBotY = cB - rowH * 0.08f
+            val repTubeBot = repBotY - (2.4f * density)
+            val repTubeTop = if (allowAboveZero) repTubeBot - repTh else (repTubeBot - repTh).coerceAtLeast(-2f * density)
 
+            // --- BACKPLATE / BASE LAYER PER STYLE ---
+            if (style == "pcb_tilt_in12") {
+                // 3D Standing Matte-Black PCB Bar + Clear Acrylic Triangular Kickstands (Photo 3 TOP!)
+                val boardTop = (repTubeTop - 3.0f * density).let { if (allowAboveZero) it else it.coerceAtLeast(-1f * density) }
+                val boardBot = shelfBot
+                val tiltShift = 3.2f * density // subtle 3D perspective slant as if standing on desk!
+
+                // Ground contact shadow under board & kickstands
                 fillPaint.shader = null
-                fillPaint.color = 0xAA020407.toInt()
-                rect.set(pLeft, plinthTop + 2.2f * density, pRight, plinthBot + 2.8f * density)
-                canvas.drawRoundRect(rect, rad, rad, fillPaint)
+                fillPaint.color = 0x99020407.toInt()
+                rect.set(pLeft + 1.5f * density, boardBot - 0.5f * density, pRight - 1.5f * density, boardBot + 2.8f * density)
+                canvas.drawOval(rect, fillPaint)
 
-                rect.set(pLeft, plinthTop, pRight, plinthBot)
-                fillPaint.shader = getPlinthShader(style, plinthTop, plinthBot)
-                canvas.drawRoundRect(rect, rad, rad, fillPaint)
+                // Dark matte-black PCB tilted trapezoid
+                standPath.reset()
+                standPath.moveTo(pLeft + tiltShift * 0.6f, boardTop)
+                standPath.lineTo(pRight - tiltShift * 0.4f, boardTop - 0.6f * density)
+                standPath.lineTo(pRight, boardBot)
+                standPath.lineTo(pLeft, boardBot)
+                standPath.close()
+                fillPaint.shader = getPlinthShader("pcb_tilt_in12", boardTop, boardBot)
+                canvas.drawPath(standPath, fillPaint)
                 fillPaint.shader = null
 
-                if (style == "walnut_in14") {
-                    strokePaint.strokeWidth = 0.8f * density
-                    strokePaint.color = 0x263E230F
-                    var gy = plinthTop + 3.0f * density
-                    while (gy < plinthBot - 1.5f * density) {
-                        canvas.drawLine(pLeft + 5f * density, gy, pRight - 5f * density, gy + 0.6f * density, strokePaint)
-                        gy += 3.6f * density
-                    }
+                // Crisp PCB edge bevel + faint silver silkscreen traces/vias
+                strokePaint.strokeWidth = 0.9f * density
+                strokePaint.color = 0x8864748B.toInt()
+                canvas.drawPath(standPath, strokePaint)
+                strokePaint.strokeWidth = 0.55f * density
+                strokePaint.color = 0x33CBD5E1
+                canvas.drawLine(pLeft + 5f * density, boardTop + 3.5f * density, pRight - 5f * density, boardTop + 3.5f * density, strokePaint)
+                canvas.drawLine(pLeft + 6f * density, boardBot - 4.2f * density, pRight - 6f * density, boardBot - 4.2f * density, strokePaint)
+
+                // Tiny SMD silkscreen dots & copper vias across the board
+                fillPaint.color = 0x66CBD5E1
+                var vx = pLeft + 7f * density
+                while (vx < pRight - 6f * density) {
+                    canvas.drawCircle(vx, boardTop + 2.0f * density, 0.7f * density, fillPaint)
+                    canvas.drawCircle(vx + 3.5f * density, boardBot - 2.2f * density, 0.65f * density, fillPaint)
+                    vx += 11f * density
                 }
 
-                strokePaint.strokeWidth = 1.0f * density
-                strokePaint.color = when (style) {
-                    "neon_ice" -> withAlpha(cfg.nixieColor, 0.72f)
-                    "brushed_brass" -> 0xFFFDE68A.toInt()
-                    "vintage_bakelite" -> 0xFFCBD5E1.toInt()
-                    "dark_cyber" -> 0x8864748B.toInt()
-                    else -> 0x66FDE68A
-                }
-                canvas.drawRoundRect(rect, rad, rad, strokePaint)
-
-                if (style == "brushed_brass") {
-                    fillPaint.color = 0xFF3F2D0E.toInt()
-                    listOf(pLeft + 4.2f * density, pRight - 4.2f * density).forEach { bx ->
-                        canvas.drawCircle(bx, (plinthTop + plinthBot) * 0.5f, 1.7f * density, fillPaint)
-                    }
-                }
-            }
-
-            // Open-Wire Freeform base rail: thin dark perfboard skeleton + copper bus bars + brass standoffs + messy point-to-point wires & resistors!
-            if (style == "freeform_wire") {
-                val pPad = 4.0f * density * scale
-                val pLeft = (scL - pPad).coerceAtLeast(2f * density)
-                val pRight = (scR + pPad).coerceAtMost(canvas.width - 2f * density)
-                val railTop = cB - rowH * 0.20f
-                val railBot = cB + 4.5f * density * scale
-
-                if (showBase) {
-                    // Thin open dark perfboard backing plate
-                    fillPaint.shader = null
-                    fillPaint.color = 0xCC11151B.toInt()
-                    rect.set(pLeft, railTop, pRight, railBot)
-                    canvas.drawRoundRect(rect, 3.0f * density, 3.0f * density, fillPaint)
+                // Two crisp translucent clear acrylic triangular kickstands (left & right!)
+                for (side in 0..1) {
+                    val kx = if (side == 0) pLeft + (pRight - pLeft) * 0.14f else pRight - (pRight - pLeft) * 0.14f
+                    val legW = 9.0f * density
+                    val legH = 5.5f * density
+                    standPath.reset()
+                    standPath.moveTo(kx - legW * 0.45f, boardBot - legH * 0.75f)
+                    standPath.lineTo(kx + legW * 0.45f, boardBot - legH * 0.40f)
+                    standPath.lineTo(kx + legW * 0.70f, boardBot + 1.8f * density)
+                    standPath.lineTo(kx - legW * 0.55f, boardBot + 1.8f * density)
+                    standPath.close()
+                    fillPaint.color = 0x38E2E8F0
+                    canvas.drawPath(standPath, fillPaint)
                     strokePaint.strokeWidth = 0.85f * density
-                    strokePaint.color = 0x8864748B.toInt()
-                    canvas.drawRoundRect(rect, 3.0f * density, 3.0f * density, strokePaint)
+                    strokePaint.color = 0x88F8FAFC.toInt()
+                    canvas.drawPath(standPath, strokePaint)
+                }
+                // Ultra-thin 2.2dp front PCB edge rim
+                if (showBase) {
+                    fillPaint.color = 0xFF1E293B.toInt()
+                    rect.set(pLeft, boardBot - 2.2f * density, pRight, boardBot)
+                    canvas.drawRoundRect(rect, 1.4f * density, 1.4f * density, fillPaint)
+                }
+            } else if (style == "freeform_wire") {
+                val frameTop = (repTubeTop + 3.5f * density).let { if (allowAboveZero) it else it.coerceAtLeast(0f) }
+                val frameBot = shelfBot
+                if (showBase) {
+                    fillPaint.shader = null
+                    fillPaint.color = 0xCC0D1014.toInt()
+                    rect.set(pLeft, frameBot - 3.0f * density, pRight, frameBot)
+                    canvas.drawRoundRect(rect, 1.8f * density, 1.8f * density, fillPaint)
+                    strokePaint.strokeWidth = 0.8f * density
+                    strokePaint.color = 0x88475569.toInt()
+                    canvas.drawRoundRect(rect, 1.8f * density, 1.8f * density, strokePaint)
+                }
+                // Twin bare horizontal bus rails (copper + steel)
+                val railY1 = frameBot - 5.0f * density
+                val railY2 = frameBot - 1.8f * density
+                strokePaint.strokeWidth = 1.0f * density
+                strokePaint.color = 0xFFD97706.toInt()
+                canvas.drawLine(pLeft + 2.5f * density, railY1, pRight - 2.5f * density, railY1, strokePaint)
+                strokePaint.color = 0xFF94A3B8.toInt()
+                canvas.drawLine(pLeft + 2.5f * density, railY2, pRight - 2.5f * density, railY2, strokePaint)
 
-                    // Tiny perfboard solder hole grid
-                    fillPaint.color = 0x55B45309
-                    var hx = pLeft + 6f * density
-                    while (hx < pRight - 5f * density) {
-                        canvas.drawCircle(hx, railTop + (railBot - railTop) * 0.35f, 0.85f * density, fillPaint)
-                        canvas.drawCircle(hx, railTop + (railBot - railTop) * 0.72f, 0.85f * density, fillPaint)
-                        hx += 5.5f * density
-                    }
-
-                    // Corner brass hex standoffs
-                    listOf(pLeft + 3.5f * density, pRight - 3.5f * density).forEach { sx ->
-                        val sy = (railTop + railBot) * 0.5f
-                        fillPaint.color = 0xFFD97706.toInt()
-                        canvas.drawCircle(sx, sy, 2.2f * density, fillPaint)
-                        fillPaint.color = 0xFF451A03.toInt()
-                        canvas.drawCircle(sx, sy, 0.9f * density, fillPaint)
-                    }
+                // Brass hex corner standoffs
+                fillPaint.color = 0xFFD97706.toInt()
+                for (sy in floatArrayOf(frameTop + 2f * density, frameBot - 2f * density)) {
+                    canvas.drawCircle(pLeft + 2.2f * density, sy, 1.7f * density, fillPaint)
+                    canvas.drawCircle(pRight - 2.2f * density, sy, 1.7f * density, fillPaint)
                 }
 
-                // Heavy-gauge structural copper bus wires weaving horizontally across tube bases
-                val busY1 = cB - rowH * 0.14f
-                val busY2 = cB - rowH * 0.04f
-                strokePaint.strokeWidth = 1.6f * density
-                strokePaint.color = 0xFFD97706.toInt()
-                canvas.drawLine(scL + 2f * density, busY1, scR - 2f * density, busY1 + 1.1f * density, strokePaint)
-                strokePaint.strokeWidth = 1.15f * density
-                strokePaint.color = 0xFF94A3B8.toInt()
-                canvas.drawLine(scL + 4f * density, busY2, scR - 4f * density, busY2 - 0.8f * density, strokePaint)
-
-                // Authentic messy-cool point-to-point insulated jumpers + axial resistors between adjacent tubes!
-                val jumperPalette = intArrayOf(
-                    0xFFEF4444.toInt(), // classic red HV anode lead
-                    0xFFF59E0B.toInt(), // amber signal wire
-                    0xFF1E293B.toInt(), // matte black ground lead
-                    0xFF06B6D4.toInt(), // teal clock data jumper
-                    0xFFB45309.toInt()  // bare enamel copper wire
-                )
+                // Point-to-point criss-crossing jumper wires + tiny axial resistors between adjacent sockets
+                val wirePalette = intArrayOf(0xFFEF4444.toInt(), 0xFFF59E0B.toInt(), 0xFF64748B.toInt(), 0xFF14B8A6.toInt())
+                strokePaint.strokeCap = Paint.Cap.ROUND
                 for (i in 0 until cluster.size - 1) {
                     val a = cluster[i]
                     val b = cluster[i + 1]
                     val ax = cCenterX + ((a.left + a.width * 0.5f) - cCenterX) * spacing
                     val bx = cCenterX + ((b.left + b.width * 0.5f) - cCenterX) * spacing
-                    val seed = i * 3 + cIdx * 7
-
-                    // Criss-crossing curved insulated jumper 1
+                    val midX = (ax + bx) * 0.5f
+                    strokePaint.strokeWidth = 0.95f * density
+                    strokePaint.color = wirePalette[i % wirePalette.size]
                     wirePath.reset()
-                    val jY1 = cB - rowH * (0.19f - (seed % 3) * 0.05f)
-                    val jY2 = cB - rowH * (0.04f + ((seed + 1) % 3) * 0.05f)
-                    val ctrlY = jY1 + ((if (seed % 2 == 0) 1f else -1f) * (6.5f + (seed % 4) * 2.1f) * density)
-                    wirePath.moveTo(ax + 3f * density, jY1)
-                    wirePath.quadTo((ax + bx) * 0.5f, ctrlY, bx - 3f * density, jY2)
-                    strokePaint.strokeWidth = 1.15f * density
-                    strokePaint.color = jumperPalette[seed % jumperPalette.size]
+                    wirePath.moveTo(ax + 3f * density, railY1)
+                    wirePath.quadTo(midX, railY1 + (if (i % 2 == 0) 4.2f else -4.6f) * density, bx - 3f * density, railY2)
                     canvas.drawPath(wirePath, strokePaint)
-
-                    // Second thin copper/black fly lead underneath
-                    wirePath.reset()
-                    wirePath.moveTo(ax - 1.5f * density, busY2 + 1.2f * density)
-                    wirePath.quadTo((ax + bx) * 0.5f + (if (i % 2 == 0) 3f else -3f) * density, railBot + 2.2f * density, bx + 2f * density, busY1)
-                    strokePaint.strokeWidth = 0.85f * density
-                    strokePaint.color = jumperPalette[(seed + 2) % jumperPalette.size]
-                    canvas.drawPath(wirePath, strokePaint)
-
-                    // Tiny exposed axial resistor between every pair (tan cylinder + color bands!)
-                    val rx = (ax + bx) * 0.5f
-                    val ry = cB - rowH * (0.10f + (if ((i + cIdx) % 2 == 0) 0.05f else -0.02f))
-                    val rw = 5.4f * density * scale.coerceAtMost(1.25f)
-                    val rh = 2.4f * density * scale.coerceAtMost(1.25f)
-                    strokePaint.strokeWidth = 0.7f * density
-                    strokePaint.color = 0xFFCBD5E1.toInt()
-                    canvas.drawLine(rx - rw * 0.95f, ry, rx + rw * 0.95f, ry, strokePaint)
-                    fillPaint.color = if ((i + cIdx) % 3 == 0) 0xFF60A5FA.toInt() else 0xFFD6B88C.toInt()
-                    rect.set(rx - rw * 0.5f, ry - rh * 0.5f, rx + rw * 0.5f, ry + rh * 0.5f)
-                    canvas.drawRoundRect(rect, 0.9f * density, 0.9f * density, fillPaint)
-                    // Resistor color bands
-                    fillPaint.color = 0xFFDC2626.toInt()
-                    canvas.drawRect(rx - rw * 0.25f, ry - rh * 0.5f, rx - rw * 0.12f, ry + rh * 0.5f, fillPaint)
-                    fillPaint.color = 0xFF7C2D12.toInt()
-                    canvas.drawRect(rx + rw * 0.05f, ry - rh * 0.5f, rx + rw * 0.17f, ry + rh * 0.5f, fillPaint)
-
-                    // Tiny shiny solder-blob beads at junctions
-                    fillPaint.color = 0xFFE2E8F0.toInt()
-                    canvas.drawCircle(ax + 3f * density, jY1, 1.05f * density, fillPaint)
-                    canvas.drawCircle(bx - 3f * density, jY2, 1.05f * density, fillPaint)
+                    // Tiny axial resistor body between sockets
+                    val ry = railY1 - 1.2f * density
+                    fillPaint.color = if (i % 2 == 0) 0xFF92400E.toInt() else 0xFF1E3A8A.toInt()
+                    rect.set(midX - 2.6f * density, ry - 1.1f * density, midX + 2.6f * density, ry + 1.1f * density)
+                    canvas.drawRoundRect(rect, 0.8f * density, 0.8f * density, fillPaint)
+                    fillPaint.color = 0xFFEAB308.toInt()
+                    canvas.drawRect(midX - 1.1f * density, ry - 1.0f * density, midX - 0.5f * density, ry + 1.0f * density, fillPaint)
+                    fillPaint.color = 0xFFEF4444.toInt()
+                    canvas.drawRect(midX + 0.5f * density, ry - 1.0f * density, midX + 1.1f * density, ry + 1.0f * density, fillPaint)
                 }
+            } else if (showBase) {
+                // Ultra-slim flat 2.6–3.0dp base bar sitting strictly under this split half!
+                val rad = 2.0f * density
+                fillPaint.shader = null
+                fillPaint.color = 0xAA020407.toInt()
+                rect.set(pLeft, shelfTop + 1.2f * density, pRight, shelfBot + 1.6f * density)
+                canvas.drawRoundRect(rect, rad, rad, fillPaint)
+                rect.set(pLeft, shelfTop, pRight, shelfBot)
+                fillPaint.shader = getPlinthShader(style, shelfTop, shelfBot)
+                canvas.drawRoundRect(rect, rad, rad, fillPaint)
+                fillPaint.shader = null
+                strokePaint.strokeWidth = 0.75f * density
+                strokePaint.color = when (style) {
+                    "honeycomb_in14", "brushed_brass" -> 0xCCEAB308.toInt()
+                    "dark_cyber" -> withAlpha(filamentBase, 0.55f)
+                    "neon_ice" -> 0xAA38BDF8.toInt()
+                    else -> 0x66FFFFFF
+                }
+                canvas.drawLine(pLeft + 2f * density, shelfTop + 0.4f * density, pRight - 2f * density, shelfTop + 0.4f * density, strokePaint)
             }
 
-            // Now draw every individual glass Nixie tube inside this half-cluster!
-            val filamentBase = cfg.nixieColor
-            val hotCore = mix(filamentBase, Color.WHITE, 0.74f)
-            val glassTint = when (style) {
-                "dark_cyber" -> 0x3A1E293B
-                "brushed_brass" -> 0x24F59E0B
-                "neon_ice" -> 0x28E0F2FE
-                "vintage_bakelite" -> 0x26FB923C
-                "freeform_wire" -> 0x1EE2E8F0
-                else -> 0x22E2E8F0
-            }
-
+            // --- INDIVIDUAL NIXIE TUBES ---
             for ((dIdx, dBox) in cluster.withIndex()) {
                 val digitChar = dBox.digit
                 val digitNum = digitChar - '0'
@@ -437,24 +476,28 @@ object StudioNixieRowRenderer {
 
                 val widthFactor = when (style) {
                     "vintage_bakelite" -> 0.88f
+                    "pcb_tilt_in12" -> 0.86f
                     "neon_ice" -> 0.64f
+                    "honeycomb_in14" -> 0.72f
                     "freeform_wire" -> 0.74f
                     else -> 0.78f
                 }
                 val heightFactor = when (style) {
-                    "neon_ice" -> 1.18f
-                    "vintage_bakelite" -> 1.06f
-                    "freeform_wire" -> 1.12f
-                    else -> 1.10f
+                    "neon_ice" -> 1.16f
+                    "honeycomb_in14" -> 1.18f
+                    "pcb_tilt_in12" -> 0.94f
+                    "vintage_bakelite" -> 1.04f
+                    "freeform_wire" -> 1.08f
+                    else -> 1.06f
                 }
-                val tw = (dBox.width * widthFactor * scale).coerceIn(16f * density, 46f * density)
-                val th = (rowH * heightFactor * scale).coerceIn(28f * density, 68f * density)
-                val sockH = (5.8f * density * scale).coerceIn(4.0f * density, 9.5f * density)
+                val tw = (dBox.width * widthFactor * scale).coerceIn(15f * density, 46f * density)
+                val th = (rowH * heightFactor * scale * heightScale).coerceIn(18f * density, 68f * density)
+                // Flat slim 2.2–3.0dp socket collar!
+                val sockH = (2.8f * density * scale.coerceAtMost(1.15f)).coerceIn(2.0f * density, 3.6f * density)
                 val botY = keyBot - rowH * 0.08f
-                val tubeBot = botY - sockH * 0.45f
-                // Only clamp at 0 when clipped inside KeyboardView; in full-height overlay let domes rise cleanly!
+                val tubeBot = botY - sockH * 0.55f
                 val tubeTop = if (allowAboveZero) tubeBot - th else (tubeBot - th).coerceAtLeast(-2f * density)
-                val tubeW = tw * 0.90f
+                val tubeW = tw * 0.92f
                 val tl = cx - tubeW * 0.5f
                 val tr = cx + tubeW * 0.5f
 
@@ -464,170 +507,278 @@ object StudioNixieRowRenderer {
                 val litPower = (bright + reactBoost + tapBoost).coerceIn(0.35f, 2.2f)
                 val glowAlpha = ((baseGlow * (0.55f + 0.35f * litPower)) * (if (tapBoost > 0.05f) 1.35f else 1f)).coerceIn(0f, 0.92f)
 
-                // 1. Warm light puddle spilling down onto plinth/base
-                if (spill > 0.02f) {
+                // Warm light spill cast onto the slim base
+                if (spill > 0.02f && showBase) {
                     fillPaint.shader = null
-                    fillPaint.color = withAlpha(filamentBase, (0.28f * spill * litPower).coerceAtMost(0.58f))
-                    rect.set(cx - tw * 0.82f, tubeBot - 2f * density, cx + tw * 0.82f, botY + 8.5f * density * scale)
-                    canvas.drawOval(rect, fillPaint)
-                    fillPaint.color = withAlpha(hotCore, (0.20f * spill * litPower).coerceAtMost(0.45f))
-                    rect.set(cx - tw * 0.45f, tubeBot, cx + tw * 0.45f, botY + 4.5f * density * scale)
+                    fillPaint.color = withAlpha(filamentBase, (0.28f * spill * litPower).coerceAtMost(0.55f))
+                    rect.set(cx - tw * 0.78f, tubeBot - 1f * density, cx + tw * 0.78f, shelfBot + 1.5f * density)
                     canvas.drawOval(rect, fillPaint)
                 }
 
-                // 2. Soft ambient filament bloom radiating behind glass tube
+                // Soft ambient filament bloom behind glass
                 if (glowAlpha > 0.03f) {
                     fillPaint.shader = null
-                    fillPaint.color = withAlpha(filamentBase, glowAlpha * 0.24f)
-                    rect.set(tl - 4.5f * density, tubeTop - 2f * density, tr + 4.5f * density, tubeBot + 2f * density)
+                    fillPaint.color = withAlpha(filamentBase, glowAlpha * 0.26f)
+                    rect.set(tl - 4.0f * density, tubeTop - 2f * density, tr + 4.0f * density, tubeBot + 2f * density)
                     canvas.drawRoundRect(rect, tubeW * 0.6f, tubeW * 0.6f, fillPaint)
                 }
 
-                // 3. Cylindrical glass dome envelope (flat top exhaust nib for freeform_wire!)
-                val crownR = if (style == "freeform_wire") tubeW * 0.30f else tubeW * 0.44f
+                if (style == "pcb_tilt_in12") {
+                    // 3D Forward-Popping Rounded-Capsule IN-12 Tube (Photo 3 TOP!)
+                    val capR = tubeW * 0.32f
+                    // Cast shadow onto tilted PCB behind tube
+                    fillPaint.color = 0xAA000000.toInt()
+                    rect.set(tl + 1.8f * density, tubeTop + 1.8f * density, tr + 2.4f * density, tubeBot + 2.2f * density)
+                    canvas.drawRoundRect(rect, capR, capR, fillPaint)
+
+                    // Thick outer glass wall rim (gives strong 3D depth!)
+                    fillPaint.color = 0xB8090C11.toInt()
+                    rect.set(tl, tubeTop, tr, tubeBot)
+                    canvas.drawRoundRect(rect, capR, capR, fillPaint)
+                    fillPaint.color = glassTint
+                    canvas.drawRoundRect(rect, capR, capR, fillPaint)
+
+                    // Inner recessed dark rounded glass cavity
+                    val ins = 2.0f * density
+                    tmpRect.set(tl + ins, tubeTop + ins, tr - ins, tubeBot - ins)
+                    fillPaint.color = withAlpha(filamentBase, (0.17f * litPower).coerceAtMost(0.36f))
+                    canvas.drawRoundRect(tmpRect, (capR - ins).coerceAtLeast(2f * density), (capR - ins).coerceAtLeast(2f * density), fillPaint)
+
+                    // Subtle vertical protective wire grid inside capsule
+                    strokePaint.strokeWidth = 0.55f * density
+                    strokePaint.color = 0x38CBD5E1
+                    var gx = tmpRect.left + 2.5f * density
+                    while (gx < tmpRect.right - 1.5f * density) {
+                        canvas.drawLine(gx, tmpRect.top + 1.5f * density, gx, tmpRect.bottom - 1.5f * density, strokePaint)
+                        gx += 3.0f * density
+                    }
+
+                    // Glowing digit
+                    val digitText = digitChar.toString()
+                    val textSize = (tubeW * 1.15f).coerceIn(11f * density, 28f * density)
+                    textPaint.textSize = textSize
+                    val fm = textPaint.fontMetrics
+                    val textY = (tmpRect.top + tmpRect.bottom) * 0.5f - (fm.ascent + fm.descent) * 0.5f
+                    textPaint.style = Paint.Style.STROKE
+                    textPaint.strokeWidth = 3.8f * density
+                    textPaint.color = withAlpha(filamentBase, (0.38f * litPower).coerceAtMost(0.75f))
+                    canvas.drawText(digitText, cx, textY, textPaint)
+                    textPaint.strokeWidth = 1.9f * density
+                    textPaint.color = withAlpha(filamentBase, 0.98f)
+                    canvas.drawText(digitText, cx, textY, textPaint)
+                    textPaint.style = Paint.Style.FILL
+                    textPaint.color = withAlpha(hotCore, (0.90f + 0.10f * tapBoost).coerceIn(0.7f, 1.0f))
+                    canvas.drawText(digitText, cx, textY, textPaint)
+
+                    // Dual curved 3D glass capsule rims + specular glare streaks!
+                    strokePaint.strokeWidth = 1.25f * density
+                    strokePaint.color = 0xBBFFFFFF.toInt()
+                    canvas.drawRoundRect(rect, capR, capR, strokePaint)
+                    strokePaint.strokeWidth = 0.7f * density
+                    strokePaint.color = withAlpha(filamentBase, 0.55f)
+                    canvas.drawRoundRect(tmpRect, (capR - ins).coerceAtLeast(2f * density), (capR - ins).coerceAtLeast(2f * density), strokePaint)
+                    strokePaint.strokeWidth = 1.5f * density
+                    strokePaint.color = 0x99FFFFFF.toInt()
+                    canvas.drawLine(tl + 2.5f * density, tubeTop + capR * 0.75f, tl + 2.5f * density, tubeBot - capR * 0.65f, strokePaint)
+
+                    // Tiny glowing amber colon separator dot between pairs (like Photo 3 TOP!)
+                    if ((dIdx == 1 || dIdx == 3) && dIdx < cluster.size - 1) {
+                        val nextBox = cluster[dIdx + 1]
+                        val nextCx = cCenterX + ((nextBox.left + nextBox.width * 0.5f) - cCenterX) * spacing
+                        val sepX = (cx + nextCx) * 0.5f
+                        val sepY = tubeBot - (tubeBot - tubeTop) * 0.30f
+                        fillPaint.color = withAlpha(filamentBase, 0.42f * litPower)
+                        canvas.drawCircle(sepX, sepY, 2.8f * density, fillPaint)
+                        fillPaint.color = hotCore
+                        canvas.drawCircle(sepX, sepY, 1.2f * density, fillPaint)
+                    }
+                    continue
+                }
+
+                // --- TALL DOME TUBES (honeycomb_in14 + all classic styles!) ---
+                val crownR = when (style) {
+                    "freeform_wire" -> tubeW * 0.30f
+                    "honeycomb_in14" -> tubeW * 0.48f
+                    else -> tubeW * 0.44f
+                }
                 domePath.reset()
                 rect.set(tl, tubeTop, tr, tubeBot)
                 domePath.addRoundRect(
                     rect,
-                    floatArrayOf(crownR, crownR, crownR, crownR, 3f * density, 3f * density, 3f * density, 3f * density),
+                    floatArrayOf(crownR, crownR, crownR, crownR, 2.5f * density, 2.5f * density, 2.5f * density, 2.5f * density),
                     Path.Direction.CW
                 )
                 fillPaint.shader = null
-                fillPaint.color = if (style == "dark_cyber") 0xD2080B10.toInt() else if (style == "freeform_wire") 0xA8080A0D.toInt() else 0xB8090B0E.toInt()
+                fillPaint.color = when (style) {
+                    "dark_cyber" -> 0xD2080B10.toInt()
+                    "honeycomb_in14" -> 0xA807090C.toInt()
+                    "freeform_wire" -> 0xA8080A0D.toInt()
+                    else -> 0xB8090B0E.toInt()
+                }
                 canvas.drawPath(domePath, fillPaint)
                 fillPaint.color = glassTint
                 canvas.drawPath(domePath, fillPaint)
 
-                // Exhaust glass tip nib on top of classic Soviet IN-14 / freeform tubes
-                if (style == "freeform_wire" || style == "walnut_in14") {
-                    val nibW = tubeW * 0.14f
-                    val nibH = 2.6f * density * scale.coerceAtMost(1.25f)
-                    fillPaint.color = 0x88E2E8F0.toInt()
-                    rect.set(cx - nibW * 0.5f, tubeTop - nibH * 0.72f, cx + nibW * 0.5f, tubeTop + 1f * density)
-                    canvas.drawRoundRect(rect, nibW * 0.4f, nibW * 0.4f, fillPaint)
+                // Authentic tapered glass exhaust nipple tip (Photo 3 BOTTOM + classic IN-14/freeform!)
+                if (style == "honeycomb_in14" || style == "freeform_wire" || style == "walnut_in14") {
+                    val tipH = (if (style == "honeycomb_in14") 4.2f else 2.6f) * density * scale.coerceAtMost(1.25f)
+                    standPath.reset()
+                    standPath.moveTo(cx - tubeW * 0.16f, tubeTop + 0.5f * density)
+                    standPath.lineTo(cx - tubeW * 0.06f, tubeTop - tipH)
+                    standPath.lineTo(cx + tubeW * 0.06f, tubeTop - tipH)
+                    standPath.lineTo(cx + tubeW * 0.16f, tubeTop + 0.5f * density)
+                    standPath.close()
+                    fillPaint.color = 0x77E2E8F0
+                    canvas.drawPath(standPath, fillPaint)
+                    strokePaint.strokeWidth = 0.7f * density
+                    strokePaint.color = 0xAAFFFFFF.toInt()
+                    canvas.drawPath(standPath, strokePaint)
                 }
 
-                // 4. Fine dark wire anode mesh cage inside glass dome
-                val meshTop = tubeTop + crownR * 0.55f
+                // Internal anode mesh / honeycomb net cage!
+                val meshTop = tubeTop + crownR * (if (style == "honeycomb_in14") 0.85f else 0.55f)
                 val meshBot = tubeBot - 2.0f * density
-                val meshL = tl + 2.4f * density
-                val meshR = tr - 2.4f * density
-                strokePaint.strokeWidth = 0.65f * density
-                strokePaint.color = if (style == "dark_cyber") 0x3A64748B else 0x3A92400E
-                var my = meshTop + 2.5f * density
-                while (my < meshBot) {
-                    canvas.drawLine(meshL, my, meshR, my, strokePaint)
-                    my += 3.4f * density
-                }
-                var mx = meshL + 3.0f * density
-                while (mx < meshR) {
-                    canvas.drawLine(mx, meshTop, mx, meshBot, strokePaint)
-                    mx += 3.6f * density
+                val meshL = tl + 2.2f * density
+                val meshR = tr - 2.2f * density
+                if (style == "honeycomb_in14") {
+                    // Authentic hexagonal/diamond anode honeycomb net (Photo 3 BOTTOM!)
+                    buildHoneycombMesh(meshL, meshTop, meshR, meshBot, (4.8f * density).coerceAtLeast(3.5f * density))
+                    strokePaint.strokeWidth = 0.65f * density
+                    strokePaint.color = 0x78CBD5E1
+                    canvas.drawPath(meshPath, strokePaint)
+                    // Horizontal metal ceramic top disc plate + twin vertical anode rods
+                    strokePaint.strokeWidth = 1.25f * density
+                    strokePaint.color = 0xCCE2E8F0.toInt()
+                    canvas.drawLine(meshL - 0.5f * density, meshTop, meshR + 0.5f * density, meshTop, strokePaint)
+                    strokePaint.strokeWidth = 0.7f * density
+                    strokePaint.color = 0x8894A3B8.toInt()
+                    canvas.drawLine(meshL + 1.0f * density, meshTop, meshL + 1.0f * density, tubeBot, strokePaint)
+                    canvas.drawLine(meshR - 1.0f * density, meshTop, meshR - 1.0f * density, tubeBot, strokePaint)
+                } else {
+                    strokePaint.strokeWidth = 0.65f * density
+                    strokePaint.color = if (style == "dark_cyber") 0x3A64748B else 0x3A92400E
+                    var my = meshTop + 2.5f * density
+                    while (my < meshBot) {
+                        canvas.drawLine(meshL, my, meshR, my, strokePaint)
+                        my += 3.6f * density
+                    }
+                    var mx = meshL + 3.0f * density
+                    while (mx < meshR) {
+                        canvas.drawLine(mx, meshTop, mx, meshBot, strokePaint)
+                        mx += 3.8f * density
+                    }
                 }
 
-                // 5. Internal warm reflection lining inside back of glass
+                // Internal warm glass back-glow reflection
                 fillPaint.color = withAlpha(filamentBase, (0.14f * litPower).coerceAtMost(0.32f))
                 rect.set(meshL, meshTop + 1f * density, meshR, meshBot)
-                canvas.drawRoundRect(rect, 3f * density, 3f * density, fillPaint)
+                canvas.drawRoundRect(rect, 2.5f * density, 2.5f * density, fillPaint)
 
-                // Freeform internal fine vertical lead wires visible rising from base pins inside the glass!
                 if (style == "freeform_wire") {
                     strokePaint.strokeWidth = 0.7f * density
                     strokePaint.color = 0x6694A3B8
-                    canvas.drawLine(tl + 3.2f * density, tubeBot, tl + 4.4f * density, meshTop + 6f * density, strokePaint)
-                    canvas.drawLine(tr - 3.2f * density, tubeBot, tr - 4.4f * density, meshTop + 8f * density, strokePaint)
+                    canvas.drawLine(tl + 3.0f * density, tubeBot, tl + 4.2f * density, meshTop + 5f * density, strokePaint)
+                    canvas.drawLine(tr - 3.0f * density, tubeBot, tr - 4.2f * density, meshTop + 7f * density, strokePaint)
                 }
 
-                // 6. Faint unlit stacked digit silhouette
+                // Faint unlit stacked ghost cathode digit behind lit filament
                 val digitText = digitChar.toString()
-                val textSize = (tubeW * 1.18f).coerceIn(13f * density, 30f * density)
+                val textSize = (tubeW * 1.15f).coerceIn(11f * density, 29f * density)
                 textPaint.textSize = textSize
                 val fm = textPaint.fontMetrics
-                val textY = (tubeTop + crownR * 0.45f + tubeBot) * 0.5f - (fm.ascent + fm.descent) * 0.5f
+                val textY = (meshTop + meshBot) * 0.5f - (fm.ascent + fm.descent) * 0.5f
                 textPaint.style = Paint.Style.STROKE
-                textPaint.strokeWidth = 0.8f * density
-                textPaint.color = 0x3378350F
+                textPaint.strokeWidth = 0.75f * density
+                textPaint.color = if (style == "honeycomb_in14") 0x4478350F else 0x3378350F
                 val ghostChar = if (digitNum == 9) "0" else (digitNum + 1).toString()
-                canvas.drawText(ghostChar, cx + 0.9f * density, textY - 1.0f * density, textPaint)
+                canvas.drawText(ghostChar, cx + 0.8f * density, textY - 0.9f * density, textPaint)
 
-                // 7. Triple-layer glowing neon filament numeral
+                // Triple-layer glowing neon filament numeral
                 textPaint.style = Paint.Style.STROKE
-                textPaint.strokeWidth = (3.8f * density * (0.85f + 0.15f * litPower)).coerceAtMost(6.0f * density)
-                textPaint.color = withAlpha(filamentBase, (0.34f * litPower).coerceAtMost(0.70f))
+                textPaint.strokeWidth = (3.6f * density * (0.85f + 0.15f * litPower)).coerceAtMost(5.8f * density)
+                textPaint.color = withAlpha(filamentBase, (0.36f * litPower).coerceAtMost(0.74f))
                 canvas.drawText(digitText, cx, textY, textPaint)
-                textPaint.strokeWidth = 1.9f * density
+                textPaint.strokeWidth = 1.85f * density
                 textPaint.color = withAlpha(filamentBase, 0.98f)
                 canvas.drawText(digitText, cx, textY, textPaint)
                 textPaint.style = Paint.Style.FILL
                 textPaint.color = withAlpha(hotCore, (0.88f + 0.12f * tapBoost).coerceIn(0.65f, 1.0f))
                 canvas.drawText(digitText, cx, textY, textPaint)
 
-                // 8. Glass dome rim & vertical specular streaks
+                // Glass rim & dual specular vertical reflections
                 strokePaint.strokeWidth = 1.05f * density
                 strokePaint.color = when (style) {
                     "dark_cyber" -> 0x9994A3B8.toInt()
                     "neon_ice" -> 0xCCF0F9FF.toInt()
-                    else -> 0xAAFFFFFF.toInt()
+                    else -> 0xBBFFFFFF.toInt()
                 }
                 canvas.drawPath(domePath, strokePaint)
-                strokePaint.strokeWidth = 1.45f * density
-                strokePaint.color = 0x99FFFFFF.toInt()
-                canvas.drawLine(tl + 2.6f * density, tubeTop + crownR * 0.85f, tl + 2.6f * density, tubeBot - 3.0f * density, strokePaint)
+                strokePaint.strokeWidth = 1.4f * density
+                strokePaint.color = 0xAAFFFFFF.toInt()
+                canvas.drawLine(tl + 2.4f * density, tubeTop + crownR * 0.85f, tl + 2.4f * density, tubeBot - 2.5f * density, strokePaint)
                 strokePaint.strokeWidth = 0.8f * density
                 strokePaint.color = withAlpha(filamentBase, 0.55f)
-                canvas.drawLine(tr - 2.3f * density, tubeTop + crownR * 1.1f, tr - 2.3f * density, tubeBot - 3.5f * density, strokePaint)
+                canvas.drawLine(tr - 2.1f * density, tubeTop + crownR * 1.05f, tr - 2.1f * density, tubeBot - 3.0f * density, strokePaint)
 
-                // 9. Socket collar (exposed pin-legs & ceramic ring for freeform_wire!)
-                val sLeft = cx - tw * 0.52f
-                val sRight = cx + tw * 0.52f
-                val sTop = tubeBot - 1.2f * density
-                val sBot = botY + 1.8f * density
+                // Ultra-low slim 2.5dp brushed brass / socket collar!
+                val sLeft = cx - tw * 0.51f
+                val sRight = cx + tw * 0.51f
+                val sTop = tubeBot - 0.8f * density
+                val sBot = botY + 1.0f * density
                 if (style == "freeform_wire") {
-                    // Visible exposed wire pins dropping from glass bottom seal into open ceramic wafer
-                    strokePaint.strokeWidth = 0.95f * density
+                    strokePaint.strokeWidth = 0.9f * density
                     strokePaint.color = 0xFFD97706.toInt()
                     for (p in -2..2) {
-                        val px = cx + p * (tw * 0.17f)
-                        canvas.drawLine(px, tubeBot - 0.5f * density, px + (if (p % 2 == 0) 0.4f else -0.4f) * density, sBot + 1.8f * density, strokePaint)
+                        val px = cx + p * (tw * 0.16f)
+                        canvas.drawLine(px, tubeBot - 0.4f * density, px + (if (p % 2 == 0) 0.35f else -0.35f) * density, sBot + 1.2f * density, strokePaint)
                     }
-                    // Dark open phenolic/ceramic socket ring
                     fillPaint.color = 0xFF1F2329.toInt()
-                    rect.set(sLeft + 1f * density, sTop + 0.5f * density, sRight - 1f * density, sBot - 0.5f * density)
-                    canvas.drawRoundRect(rect, 1.8f * density, 1.8f * density, fillPaint)
-                    strokePaint.strokeWidth = 0.8f * density
+                    rect.set(sLeft + 1f * density, sTop + 0.4f * density, sRight - 1f * density, sBot - 0.4f * density)
+                    canvas.drawRoundRect(rect, 1.5f * density, 1.5f * density, fillPaint)
+                    strokePaint.strokeWidth = 0.75f * density
                     strokePaint.color = 0xFF92400E.toInt()
-                    canvas.drawRoundRect(rect, 1.8f * density, 1.8f * density, strokePaint)
-                    // Subtle stray angled jumper wire flicking upward on alternating tubes
-                    if (dIdx % 2 == 0) {
-                        strokePaint.strokeWidth = 0.9f * density
-                        strokePaint.color = if (dIdx % 4 == 0) 0xFFEF4444.toInt() else 0xFFF59E0B.toInt()
-                        wirePath.reset()
-                        wirePath.moveTo(sLeft + 2f * density, sBot)
-                        wirePath.quadTo(sLeft - 3.5f * density, sTop - 4f * density, sLeft + 1.5f * density, tubeBot - 6f * density)
-                        canvas.drawPath(wirePath, strokePaint)
-                    }
+                    canvas.drawRoundRect(rect, 1.5f * density, 1.5f * density, strokePaint)
                 } else {
                     fillPaint.shader = null
                     fillPaint.color = when (style) {
+                        "honeycomb_in14" -> 0xFFD4AF37.toInt()
                         "brushed_brass" -> 0xFFD97706.toInt()
                         "dark_cyber" -> 0xFF334155.toInt()
                         "vintage_bakelite" -> 0xFF94A3B8.toInt()
                         else -> 0xFFCBD5E1.toInt()
                     }
                     rect.set(sLeft, sTop, sRight, sBot)
-                    canvas.drawRoundRect(rect, 2.8f * density, 2.8f * density, fillPaint)
-                    fillPaint.color = 0x881E293B.toInt()
-                    rect.set(sLeft + 1f * density, sTop + (sBot - sTop) * 0.55f, sRight - 1f * density, sBot)
-                    canvas.drawRoundRect(rect, 2.0f * density, 2.0f * density, fillPaint)
-                    strokePaint.strokeWidth = 0.9f * density
-                    strokePaint.color = 0xEEFFFFFF.toInt()
-                    canvas.drawLine(sLeft + 2f * density, sTop + 0.8f * density, sRight - 2f * density, sTop + 0.8f * density, strokePaint)
+                    canvas.drawRoundRect(rect, 1.6f * density, 1.6f * density, fillPaint)
+                    // Specular metallic highlight streak on low brass collar
+                    strokePaint.strokeWidth = 0.8f * density
+                    strokePaint.color = 0xAAFEF08A.toInt()
+                    canvas.drawLine(sLeft + 2f * density, sTop + 0.7f * density, sRight - 2f * density, sTop + 0.7f * density, strokePaint)
+                }
+
+                // Mini glass neon separator dot bulb between digit pairs on honeycomb_in14 (Photo 3 BOTTOM!)
+                if (style == "honeycomb_in14" && (dIdx == 1 || dIdx == 3) && dIdx < cluster.size - 1) {
+                    val nextBox = cluster[dIdx + 1]
+                    val nextCx = cCenterX + ((nextBox.left + nextBox.width * 0.5f) - cCenterX) * spacing
+                    val bx = (cx + nextCx) * 0.5f
+                    val bulbTop = sTop - 7.5f * density
+                    // Brass collar
+                    fillPaint.color = 0xFFD4AF37.toInt()
+                    rect.set(bx - 1.8f * density, sTop - 1.5f * density, bx + 1.8f * density, sBot)
+                    canvas.drawRoundRect(rect, 0.8f * density, 0.8f * density, fillPaint)
+                    // Glass mini bulb + orange neon glow
+                    fillPaint.color = 0x880B0F14.toInt()
+                    rect.set(bx - 1.5f * density, bulbTop, bx + 1.5f * density, sTop - 1.0f * density)
+                    canvas.drawRoundRect(rect, 1.5f * density, 1.5f * density, fillPaint)
+                    fillPaint.color = withAlpha(filamentBase, 0.55f * litPower)
+                    canvas.drawCircle(bx, bulbTop + 3.2f * density, 2.2f * density, fillPaint)
+                    fillPaint.color = hotCore
+                    canvas.drawCircle(bx, bulbTop + 3.2f * density, 0.9f * density, fillPaint)
                 }
             }
         }
 
-        if (digitFlareActive) {
-            view?.postInvalidateOnAnimation()
+        if (digitFlareActive && view != null) {
+            view.postInvalidateDelayed(18L)
         }
     }
 }

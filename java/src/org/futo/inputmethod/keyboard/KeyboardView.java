@@ -330,6 +330,7 @@ public class KeyboardView extends View {
         final boolean drawAllKeys = mInvalidateAllKeys || mInvalidatedKeys.isEmpty();
         final boolean isHardwareAccelerated = canvas.isHardwareAccelerated();
         mFrameStudioCfg = StudioConfigStore.get(getContext());
+        StudioLiveMetrics.updateKbWindowFromView(this);
         StudioLiveMetrics.updateFromKeyboard(keyboard, getPaddingLeft(), getPaddingTop(), getWidth(), getHeight());
         StudioSplitShellRenderer.drawUnderKeys(canvas, keyboard, getPaddingLeft(), getPaddingTop(), getContext(), this);
         if (StudioBridgeCableRenderer.isBehindKeys(getContext())) {

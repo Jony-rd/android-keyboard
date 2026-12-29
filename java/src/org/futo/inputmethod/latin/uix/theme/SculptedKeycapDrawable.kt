@@ -28,7 +28,9 @@ class SculptedKeycapDrawable(
     private val accentColor: Int,
     private val pressed: Boolean,
     private val isAccentKey: Boolean = false,
-    private val density: Float = 2.6f
+    private val density: Float = 2.6f,
+    private val rimMode: String = "classic",
+    private val rimStrength: Float = 0.65f
 ) : Drawable() {
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -44,6 +46,8 @@ class SculptedKeycapDrawable(
     private var cR = 0
     private var cB = 0
     private var hasCache = false
+    private var cRimMode = ""
+    private var cRimStr = -1f
     private var skirtGrad: Shader? = null
     private var cheekGrad: Shader? = null
     private var topGrad: Shader? = null
@@ -73,14 +77,32 @@ class SculptedKeycapDrawable(
         effDepth: Float,
         remainingSkirt: Float
     ) {
-        if (hasCache && b.left == cL && b.top == cT && b.right == cR && b.bottom == cB) return
+        val rStr = rimStrength.coerceIn(0f, 1f)
+        if (hasCache && b.left == cL && b.top == cT && b.right == cR && b.bottom == cB &&
+            cRimMode == rimMode && kotlin.math.abs(cRimStr - rStr) < 0.01f) return
         cL = b.left; cT = b.top; cR = b.right; cB = b.bottom
+        cRimMode = rimMode; cRimStr = rStr
         hasCache = true
 
         if (style != "flat_solid" && remainingSkirt > 0.4f) {
-            val wallDark = darken(bodyColor, if (style == "pillowed_toy") 0.68f else 0.56f)
-            val wallMid = darken(bodyColor, if (style == "machined_metal") 0.72f else 0.66f)
-            val wallDeep = darken(bodyColor, 0.38f)
+            val wallMid = when (rimMode) {
+                "silver" -> mix(bodyColor, 0xFFCBD5E1.toInt(), 0.25f + 0.45f * rStr)
+                "gunmetal" -> mix(bodyColor, 0xFF64748B.toInt(), 0.22f + 0.38f * rStr)
+                "accent" -> mix(bodyColor, accentColor, 0.25f + 0.45f * rStr)
+                else -> darken(bodyColor, if (style == "machined_metal") 0.72f else 0.66f)
+            }
+            val wallDark = when (rimMode) {
+                "silver" -> mix(bodyColor, 0xFF94A3B8.toInt(), 0.20f + 0.35f * rStr)
+                "gunmetal" -> mix(bodyColor, 0xFF475569.toInt(), 0.20f + 0.30f * rStr)
+                "accent" -> mix(bodyColor, accentColor, 0.16f + 0.32f * rStr)
+                else -> darken(bodyColor, if (style == "pillowed_toy") 0.68f else 0.56f)
+            }
+            val wallDeep = when (rimMode) {
+                "silver" -> mix(0xFF334155.toInt(), 0xFFCBD5E1.toInt(), 0.30f * rStr)
+                "gunmetal" -> mix(0xFF1E293B.toInt(), 0xFF64748B.toInt(), 0.28f * rStr)
+                "accent" -> mix(0xFF0F172A.toInt(), accentColor, 0.32f * rStr)
+                else -> darken(bodyColor, 0.38f)
+            }
             skirtGrad = LinearGradient(
                 skirtRect.left, skirtRect.top, skirtRect.left, skirtRect.bottom,
                 intArrayOf(wallMid, wallDark, wallDeep),
@@ -196,12 +218,18 @@ class SculptedKeycapDrawable(
             else -> null
         }
 
+        val botRimCol = when (rimMode) {
+            "silver" -> withAlpha(0xFFE2E8F0.toInt(), 0.35f + 0.48f * rStr)
+            "gunmetal" -> withAlpha(0xFF94A3B8.toInt(), 0.32f + 0.44f * rStr)
+            "accent" -> withAlpha(accentColor, 0.35f + 0.50f * rStr)
+            else -> withAlpha(0xFF000000.toInt(), 0.34f)
+        }
         rimGrad = LinearGradient(
             topRect.left, topRect.top, topRect.left, topRect.bottom,
             intArrayOf(
-                withAlpha(0xFFFFFFFF.toInt(), (if (pressed) 0.22f else 0.40f) * bev),
-                withAlpha(if (isAccentKey) accentColor else 0xFFFFFFFF.toInt(), if (isAccentKey) 0.46f else 0.08f),
-                withAlpha(0xFF000000.toInt(), 0.34f)
+                withAlpha(0xFFFFFFFF.toInt(), ((if (pressed) 0.22f else 0.40f) * bev + if (rimMode != "classic") 0.20f * rStr else 0f).coerceAtMost(0.92f)),
+                withAlpha(if (isAccentKey || rimMode == "accent") accentColor else 0xFFFFFFFF.toInt(), if (isAccentKey) 0.50f else if (rimMode == "accent") 0.26f * rStr else 0.10f),
+                botRimCol
             ),
             floatArrayOf(0f, 0.45f, 1f),
             Shader.TileMode.CLAMP

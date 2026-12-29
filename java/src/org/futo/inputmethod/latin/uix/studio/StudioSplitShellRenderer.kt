@@ -585,33 +585,51 @@ object StudioSplitShellRenderer {
         if (style == "none") return
         val col = cfg.edgeAccessoryColor
         val glow = cfg.edgeAccessoryGlow.coerceIn(0f, 1f)
+        val safeEdgePad = 1.5f * density
         val edgeX = if (isLeft) bounds.left else bounds.right
         val outDir = if (isLeft) -1f else 1f
-        val avail = (if (isLeft) bounds.left else (occW - bounds.right)).coerceAtLeast(10f * density)
+        val rawAvail = if (isLeft) (bounds.left - safeEdgePad) else (occW - safeEdgePad - bounds.right)
+        val avail = rawAvail.coerceAtLeast(5.5f * density)
         val midY = bounds.centerY()
-
         paint.shader = null
         when (style) {
             "plug_stub" -> {
-                // Chunky USB/audio plug sticking right out of the side (lower third, matching user's sketch!)
+                // Chunky USB/audio plug seated flush on the split block edge — auto-fits side margin so NEVER clipped!
                 val py = bounds.bottom - bounds.height() * 0.24f
-                val pw = 10.5f * density
-                val ph = 11.5f * density
-                val px = if (isLeft) edgeX - pw else edgeX
+                val maxOut = (rawAvail - 0.5f * density).coerceAtLeast(3.5f * density)
+                val prongLen = (maxOut * 0.34f).coerceIn(2.0f * density, 5.2f * density)
+                val pw = (maxOut - prongLen).coerceIn(5.0f * density, 10.5f * density)
+                val ph = 11.4f * density
+                // When side margin is tight, seat the collar slightly onto the block outer wall so plug + prongs stay 100% visible
+                val px = if (isLeft) {
+                    (edgeX - pw).coerceAtLeast(safeEdgePad + prongLen)
+                } else {
+                    edgeX.coerceAtMost(occW - safeEdgePad - prongLen - pw)
+                }
                 paint.style = Paint.Style.FILL
                 if (glow > 0.04f) {
                     paint.color = withAlpha(col, 0.34f * glow)
-                    canvas.drawRoundRect(px - 3f * density, py - ph * 0.5f - 3f * density, px + pw + 3f * density, py + ph * 0.5f + 3f * density, 4f * density, 4f * density, paint)
+                    canvas.drawRoundRect(
+                        (px - 2.5f * density).coerceAtLeast(0.5f * density),
+                        py - ph * 0.5f - 2.5f * density,
+                        (px + pw + 2.5f * density).coerceAtMost(occW - 0.5f * density),
+                        py + ph * 0.5f + 2.5f * density,
+                        4f * density, 4f * density, paint
+                    )
                 }
                 paint.color = 0xFF1E293B.toInt()
-                canvas.drawRoundRect(px, py - ph * 0.5f, px + pw, py + ph * 0.5f, 2.5f * density, 2.5f * density, paint)
-                paint.color = withAlpha(col, 0.95f)
-                canvas.drawRect(px + pw * 0.25f, py - ph * 0.5f + 1.5f * density, px + pw * 0.52f, py + ph * 0.5f - 1.5f * density, paint)
-                // Metallic plug prongs sticking outward
-                val prongX = if (isLeft) px - 5.5f * density else px + pw
+                canvas.drawRoundRect(px, py - ph * 0.5f, px + pw, py + ph * 0.5f, 2.2f * density, 2.2f * density, paint)
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = 0.85f * density
+                paint.color = 0xAA64748B.toInt()
+                canvas.drawRoundRect(px, py - ph * 0.5f, px + pw, py + ph * 0.5f, 2.2f * density, 2.2f * density, paint)
+                paint.style = Paint.Style.FILL
+                paint.color = withAlpha(col, 0.96f)
+                canvas.drawRect(px + pw * 0.28f, py - ph * 0.5f + 1.5f * density, px + pw * 0.58f, py + ph * 0.5f - 1.5f * density, paint)
+                val prongX = if (isLeft) (px - prongLen).coerceAtLeast(safeEdgePad) else (px + pw).coerceAtMost(occW - safeEdgePad - prongLen)
                 paint.color = 0xFFE2E8F0.toInt()
-                canvas.drawRoundRect(prongX, py - 3.2f * density, prongX + 5.5f * density, py - 1.2f * density, 1f * density, 1f * density, paint)
-                canvas.drawRoundRect(prongX, py + 1.2f * density, prongX + 5.5f * density, py + 3.2f * density, 1f * density, 1f * density, paint)
+                canvas.drawRoundRect(prongX, py - 3.1f * density, prongX + prongLen, py - 1.1f * density, 1f * density, 1f * density, paint)
+                canvas.drawRoundRect(prongX, py + 1.1f * density, prongX + prongLen, py + 3.1f * density, 1f * density, 1f * density, paint)
             }
             "usb_glow_bars" -> {
                 val barW = min(avail * 0.55f, 3.6f * density).coerceAtLeast(1.8f * density)

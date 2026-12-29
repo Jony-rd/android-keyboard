@@ -38,6 +38,7 @@ import org.futo.inputmethod.latin.uix.Action
  */
 object StudioTopBarConsole {
     val styles: List<Pair<String, String>> = listOf(
+        "monitor_3d" to "3D Monitor Bezel",
         "sculpted_3d" to "Sculpted 3D Keys",
         "desk_switches" to "Desk Switches",
         "recessed_console" to "Recessed Console",
@@ -60,6 +61,7 @@ object StudioTopBarConsole {
         "cyber_console", "metal_toggles" -> CutCornerShape(topStart = 5.dp, bottomEnd = 5.dp)
         "neon_pills" -> RoundedCornerShape(999.dp)
         "desk_switches" -> RoundedCornerShape(8.dp)
+        "monitor_3d" -> RoundedCornerShape(6.dp)
         "sculpted_3d" -> RoundedCornerShape(7.dp)
         "recessed_console" -> RoundedCornerShape(5.dp)
         "transparent" -> RoundedCornerShape(6.dp)
@@ -85,6 +87,7 @@ object StudioTopBarConsole {
             "transparent" -> Brush.verticalGradient(listOf(Color.Black.copy(alpha = trayOp * 0.25f), Color.Black.copy(alpha = trayOp * 0.35f)))
             "recessed_console" -> Brush.verticalGradient(listOf(Color(0xFF0A0D12).copy(alpha = trayOp), Color(0xFF131922).copy(alpha = trayOp)))
             "desk_switches" -> Brush.verticalGradient(listOf(Color(0xFF1D1A18).copy(alpha = trayOp * 0.90f), Color(0xFF110F0E).copy(alpha = trayOp)))
+            "monitor_3d" -> Brush.verticalGradient(listOf(Color(0xFF0B0F16).copy(alpha = trayOp * 0.55f), Color(0xFF05070B).copy(alpha = trayOp * 0.65f)))
             "sculpted_3d" -> Brush.verticalGradient(listOf(Color(0xFF181E27).copy(alpha = trayOp * 0.85f), Color(0xFF0C1016).copy(alpha = trayOp)))
             "metal_toggles" -> Brush.verticalGradient(listOf(Color(0xFF334155).copy(alpha = trayOp), Color(0xFF1E293B).copy(alpha = trayOp)))
             "cyber_console" -> Brush.verticalGradient(listOf(Color(0xFF080D18).copy(alpha = trayOp), Color(0xFF11192A).copy(alpha = trayOp)))
@@ -121,7 +124,27 @@ object StudioTopBarConsole {
             cfg.topBar3dDepthDp.coerceIn(0f, 6f).dp
         } else 0.dp
 
+        val effOp = if (cfg.topBarShowLiveBg) (op * 0.72f).coerceIn(0.18f, 0.92f) else op
+        val rimStr = cfg.topBar3dRimStrength.coerceIn(0f, 1f)
+        val lipBase = when (cfg.topBar3dRimMode) {
+            "silver" -> Color(0xFF94A3B8)
+            "accent" -> primary
+            "gunmetal" -> Color(0xFF475569)
+            else -> Color(0xFF05070B)
+        }
+        val lipColor = if (cfg.topBar3dRimMode == "classic") {
+            lipBase.copy(alpha = effOp * 0.88f)
+        } else {
+            lipBase.copy(alpha = (0.35f + 0.60f * rimStr) * effOp.coerceAtLeast(0.45f))
+        }
         val borderBrush = when (style) {
+            "monitor_3d" -> Brush.verticalGradient(
+                listOf(
+                    Color.White.copy(alpha = 0.50f + 0.35f * rimStr),
+                    primary.copy(alpha = 0.72f),
+                    lipBase.copy(alpha = 0.85f)
+                )
+            )
             "transparent" -> Brush.verticalGradient(listOf(Color.White.copy(alpha = op * 0.25f), primary.copy(alpha = op * 0.35f)))
             "desk_switches", "sculpted_3d" -> Brush.verticalGradient(
                 listOf(Color.White.copy(alpha = 0.36f), if (isMoreButton) secondary.copy(alpha = 0.90f) else primary.copy(alpha = 0.62f))
@@ -133,10 +156,10 @@ object StudioTopBarConsole {
             "recessed_console" -> Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.65f), primary.copy(alpha = 0.48f)))
             else -> Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.26f), primary.copy(alpha = 0.65f)))
         }
-        val effOp = if (cfg.topBarShowLiveBg) (op * 0.72f).coerceIn(0.18f, 0.92f) else op
         val bgColor = when (style) {
             "transparent" -> if (isMoreButton) primary.copy(alpha = effOp * 0.28f) else Color.White.copy(alpha = effOp * 0.12f)
             "desk_switches" -> if (isMoreButton) primary.copy(alpha = (effOp * 0.95f).coerceIn(0f, 1f)) else Color(0xFF2B2623).copy(alpha = effOp)
+            "monitor_3d" -> if (isMoreButton) primary.copy(alpha = (effOp * 0.82f).coerceIn(0.35f, 0.94f)) else Color(0xFF171E29).copy(alpha = effOp)
             "sculpted_3d" -> if (isMoreButton) primary.copy(alpha = (effOp * 0.92f).coerceIn(0f, 1f)) else Color(0xFF252E3B).copy(alpha = effOp)
             "metal_toggles" -> if (isMoreButton) secondary.copy(alpha = (effOp * 0.92f).coerceIn(0f, 1f)) else Color(0xFF475569).copy(alpha = effOp)
             "recessed_console" -> Color(0xFF141A23).copy(alpha = effOp)
@@ -156,18 +179,21 @@ object StudioTopBarConsole {
                     if (depthPad > 0.dp) {
                         Modifier
                             .clip(shape)
-                            .background(Color(0xFF05070B).copy(alpha = effOp * 0.85f))
-                            .padding(bottom = depthPad)
+                            .background(lipColor)
+                            .padding(bottom = depthPad.coerceAtMost(3.2.dp))
                     } else Modifier
                 )
                 .clip(shape)
                 .background(bgColor)
                 .then(
                     if (style != "plain") Modifier.border(
-                        width = if (style == "desk_switches" || style == "sculpted_3d" || style == "metal_toggles") 1.15.dp else 0.9.dp,
+                        width = if (style == "monitor_3d") 1.35.dp else if (style == "desk_switches" || style == "sculpted_3d" || style == "metal_toggles") 1.15.dp else 0.9.dp,
                         brush = borderBrush,
                         shape = shape
-                    ) else Modifier
+                    ).let { bm ->
+                        if (style == "monitor_3d") bm.padding(1.2.dp).border(0.65.dp, Color.White.copy(alpha = 0.22f + 0.22f * rimStr), shape)
+                        else bm
+                    } else Modifier
                 )
                 .combinedClickable(
                     onLongClick = action.altPressImpl?.let { { onLongSelect(action) } },

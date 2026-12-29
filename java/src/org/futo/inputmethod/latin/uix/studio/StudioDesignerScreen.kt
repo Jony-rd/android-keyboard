@@ -1060,6 +1060,8 @@ private fun PreviewKey(
                 cornerRadiusPx = cornerDp * density,
                 depthPx = config.keycap3dDepthDp * density * 0.65f,
                 bevelStrength = config.keycap3dBevel,
+                rimMode = config.keycap3dRimMode,
+                rimStrength = config.keycap3dRimStrength,
                 baseColor = if (config.keycap3dUseCustomColor) {
                     when {
                         isEnter -> config.keycap3dEnterColor
@@ -2759,11 +2761,32 @@ private fun TopBarTab(config: StudioDesignConfig, onUpdate: (StudioDesignConfig)
         if (config.topBar3dEnabled) {
             StudioSlider(
                 "3D bevel depth",
-                "${config.topBar3dDepthDp.roundToInt()} dp",
+                "${String.format("%.1f", config.topBar3dDepthDp)} dp",
                 config.topBar3dDepthDp,
-                0f..6f
+                0f..4f
             ) {
                 onUpdate(config.copy(topBar3dDepthDp = it))
+            }
+            Text("3D lip finish (visible even on black BG!)", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                listOf("gunmetal" to "Gunmetal", "silver" to "Silver", "accent" to "Accent", "classic" to "Classic Dark").forEach { (id, lbl) ->
+                    FilterChip(
+                        selected = config.topBar3dRimMode == id,
+                        onClick = { onUpdate(config.copy(topBar3dRimMode = id)) },
+                        label = { Text(lbl, fontSize = 11.sp) }
+                    )
+                }
+            }
+            StudioSlider(
+                "3D rim brightness",
+                "${(config.topBar3dRimStrength * 100).roundToInt()}%",
+                config.topBar3dRimStrength,
+                0f..1f
+            ) {
+                onUpdate(config.copy(topBar3dRimStrength = it))
             }
         }
         StudioSwitch(
@@ -2818,6 +2841,22 @@ private fun GlassTab(config: StudioDesignConfig, onUpdate: (StudioDesignConfig) 
                 }
                 StudioSlider("Top bevel & sheen", "${(config.keycap3dBevel * 100).roundToInt()}%", config.keycap3dBevel, 0f..1f) {
                     onUpdate(config.copy(keycap3dBevel = it))
+                }
+                Text("3D wall finish (pops on black BG!)", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf("classic" to "Classic Dark", "gunmetal" to "Gunmetal", "silver" to "Silver", "accent" to "Accent").forEach { (id, lbl) ->
+                        FilterChip(
+                            selected = config.keycap3dRimMode == id,
+                            onClick = { onUpdate(config.copy(keycap3dRimMode = id)) },
+                            label = { Text(lbl, fontSize = 11.sp) }
+                        )
+                    }
+                }
+                StudioSlider("3D wall glow / rim", "${(config.keycap3dRimStrength * 100).roundToInt()}%", config.keycap3dRimStrength, 0f..1f) {
+                    onUpdate(config.copy(keycap3dRimStrength = it))
                 }
                 ColorSwatchRow("Letter keycap color", config.keycap3dColor) {
                     onUpdate(config.copy(keycap3dColor = it, keycap3dUseCustomColor = true))
