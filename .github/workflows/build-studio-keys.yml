@@ -125,3 +125,16 @@ jobs:
           body: Rolling latest build of Studio Keys (overwrites previous APK so only 1 file is kept). Branch `${{ github.ref_name }}`.
           make_latest: "true"
           files: ${{ env.APK_PATH }}
+
+      - name: Update latest_release.json (for In-App Check Update)
+        if: inputs.build_type == 'release'
+        run: |
+          mkdir -p presets
+          apk_size=$(stat -c%s "${{ env.APK_PATH }}" 2>/dev/null || echo 0)
+          apk_name=$(basename "${{ env.APK_PATH }}")
+          printf '{\n  "buildNumber": %s,\n  "title": "Studio Keys #%s",\n  "apkName": "%s",\n  "apkSizeBytes": %s,\n  "apkUrl": "https://github.com/%s/releases/download/latest/%s"\n}\n' \
+            "${{ github.run_number }}" "${{ github.run_number }}" "$apk_name" "$apk_size" "${{ github.repository }}" "$apk_name" > presets/latest_release.json
+          git config user.name "Jony-rd"
+          git config user.email "116520104+Jony-rd@users.noreply.github.com"
+          git add presets/latest_release.json
+          git diff --cached --quiet || (git commit -m "release" && git push origin HEAD:"${{ github.ref_name }}")
