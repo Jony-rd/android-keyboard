@@ -174,6 +174,9 @@ fun SettingsNavigator(
             composable("resize") { ResizeScreen(navController) }
             composable("themes") { ThemeScreen(navController) }
             composable("studioDesigner") { StudioDesignerScreen(navController) }
+            composable("studioDesigner/{tab}") { backStack ->
+                StudioDesignerScreen(navController, initialTab = backStack.arguments?.getString("tab"))
+            }
             composable("developer") { DeveloperScreen(navController) }
             composable("devtextedit") { DevEditTextVariationsScreen(navController) }
             composable("devbuggytextedit") { BuggyTextEditVariations(navController) }

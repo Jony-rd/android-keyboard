@@ -537,7 +537,8 @@ class KeyboardSizingCalculator(val context: Context, val uixManager: UixManager)
             settings.mIsNumberRowEnabled &&
             studioCfg.splitNumberRowMode != "split_halves"
         ) (studioCfg.numberRowBottomGapDp * displayMetrics.density) else 0.0f
-        val spacebarExtraPx = (studioCfg.spacebarTopGapDp * displayMetrics.density) + numRowGapExtraPx
+        val arrowGapExtraPx = if (settings.mIsArrowRowEnabled) (studioCfg.arrowRowTopGapDp * displayMetrics.density) else 0.0f
+        val spacebarExtraPx = (studioCfg.spacebarTopGapDp * displayMetrics.density) + arrowGapExtraPx + numRowGapExtraPx
         val recommendedHeight = numRows * singularRowHeight + spacebarExtraPx + padding.bottom
 
         val foldState = foldStateProvider.foldState.feature

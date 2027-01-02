@@ -24,6 +24,9 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
+import android.graphics.Paint
+import android.graphics.Typeface
+import java.util.Calendar
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -79,7 +82,14 @@ object StudioDeckOverlay {
         "vent" to "Exhaust Vent",
         "heatpipe" to "Heat-Pipe",
         "usb_hub" to "USB Glow Hub",
+        "led_ladder" to "LED Peak Ladder",
+        "oscilloscope" to "CRT Oscilloscope",
+        "nixie_wpm" to "Plasma Speed Tube",
+        "cassette_reel" to "Mini Tape Reels",
         "oled_meter" to "OLED Meter",
+        "desk_clock" to "Amber Desk Clock",
+        "campfire_lamp" to "Hearth Lantern",
+        "rotary_knob" to "Brass Audio Knob",
         "toggle_bank" to "Toggle Bank",
         "audio_jacks" to "Audio Jacks"
     )
@@ -693,18 +703,266 @@ object StudioDeckOverlay {
         }
     }
 
-    private fun DrawScope.drawOledMeter(center: Offset, w: Float, h: Float, col: Color, glow: Float, d: Float) {
+    private fun DrawScope.drawOledMeter(center: Offset, w: Float, h: Float, col: Color, glow: Float, d: Float, react: Float = 0f, phase: Float = 0f) {
         val left = center.x - w * 0.5f
         val top = center.y - h * 0.5f
         drawRoundRect(Color(0xFF1E293B), Offset(left, top), Size(w, h), CornerRadius(3.2f * d))
         drawRoundRect(Color(0xFF041016), Offset(left + 2.2f * d, top + 2.2f * d), Size(w - 4.4f * d, h - 4.4f * d), CornerRadius(2f * d))
-        // Glowing mini waveform / level meter bars!
-        listOf(0.85f, 0.55f, 0.92f, 0.40f, 0.72f).forEachIndexed { idx, frac ->
+        val base = floatArrayOf(0.45f, 0.30f, 0.58f, 0.25f, 0.42f)
+        for (idx in base.indices) {
+            val wave = if (react > 0.02f) (0.5f + 0.5f * sin(phase * 0.14f + idx * 1.4f)) * react * 0.65f else 0f
+            val frac = (base[idx] + wave).coerceIn(0.12f, 1.0f)
             val by = top + 6f * d + idx * ((h - 12f * d) / 5f)
             val bw = (w - 8f * d) * frac
-            drawLine(col.copy(alpha = 0.5f + 0.5f * glow), Offset(left + 4f * d, by), Offset(left + 4f * d + bw, by), strokeWidth = 2.0f * d, cap = StrokeCap.Round)
+            drawLine(col.copy(alpha = (0.55f + 0.45f * glow + react * 0.25f).coerceAtMost(1f)), Offset(left + 4f * d, by), Offset(left + 4f * d + bw, by), strokeWidth = 2.1f * d, cap = StrokeCap.Round)
         }
-        drawRoundRect(col.copy(alpha = 0.65f), Offset(left, top), Size(w, h), CornerRadius(3.2f * d), style = Stroke(0.9f * d))
+        drawRoundRect(col.copy(alpha = (0.65f + react * 0.3f).coerceAtMost(1f)), Offset(left, top), Size(w, h), CornerRadius(3.2f * d), style = Stroke(0.9f * d))
+    }
+
+    /** Dual-channel studio LED peak ladder (green -> amber -> red) with glowing peak cap! */
+    private fun DrawScope.drawLedLadder(center: Offset, w: Float, h: Float, col: Color, brightness: Float, glow: Float, d: Float, react: Float = 0f, phase: Float = 0f) {
+        val left = center.x - w * 0.5f
+        val top = center.y - h * 0.5f
+        drawRoundRect(Color(0xFF0A0D12), Offset(left, top), Size(w, h), CornerRadius(3.2f * d))
+        drawRoundRect(Color(0xFF64748B).copy(alpha = 0.8f), Offset(left, top), Size(w, h), CornerRadius(3.2f * d), style = Stroke(1.0f * d))
+        val segs = 9
+        val padX = 3.2f * d
+        val padY = 3.5f * d
+        val colGap = 2.0f * d
+        val colW = ((w - padX * 2f - colGap) * 0.5f).coerceAtLeast(3f)
+        val segH = ((h - padY * 2f) / segs)
+        val levelL = (0.20f + react * 0.78f + (if (react > 0.03f) sin(phase * 0.18f) * 0.08f else 0f)).coerceIn(0.10f, 1.0f)
+        val levelR = (0.16f + react * 0.74f + (if (react > 0.03f) cos(phase * 0.21f) * 0.10f else 0f)).coerceIn(0.10f, 1.0f)
+        val peakL = (levelL + 0.11f).coerceAtMost(1.0f)
+        val peakR = (levelR + 0.11f).coerceAtMost(1.0f)
+        for (i in 0 until segs) {
+            val frac = (i + 1).toFloat() / segs.toFloat()
+            val baseC = when {
+                frac > 0.80f -> Color(0xFFEF4444)
+                frac > 0.55f -> Color(0xFFF59E0B)
+                else -> col
+            }
+            val litC = brighten(baseC, brightness)
+            val sy = top + h - padY - (i + 1) * segH + 1.0f * d
+            val sh = (segH - 2.0f * d).coerceAtLeast(1.8f * d)
+            val onL = frac <= levelL || (i == ((peakL * segs).toInt() - 1).coerceIn(0, segs - 1))
+            val onR = frac <= levelR || (i == ((peakR * segs).toInt() - 1).coerceIn(0, segs - 1))
+            val cL = if (onL) litC else baseC.copy(alpha = 0.16f)
+            val cR = if (onR) litC else baseC.copy(alpha = 0.16f)
+            if (onL && glow > 0.05f) drawRoundRect(litC.copy(alpha = 0.26f * glow), Offset(left + padX - 1f * d, sy - 0.8f * d), Size(colW + 2f * d, sh + 1.6f * d), CornerRadius(1.4f * d))
+            if (onR && glow > 0.05f) drawRoundRect(litC.copy(alpha = 0.26f * glow), Offset(left + padX + colW + colGap - 1f * d, sy - 0.8f * d), Size(colW + 2f * d, sh + 1.6f * d), CornerRadius(1.4f * d))
+            drawRoundRect(cL, Offset(left + padX, sy), Size(colW, sh), CornerRadius(1.1f * d))
+            drawRoundRect(cR, Offset(left + padX + colW + colGap, sy), Size(colW, sh), CornerRadius(1.1f * d))
+        }
+    }
+
+    /** Mini retro CRT oscilloscope with phosphor graticule & live typing waveform! */
+    private fun DrawScope.drawOscilloscope(center: Offset, w: Float, h: Float, col: Color, brightness: Float, glow: Float, d: Float, react: Float = 0f, phase: Float = 0f) {
+        val left = center.x - w * 0.5f
+        val top = center.y - h * 0.5f
+        val trace = brighten(col, (brightness + react * 0.4f).coerceAtMost(1.9f))
+        if (glow > 0.04f) {
+            drawRoundRect(trace.copy(alpha = (0.24f * glow).coerceAtMost(0.40f)), Offset(left - 2.5f * d, top - 2.5f * d), Size(w + 5f * d, h + 5f * d), CornerRadius(5f * d))
+        }
+        drawRoundRect(Color(0xFF131820), Offset(left, top), Size(w, h), CornerRadius(3.8f * d))
+        drawRoundRect(Color(0xFF94A3B8).copy(alpha = 0.72f), Offset(left, top), Size(w, h), CornerRadius(3.8f * d), style = Stroke(1.0f * d))
+        val pad = 2.6f * d
+        val sw = (w - pad * 2f).coerceAtLeast(8f)
+        val sh = (h - pad * 2f).coerceAtLeast(8f)
+        val sl = left + pad
+        val st = top + pad
+        drawRoundRect(Color(0xFF020C0B), Offset(sl, st), Size(sw, sh), CornerRadius(2.2f * d))
+        // Subtle graticule grid
+        val gridC = trace.copy(alpha = 0.16f)
+        for (i in 1..3) {
+            val gx = sl + sw * (i / 4f)
+            drawLine(gridC, Offset(gx, st), Offset(gx, st + sh), strokeWidth = 0.6f * d)
+        }
+        drawLine(gridC, Offset(sl, st + sh * 0.5f), Offset(sl + sw, st + sh * 0.5f), strokeWidth = 0.6f * d)
+        // Live sine/harmonic waveform
+        val amp = (sh * (0.08f + react * 0.36f)).coerceAtMost(sh * 0.44f)
+        val freq = 2.4f + react * 2.2f
+        val path = Path()
+        val steps = 22
+        for (i in 0..steps) {
+            val u = i.toFloat() / steps.toFloat()
+            val px = sl + u * sw
+            val env = sin(u * PI).toFloat()
+            val yOff = sin(u * freq * 2f * PI.toFloat() + phase * 0.28f) * amp * (0.45f + 0.55f * env)
+            val py = st + sh * 0.5f + yOff
+            if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+        }
+        if (glow > 0.04f) {
+            drawPath(path, trace.copy(alpha = (0.38f * glow).coerceAtMost(0.55f)), style = Stroke(3.2f * d, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        }
+        drawPath(path, lighten(trace, 0.45f), style = Stroke(1.35f * d, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawLine(Color.White.copy(alpha = 0.30f), Offset(sl + 2f * d, st + 1.8f * d), Offset(sl + sw - 4f * d, st + 1.8f * d), strokeWidth = 0.9f * d, cap = StrokeCap.Round)
+    }
+
+    /** IN-13 style vertical plasma bargraph tube that climbs as you type faster! */
+    private fun DrawScope.drawNixieWpm(center: Offset, w: Float, h: Float, col: Color, brightness: Float, glow: Float, d: Float, react: Float = 0f) {
+        val lit = brighten(col, (brightness + react * 0.45f).coerceAtMost(2.0f))
+        val core = lighten(lit, 0.70f)
+        val left = center.x - w * 0.5f
+        val top = center.y - h * 0.5f
+        val capH = (h * 0.12f).coerceAtLeast(4f * d)
+        val tubeH = (h - capH * 2f).coerceAtLeast(10f * d)
+        val tubeTop = top + capH
+        val tubeW = (w * 0.68f).coerceAtLeast(7f * d)
+        val tubeLeft = center.x - tubeW * 0.5f
+        // Smoked glass cylinder
+        drawRoundRect(Color(0xFF0B0E14).copy(alpha = 0.92f), Offset(tubeLeft, tubeTop), Size(tubeW, tubeH), CornerRadius(tubeW * 0.45f))
+        val fillFrac = (0.14f + react * 0.80f).coerceIn(0.10f, 0.96f)
+        val barH = (tubeH - 4f * d) * fillFrac
+        val barTop = tubeTop + tubeH - 2f * d - barH
+        if (glow > 0.03f) {
+            drawRoundRect(lit.copy(alpha = (0.30f * (glow + react * 0.4f)).coerceAtMost(0.60f)), Offset(tubeLeft - 3.5f * d, barTop - 2f * d), Size(tubeW + 7f * d, barH + 4f * d), CornerRadius(tubeW * 0.6f))
+        }
+        drawRoundRect(lit, Offset(tubeLeft + 2.2f * d, barTop), Size((tubeW - 4.4f * d).coerceAtLeast(2f), barH), CornerRadius(2f * d))
+        drawLine(core, Offset(center.x, barTop + 1.5f * d), Offset(center.x, tubeTop + tubeH - 2.5f * d), strokeWidth = 1.6f * d, cap = StrokeCap.Round)
+        // Tiny graduation tick marks along glass side
+        for (i in 1..4) {
+            val ty = tubeTop + tubeH * (i / 5f)
+            drawLine(Color(0xFFE2E8F0).copy(alpha = 0.45f), Offset(tubeLeft + 1.2f * d, ty), Offset(tubeLeft + 4.2f * d, ty), strokeWidth = 0.8f * d)
+        }
+        // Glass rim + highlight
+        drawRoundRect(Color(0xFFE2E8F0).copy(alpha = 0.55f), Offset(tubeLeft, tubeTop), Size(tubeW, tubeH), CornerRadius(tubeW * 0.45f), style = Stroke(0.95f * d))
+        drawLine(Color.White.copy(alpha = 0.48f), Offset(tubeLeft + 2.6f * d, tubeTop + 3f * d), Offset(tubeLeft + 2.6f * d, tubeTop + tubeH - 4f * d), strokeWidth = 1.0f * d, cap = StrokeCap.Round)
+        // Brass end caps
+        listOf(top, top + h - capH).forEach { cy ->
+            drawRoundRect(Color(0xFF292524), Offset(tubeLeft - 1.5f * d, cy), Size(tubeW + 3f * d, capH), CornerRadius(2.0f * d))
+            drawRoundRect(Color(0xFFD97706).copy(alpha = 0.90f), Offset(tubeLeft - 1.5f * d, cy), Size(tubeW + 3f * d, capH), CornerRadius(2.0f * d), style = Stroke(0.9f * d))
+        }
+    }
+
+    /** Cozy retro cassette dual tape reels spinning whenever you type! */
+    private fun DrawScope.drawCassetteReels(center: Offset, w: Float, h: Float, col: Color, brightness: Float, glow: Float, d: Float, react: Float = 0f, phase: Float = 0f) {
+        val left = center.x - w * 0.5f
+        val top = center.y - h * 0.5f
+        val lit = brighten(col, brightness)
+        drawRoundRect(Color(0xFF1C1917), Offset(left, top), Size(w, h), CornerRadius(3.5f * d))
+        drawRoundRect(Color(0xFFD97706).copy(alpha = 0.72f), Offset(left, top), Size(w, h), CornerRadius(3.5f * d), style = Stroke(1.0f * d))
+        val winPad = 2.6f * d
+        drawRoundRect(Color(0xFF0C0A09), Offset(left + winPad, top + winPad), Size(w - winPad * 2f, h - winPad * 2f), CornerRadius(2.2f * d))
+        if (glow > 0.03f) {
+            drawRoundRect(lit.copy(alpha = (0.16f + react * 0.22f) * glow), Offset(left + winPad, top + winPad), Size(w - winPad * 2f, h - winPad * 2f), CornerRadius(2.2f * d))
+        }
+        val reelR = (minOf(w * 0.24f, h * 0.34f)).coerceAtLeast(3.5f * d)
+        val spin = phase * (1.2f + react * 4.5f)
+        listOf(center.x - w * 0.22f, center.x + w * 0.22f).forEachIndexed { idx, rx ->
+            val rc = Offset(rx, center.y)
+            drawCircle(Color(0xFF44403C), radius = reelR * 1.12f, center = rc)
+            drawCircle(Color(0xFF1C1917), radius = reelR * 0.85f, center = rc)
+            rotate(degrees = if (idx == 0) spin else spin * 0.92f, pivot = rc) {
+                for (s in 0 until 6) {
+                    val a = s * (PI / 3.0)
+                    drawLine(
+                        color = lighten(lit, 0.35f),
+                        start = Offset(rx + (cos(a) * reelR * 0.30f).toFloat(), center.y + (sin(a) * reelR * 0.30f).toFloat()),
+                        end = Offset(rx + (cos(a) * reelR * 0.82f).toFloat(), center.y + (sin(a) * reelR * 0.82f).toFloat()),
+                        strokeWidth = 1.15f * d,
+                        cap = StrokeCap.Round
+                    )
+                }
+            }
+            drawCircle(lit, radius = reelR * 0.24f, center = rc)
+        }
+        drawLine(Color.White.copy(alpha = 0.28f), Offset(left + 4f * d, top + 3.2f * d), Offset(left + w - 5f * d, top + 3.2f * d), strokeWidth = 0.9f * d, cap = StrokeCap.Round)
+    }
+
+    /** Cozy surprise: mini retro amber desk clock showing live HH:MM time! */
+    private fun DrawScope.drawDeskClock(center: Offset, w: Float, h: Float, col: Color, brightness: Float, glow: Float, d: Float) {
+        val left = center.x - w * 0.5f
+        val top = center.y - h * 0.5f
+        val lit = brighten(col, brightness)
+        if (glow > 0.04f) {
+            drawRoundRect(lit.copy(alpha = 0.22f * glow), Offset(left - 2.5f * d, top - 2.5f * d), Size(w + 5f * d, h + 5f * d), CornerRadius(5f * d))
+        }
+        drawRoundRect(Color(0xFF1A1410), Offset(left, top), Size(w, h), CornerRadius(4.0f * d))
+        drawRoundRect(Color(0xFFB45309).copy(alpha = 0.88f), Offset(left, top), Size(w, h), CornerRadius(4.0f * d), style = Stroke(1.1f * d))
+        drawRoundRect(Color(0xFF0A0705), Offset(left + 2.2f * d, top + 2.2f * d), Size(w - 4.4f * d, h - 4.4f * d), CornerRadius(2.4f * d))
+        val cal = Calendar.getInstance()
+        val hr = cal.get(Calendar.HOUR_OF_DAY)
+        val mn = cal.get(Calendar.MINUTE)
+        val sep = if (cal.get(Calendar.SECOND) % 2 == 0) ":" else " "
+        val text = String.format("%02d%s%02d", hr, sep, mn)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.MONOSPACE
+            isFakeBoldText = true
+            textSize = (h * 0.56f).coerceIn(8f * d, 18f * d)
+            color = android.graphics.Color.argb(
+                255,
+                (lit.red * 255).toInt().coerceIn(0, 255),
+                (lit.green * 255).toInt().coerceIn(0, 255),
+                (lit.blue * 255).toInt().coerceIn(0, 255)
+            )
+            if (glow > 0.05f) {
+                setShadowLayer(4.5f * d * glow, 0f, 0f, color)
+            }
+        }
+        val baseY = center.y - (paint.descent() + paint.ascent()) * 0.5f
+        drawContext.canvas.nativeCanvas.drawText(text, center.x, baseY, paint)
+        drawLine(Color.White.copy(alpha = 0.25f), Offset(left + 4f * d, top + 3.2f * d), Offset(left + w - 4f * d, top + 3.2f * d), strokeWidth = 0.8f * d, cap = StrokeCap.Round)
+    }
+
+    /** Cozy surprise: tiny warm brass Edison lantern with gentle candlelight flicker! */
+    private fun DrawScope.drawCampfireLamp(center: Offset, w: Float, h: Float, col: Color, brightness: Float, glow: Float, d: Float, react: Float = 0f, phase: Float = 0f) {
+        val flicker = 0.88f + 0.12f * sin(phase * 0.22f) + 0.06f * cos(phase * 0.37f)
+        val lit = brighten(col, (brightness * flicker + react * 0.45f).coerceAtMost(2.0f))
+        val core = lighten(lit, 0.78f)
+        val r = minOf(w, h) * 0.44f
+        if (glow > 0.02f) {
+            val ga = ((0.30f + react * 0.30f) * glow * flicker).coerceAtMost(0.68f)
+            drawCircle(lit.copy(alpha = ga * 0.28f), radius = r * 2.4f, center = center)
+            drawCircle(lit.copy(alpha = ga * 0.56f), radius = r * 1.45f, center = center)
+        }
+        val left = center.x - w * 0.44f
+        val top = center.y - h * 0.44f
+        val bw = w * 0.88f
+        val bh = h * 0.88f
+        // Brass top cap & handle
+        drawRoundRect(Color(0xFF451A03), Offset(center.x - bw * 0.38f, top), Size(bw * 0.76f, bh * 0.16f), CornerRadius(2f * d))
+        drawRoundRect(Color(0xFFD97706), Offset(center.x - bw * 0.38f, top), Size(bw * 0.76f, bh * 0.16f), CornerRadius(2f * d), style = Stroke(0.9f * d))
+        // Glass lantern chamber
+        val glassTop = top + bh * 0.14f
+        val glassH = bh * 0.66f
+        drawRoundRect(Color(0xFF1C140D).copy(alpha = 0.82f), Offset(left + 2f * d, glassTop), Size(bw - 4f * d, glassH), CornerRadius(4f * d))
+        drawCircle(lit.copy(alpha = 0.85f), radius = r * 0.55f, center = Offset(center.x, glassTop + glassH * 0.55f))
+        drawCircle(core, radius = r * 0.26f, center = Offset(center.x, glassTop + glassH * 0.52f))
+        // Cage bars + glass rim
+        drawLine(Color(0xFF78350F), Offset(left + 2f * d, glassTop + glassH * 0.5f), Offset(left + bw - 2f * d, glassTop + glassH * 0.5f), strokeWidth = 0.9f * d)
+        drawRoundRect(Color(0xFFF59E0B).copy(alpha = 0.65f), Offset(left + 2f * d, glassTop), Size(bw - 4f * d, glassH), CornerRadius(4f * d), style = Stroke(0.9f * d))
+        // Brass base
+        drawRoundRect(Color(0xFF292524), Offset(left, top + bh * 0.78f), Size(bw, bh * 0.22f), CornerRadius(2.4f * d))
+        drawRoundRect(Color(0xFFD97706).copy(alpha = 0.88f), Offset(left, top + bh * 0.78f), Size(bw, bh * 0.22f), CornerRadius(2.4f * d), style = Stroke(0.9f * d))
+    }
+
+    /** Tech surprise: ribbed machined brass rotary dial with reactive LED ring! */
+    private fun DrawScope.drawRotaryKnob(center: Offset, r: Float, col: Color, brightness: Float, glow: Float, d: Float, react: Float = 0f) {
+        val lit = brighten(col, brightness)
+        if (glow > 0.03f) {
+            drawCircle(lit.copy(alpha = (0.24f * glow).coerceAtMost(0.45f)), radius = r * 1.38f, center = center)
+        }
+        // Tick arc showing live typing "gain"
+        drawArc(Color(0xFF334155), startAngle = 135f, sweepAngle = 270f, useCenter = false, topLeft = Offset(center.x - r * 1.18f, center.y - r * 1.18f), size = Size(r * 2.36f, r * 2.36f), style = Stroke(1.8f * d, cap = StrokeCap.Round))
+        val activeSweep = (40f + react * 225f).coerceIn(25f, 270f)
+        drawArc(lit, startAngle = 135f, sweepAngle = activeSweep, useCenter = false, topLeft = Offset(center.x - r * 1.18f, center.y - r * 1.18f), size = Size(r * 2.36f, r * 2.36f), style = Stroke(2.0f * d, cap = StrokeCap.Round))
+        // Knurled outer skirt
+        drawCircle(Color(0xFF18181B), radius = r * 0.96f, center = center)
+        drawCircle(Color(0xFF78716C), radius = r * 0.96f, center = center, style = Stroke(1.1f * d))
+        // Brushed top face
+        drawCircle(Color(0xFF27272A), radius = r * 0.74f, center = center)
+        drawCircle(Color(0xFFD97706).copy(alpha = 0.78f), radius = r * 0.74f, center = center, style = Stroke(0.95f * d))
+        val angleRad = ((135f + activeSweep) * PI / 180.0).toFloat()
+        drawLine(
+            color = lighten(lit, 0.55f),
+            start = Offset(center.x + cos(angleRad) * r * 0.22f, center.y + sin(angleRad) * r * 0.22f),
+            end = Offset(center.x + cos(angleRad) * r * 0.70f, center.y + sin(angleRad) * r * 0.70f),
+            strokeWidth = 2.0f * d,
+            cap = StrokeCap.Round
+        )
+        drawCircle(Color(0xFF52525B), radius = r * 0.18f, center = center)
     }
 
     private fun DrawScope.drawToggleBank(center: Offset, w: Float, h: Float, col: Color, d: Float) {
@@ -854,16 +1112,21 @@ object StudioDeckOverlay {
         val showModules = cfg.sideModulesEnabled && cfg.sideModules.isNotEmpty()
         val showLiveNixie = isLiveKeyboardOverlay && cfg.nixieEnabled
         val showLiveEdgeAcc = isLiveKeyboardOverlay && cfg.splitShellEnabled && cfg.splitShellStyle != "off" && cfg.edgeAccessoryStyle != "none"
-        if (!showCables && !showLegacyFan && !showModules && !showLiveNixie && !showLiveEdgeAcc) return
+        if (!showCables && !showLegacyFan && !showModules && !showLiveNixie && !showLiveEdgeAcc && !cfg.ambientDeskGlowEnabled) return
 
         val anyModuleSpins = showModules && cfg.sideModules.any { it.enabled && it.speed > 0.02f && (it.style == "fan" || it.style == "dual_fan") }
         val legacySpins = showLegacyFan && cfg.sideFanSpeed > 0.02f && (cfg.sideFanStyle == "argb_fan" || cfg.sideFanStyle == "dual_mini_fans" || cfg.sideFanStyle == "cyber_vents_fan")
         val needsAnim = anyModuleSpins || legacySpins || (showLegacyFan && cfg.sideFanMode != "solid")
-        val hasReactiveLights = showModules && cfg.lightsReactToTyping && cfg.sideModules.any {
-            it.enabled && (it.style == "amp_lamp" || it.style == "vu_meter" || it.style == "vacuum_tube")
+        val reactiveStyles = setOf("amp_lamp", "vu_meter", "vacuum_tube", "led_ladder", "oscilloscope", "nixie_wpm", "cassette_reel", "oled_meter", "campfire_lamp", "rotary_knob", "desk_clock")
+        val hasReactiveLights = showModules && (cfg.lightsReactToTyping || cfg.sideModules.any { it.enabled && (it.style == "desk_clock" || it.style == "campfire_lamp") }) && cfg.sideModules.any {
+            it.enabled && it.style in reactiveStyles
         }
 
         Box(modifier = modifier.graphicsLayer { clip = false }) {
+            // Ambient cozy hearth / desk under-glow (surprise toggle in Effects!)
+            if (cfg.ambientDeskGlowEnabled && cfg.ambientDeskGlowStrength > 0.02f) {
+                AmbientDeskGlowLayer(cfg = cfg, modifier = Modifier.matchParentSize())
+            }
             // LAYER 1: Static hardware + cables + plugs — ZERO animation reads, GPU-cached during typing!
             Canvas(modifier = Modifier.matchParentSize().graphicsLayer { clip = false }) {
                 val d = 1.dp.toPx()
@@ -876,7 +1139,7 @@ object StudioDeckOverlay {
                         if (!mod.enabled) return@forEach
                         val isFan = mod.style == "fan" || mod.style == "dual_fan"
                         if (isFan && mod.speed > 0.02f) return@forEach // drawn in spinning layer below
-                        val isLight = mod.style == "amp_lamp" || mod.style == "vu_meter" || mod.style == "vacuum_tube"
+                        val isLight = mod.style in reactiveStyles
                         if (isLight && hasReactiveLights) return@forEach // drawn in lightweight reactive layer below
                         val cx = mod.x.coerceIn(0.01f, 0.99f) * fullW
                         val cy = mod.y.coerceIn(0.04f, 0.96f) * fullH
@@ -899,6 +1162,13 @@ object StudioDeckOverlay {
                             "oled_meter" -> drawOledMeter(Offset(cx, cy), r * 1.45f, r * 2.5f, brighten(mCol, br), gl, d)
                             "toggle_bank" -> drawToggleBank(Offset(cx, cy), r * 1.38f, r * 2.8f, brighten(mCol, br), d)
                             "audio_jacks" -> drawAudioJacks(Offset(cx, cy), r * 1.32f, r * 2.8f, brighten(mCol, br), d)
+                            "led_ladder" -> drawLedLadder(Offset(cx, cy), r * 1.45f, r * 3.0f, mCol, br, gl, d)
+                            "oscilloscope" -> drawOscilloscope(Offset(cx, cy), r * 2.7f, r * 1.65f, mCol, br, gl, d)
+                            "nixie_wpm" -> drawNixieWpm(Offset(cx, cy), r * 1.25f, r * 3.0f, mCol, br, gl, d)
+                            "cassette_reel" -> drawCassetteReels(Offset(cx, cy), r * 2.6f, r * 1.55f, mCol, br, gl, d)
+                            "desk_clock" -> drawDeskClock(Offset(cx, cy), r * 2.75f, r * 1.38f, mCol, br, gl, d)
+                            "campfire_lamp" -> drawCampfireLamp(Offset(cx, cy), r * 1.65f, r * 2.45f, mCol, br, gl, d)
+                            "rotary_knob" -> drawRotaryKnob(Offset(cx, cy), r * 0.95f, mCol, br, gl, d)
                             "amp_lamp" -> drawAmpJewelLamp(Offset(cx, cy), r * 0.92f, mCol, br, gl, d)
                             "vu_meter" -> drawVuMeter(Offset(cx, cy), r * 2.5f, r * 1.55f, mCol, br, gl, d)
                             "vacuum_tube" -> drawVacuumTube(Offset(cx, cy), r * 1.35f, r * 2.45f, mCol, br, gl, d)
@@ -1042,9 +1312,45 @@ object StudioDeckOverlay {
     }
 
     @Composable
+    private fun AmbientDeskGlowLayer(cfg: StudioDesignConfig, modifier: Modifier = Modifier) {
+        val energy by StudioReactiveBus.energy.collectAsState()
+        val strength = cfg.ambientDeskGlowStrength.coerceIn(0f, 1f)
+        val react = if (cfg.lightsReactToTyping) (energy * cfg.lightsReactiveStrength.coerceIn(0f, 1.2f)) else 0f
+        val glowCol = Color(cfg.ambientDeskGlowColor)
+        Canvas(modifier = modifier.graphicsLayer { clip = false }) {
+            val w = size.width
+            val h = size.height
+            if (w < 20f || h < 20f) return@Canvas
+            val alpha = (strength * 0.34f + react * 0.14f).coerceIn(0f, 0.55f)
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colors = listOf(Color.Transparent, glowCol.copy(alpha = alpha * 0.45f), glowCol.copy(alpha = alpha)),
+                    startY = h * 0.45f,
+                    endY = h
+                )
+            )
+            drawRect(
+                brush = Brush.horizontalGradient(
+                    colors = listOf(glowCol.copy(alpha = alpha * 0.55f), Color.Transparent, Color.Transparent, glowCol.copy(alpha = alpha * 0.55f))
+                )
+            )
+        }
+    }
+
+    @Composable
     private fun ReactiveLightsLayer(cfg: StudioDesignConfig, modifier: Modifier = Modifier) {
         val energy by StudioReactiveBus.energy.collectAsState()
-        val react = (energy * cfg.lightsReactiveStrength.coerceIn(0f, 1.2f)).coerceIn(0f, 1.2f)
+        val react = if (cfg.lightsReactToTyping) (energy * cfg.lightsReactiveStrength.coerceIn(0f, 1.2f)).coerceIn(0f, 1.2f) else 0f
+        val hasAmbient = cfg.sideModules.any { it.enabled && (it.style == "campfire_lamp" || it.style == "desk_clock") }
+        var phase by remember { mutableFloatStateOf(0f) }
+        LaunchedEffect(react > 0.02f, hasAmbient) {
+            if (react <= 0.02f && !hasAmbient) return@LaunchedEffect
+            val stepMs = if (react > 0.02f) 60L else 500L
+            while (true) {
+                delay(stepMs)
+                phase = (phase + if (react > 0.02f) 1.5f else 0.8f) % 10000f
+            }
+        }
         Canvas(modifier = modifier.graphicsLayer { clip = false }) {
             val d = 1.dp.toPx()
             val fullW = size.width
@@ -1062,6 +1368,14 @@ object StudioDeckOverlay {
                     "amp_lamp" -> drawAmpJewelLamp(Offset(cx, cy), r * 0.92f, mCol, br, gl, d, react)
                     "vu_meter" -> drawVuMeter(Offset(cx, cy), r * 2.5f, r * 1.55f, mCol, br, gl, d, react)
                     "vacuum_tube" -> drawVacuumTube(Offset(cx, cy), r * 1.35f, r * 2.45f, mCol, br, gl, d, react)
+                    "led_ladder" -> drawLedLadder(Offset(cx, cy), r * 1.45f, r * 3.0f, mCol, br, gl, d, react, phase)
+                    "oscilloscope" -> drawOscilloscope(Offset(cx, cy), r * 2.7f, r * 1.65f, mCol, br, gl, d, react, phase)
+                    "nixie_wpm" -> drawNixieWpm(Offset(cx, cy), r * 1.25f, r * 3.0f, mCol, br, gl, d, react)
+                    "cassette_reel" -> drawCassetteReels(Offset(cx, cy), r * 2.6f, r * 1.55f, mCol, br, gl, d, react, phase)
+                    "oled_meter" -> drawOledMeter(Offset(cx, cy), r * 1.45f, r * 2.5f, brighten(mCol, br), gl, d, react, phase)
+                    "desk_clock" -> drawDeskClock(Offset(cx, cy), r * 2.75f, r * 1.38f, mCol, br, gl, d)
+                    "campfire_lamp" -> drawCampfireLamp(Offset(cx, cy), r * 1.65f, r * 2.45f, mCol, br, gl, d, react, phase)
+                    "rotary_knob" -> drawRotaryKnob(Offset(cx, cy), r * 0.95f, mCol, br, gl, d, react)
                 }
             }
         }

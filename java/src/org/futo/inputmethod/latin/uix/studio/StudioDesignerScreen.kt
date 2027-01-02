@@ -113,13 +113,21 @@ private enum class StudioTab(val label: String) {
 }
 
 @Composable
-fun StudioDesignerScreen(navController: NavHostController = rememberNavController()) {
+fun StudioDesignerScreen(
+    navController: NavHostController = rememberNavController(),
+    initialTab: String? = null
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
     var config by remember { mutableStateOf(StudioConfigStore.get(context)) }
     val mediaVersion by StudioMediaStore.version.collectAsState()
-    var activeTab by remember { mutableStateOf(StudioTab.Workspace) }
+    var activeTab by remember(initialTab) {
+        val resolved = StudioTab.entries.firstOrNull {
+            it.name.equals(initialTab, ignoreCase = true) || it.label.equals(initialTab, ignoreCase = true)
+        } ?: StudioTab.Workspace
+        mutableStateOf(resolved)
+    }
     var statusMessage by remember { mutableStateOf<String?>(null) }
 
     // Track which key the user is picking a custom photo for (survives activity recreation)
@@ -438,47 +446,15 @@ fun StudioDesignerScreen(navController: NavHostController = rememberNavControlle
             }
         }
 
-        if (activeTab == StudioTab.Workspace) {
-            StudioWorkspaceScreen(
-                config = config,
-                mediaVersion = mediaVersion,
-                onUpdate = ::update,
-                onPickCablePhoto = { cablePhotoPicker.launch(arrayOf("image/*")) },
-                onRemoveCablePhoto = {
-                    StudioMediaStore.removeCablePhoto(context)
-                    statusMessage = "Removed custom cable graphic"
-                },
-                onPickTrackpadPhoto = { trackpadPhotoPicker.launch(arrayOf("image/*")) },
-                onRemoveTrackpadPhoto = {
-                    StudioMediaStore.removeTrackpadPhoto(context)
-                    statusMessage = "Removed custom trackpad graphic"
-                },
-                modifier = Modifier.weight(1f).fillMaxWidth()
-            )
-        } else {
-        // Scrollable controls for active tab
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 14.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            when (activeTab) {
+        val renderExtraTab: @Composable (StudioTab) -> Unit = { tab ->
+            when (tab) {
                 StudioTab.Workspace -> Unit
                 StudioTab.Presets -> PresetsTab(
                     current = config,
                     customPresets = customPresets,
-                    onToggleKeepSpacing = { keep ->
-                        update(config.copy(keepSpacingOnPreset = keep))
-                    },
-                    onRequestApplyBuiltIn = { preset ->
-                        pendingPresetConfirm = Triple(preset.name, preset.config, false)
-                    },
-                    onRequestApplyCustom = { saved ->
-                        pendingPresetConfirm = Triple(saved.name, saved.config, true)
-                    },
+                    onToggleKeepSpacing = { keep -> update(config.copy(keepSpacingOnPreset = keep)) },
+                    onRequestApplyBuiltIn = { preset -> pendingPresetConfirm = Triple(preset.name, preset.config, false) },
+                    onRequestApplyCustom = { saved -> pendingPresetConfirm = Triple(saved.name, saved.config, true) },
                     onDeleteCustom = { saved ->
                         val updated = customPresets.filterNot { it.id == saved.id }
                         customPresets = updated
@@ -493,9 +469,6 @@ fun StudioDesignerScreen(navController: NavHostController = rememberNavControlle
                     onExportLiveBg = onExportLiveBg,
                     hasLiveBg = StudioMediaStore.hasLiveBackground(context)
                 )
-
-
-
                 StudioTab.Spacing -> SpacingTab(
                     config = config,
                     hasSavedSizing = hasSavedSizing,
@@ -506,9 +479,7 @@ fun StudioDesignerScreen(navController: NavHostController = rememberNavControlle
                         if (raw.isBlank()) {
                             statusMessage = "Open the keyboard once and resize it first, then save."
                         } else {
-                            scope.launch {
-                                StudioConfigStore.saveSizingSnapshot(context, raw)
-                            }
+                            scope.launch { StudioConfigStore.saveSizingSnapshot(context, raw) }
                             hasSavedSizing = true
                             update(config.copy(sizeLocked = true))
                             statusMessage = "Saved & locked your current keyboard size!"
@@ -520,20 +491,14 @@ fun StudioDesignerScreen(navController: NavHostController = rememberNavControlle
                         if (snap.isBlank() || portraitKey == null) {
                             statusMessage = "No saved keyboard size yet."
                         } else {
-                            scope.launch {
-                                context.applicationContext.setSetting(portraitKey, snap)
-                            }
+                            scope.launch { context.applicationContext.setSetting(portraitKey, snap) }
                             statusMessage = "Restored saved size! Switch to keyboard to see it."
                         }
                     }
                 )
-
                 StudioTab.Glass -> GlassTab(config, ::update)
-
                 StudioTab.Effects -> EffectsTab(config, ::update)
-
                 StudioTab.Arrows -> ArrowsTab(config, ::update)
-
                 StudioTab.Divider -> DividerTab(
                     config = config,
                     mediaVersion = mediaVersion,
@@ -544,7 +509,6 @@ fun StudioDesignerScreen(navController: NavHostController = rememberNavControlle
                         statusMessage = "Removed divider graphic"
                     }
                 )
-
                 StudioTab.Photos -> PhotosTab(
                     config = config,
                     mediaVersion = mediaVersion,
@@ -576,19 +540,13 @@ fun StudioDesignerScreen(navController: NavHostController = rememberNavControlle
                         statusMessage = "Removed right split photo"
                     }
                 )
-
                 StudioTab.Coding -> CodingTab(config, ::update)
-
-
-
                 StudioTab.Sounds -> SoundsTab(
                     config = config,
                     soundRefreshKey = soundRefreshKey,
                     isImportingZip = isImportingZip,
                     onUpdate = ::update,
-                    onTestPack = { packId, code ->
-                        StudioSoundManager.preview(context, packId, code)
-                    },
+                    onTestPack = { packId, code -> StudioSoundManager.preview(context, packId, code) },
                     onImportZipPack = {
                         zipSoundPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream", "*/*"))
                     },
@@ -601,9 +559,7 @@ fun StudioDesignerScreen(navController: NavHostController = rememberNavControlle
                         }
                         statusMessage = "Removed imported Mechvibes pack"
                     },
-                    onImportCustomSound = {
-                        customSoundPicker.launch(arrayOf("audio/*"))
-                    },
+                    onImportCustomSound = { customSoundPicker.launch(arrayOf("audio/*")) },
                     onRemoveCustomSound = {
                         StudioSoundManager.removeCustomSound(context, "letter")
                         soundRefreshKey++
@@ -614,6 +570,42 @@ fun StudioDesignerScreen(navController: NavHostController = rememberNavControlle
                     }
                 )
             }
+        }
+
+        if (activeTab == StudioTab.Workspace) {
+            StudioWorkspaceScreen(
+                config = config,
+                mediaVersion = mediaVersion,
+                onUpdate = ::update,
+                onPickCablePhoto = { cablePhotoPicker.launch(arrayOf("image/*")) },
+                onRemoveCablePhoto = {
+                    StudioMediaStore.removeCablePhoto(context)
+                    statusMessage = "Removed custom cable graphic"
+                },
+                onPickTrackpadPhoto = { trackpadPhotoPicker.launch(arrayOf("image/*")) },
+                onRemoveTrackpadPhoto = {
+                    StudioMediaStore.removeTrackpadPhoto(context)
+                    statusMessage = "Removed custom trackpad graphic"
+                },
+                extraTabContent = { dockName ->
+                    val mapped = StudioTab.entries.firstOrNull {
+                        it.name.equals(dockName, ignoreCase = true) || it.label.equals(dockName, ignoreCase = true)
+                    }
+                    if (mapped != null) renderExtraTab(mapped)
+                },
+                modifier = Modifier.weight(1f).fillMaxWidth()
+            )
+        } else {
+        // Scrollable controls for active tab
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            renderExtraTab(activeTab)
 
             Spacer(Modifier.height(10.dp))
 
@@ -924,7 +916,8 @@ private fun StudioLivePreviewCard(
         val vGap = (3f * config.verticalGapScale).coerceIn(1.5f, 7f).dp
         val delGap = (config.deleteLeftGapDp * 0.62f).coerceIn(0f, 18f).dp
         val spaceTopGap = (config.spacebarTopGapDp * 0.55f).coerceIn(0f, 16f).dp
-        val arrowWeight = (0.85f * config.arrowRowHeightScale).coerceIn(0.6f, 1.35f)
+        val arrowWeight = (0.85f * config.arrowRowHeightScale).coerceIn(0.32f, 1.35f)
+        val arrowTopGap = (config.arrowRowTopGapDp * 0.55f).coerceIn(0f, 15f).dp
         val rowWeight = (1.0f * config.rowHeightScale).coerceIn(0.85f, 1.35f)
 
         Column(
@@ -1000,6 +993,7 @@ private fun StudioLivePreviewCard(
             }
 
             // Arrow row (splits under left/right blocks when enabled!)
+            if (arrowTopGap > 0.dp) Spacer(Modifier.height(arrowTopGap))
             if (config.splitArrowRow) {
                 Row(modifier = Modifier.weight(arrowWeight).fillMaxWidth()) {
                     Row(modifier = Modifier.weight(0.415f), horizontalArrangement = Arrangement.spacedBy(bGap)) {
@@ -2262,8 +2256,11 @@ private fun SpacingTab(
     StudioSlider("Letter row height", "${(config.rowHeightScale * 100).roundToInt()}%", config.rowHeightScale, 0.85f..1.40f) {
         onUpdate(config.copy(rowHeightScale = it))
     }
-    StudioSlider("Arrow row height", "${(config.arrowRowHeightScale * 100).roundToInt()}%", config.arrowRowHeightScale, 0.7f..1.6f) {
+    StudioSlider("Arrow row height", "${(config.arrowRowHeightScale * 100).roundToInt()}%", config.arrowRowHeightScale, 0.35f..1.6f) {
         onUpdate(config.copy(arrowRowHeightScale = it))
+    }
+    StudioSlider("Gap above Arrow row", "${config.arrowRowTopGapDp.roundToInt()} dp", config.arrowRowTopGapDp, 0f..28f) {
+        onUpdate(config.copy(arrowRowTopGapDp = it))
     }
     StudioSlider("Side gap between keys", "${(config.horizontalGapScale * 100).roundToInt()}%", config.horizontalGapScale, 0.5f..2.2f) {
         onUpdate(config.copy(horizontalGapScale = it))
@@ -2433,8 +2430,26 @@ private fun TopBarTab(config: StudioDesignConfig, onUpdate: (StudioDesignConfig)
                 StudioSlider("Top headroom (room for knobs/wires)", "${config.suggestionBarHeadroomDp.roundToInt()} dp", config.suggestionBarHeadroomDp, 0f..18f) {
                     onUpdate(config.copy(suggestionBarHeadroomDp = it))
                 }
-                StudioSlider("3D Tilt Angle (leans monitor back!)", "${config.suggestionBarTiltDeg.roundToInt()}°", config.suggestionBarTiltDeg, 0f..38f) {
+                StudioSlider(
+                    "3D Tilt Angle (− toward you / + back)",
+                    "${config.suggestionBarTiltDeg.roundToInt()}°",
+                    config.suggestionBarTiltDeg,
+                    -38f..38f
+                ) {
                     onUpdate(config.copy(suggestionBarTiltDeg = it))
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(-22f to "Toward Me", 0f to "Flat", 22f to "Lean Back").forEach { (deg, lbl) ->
+                        FilterChip(
+                            selected = kotlin.math.abs(config.suggestionBarTiltDeg - deg) < 2f,
+                            onClick = { onUpdate(config.copy(suggestionBarTiltDeg = deg)) },
+                            label = { Text(lbl, fontSize = 11.sp) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
                 StudioSlider("3D Cockpit Curve (angles outer pods)", "${config.suggestionBarCurveDeg.roundToInt()}°", config.suggestionBarCurveDeg, 0f..24f) {
                     onUpdate(config.copy(suggestionBarCurveDeg = it))
@@ -3474,6 +3489,48 @@ private fun EffectsTab(config: StudioDesignConfig, onUpdate: (StudioDesignConfig
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            Text("Ambient Desk Glow", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            Text(
+                "Soft under-desk warmth hugging the bottom & outer edges — breathes gently as you type.",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            StudioSwitch(
+                title = "Enable ambient desk glow",
+                subtitle = "Cozy backlit halo along the keyboard base",
+                checked = config.ambientDeskGlowEnabled,
+                onCheckedChange = { onUpdate(config.copy(ambientDeskGlowEnabled = it)) }
+            )
+            if (config.ambientDeskGlowEnabled) {
+                StudioSlider(
+                    "Glow warmth / intensity",
+                    "${(config.ambientDeskGlowStrength * 100).roundToInt()}%",
+                    config.ambientDeskGlowStrength,
+                    0f..1f
+                ) {
+                    onUpdate(config.copy(ambientDeskGlowStrength = it))
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(0xFFFF7A18.toInt(), 0xFFF59E0B.toInt(), 0xFFEF4444.toInt(), 0xFF22D3EE.toInt(), 0xFFA855F7.toInt(), 0xFF22C55E.toInt()).forEach { col ->
+                        Box(
+                            Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .background(Color(col))
+                                .border(
+                                    if (config.ambientDeskGlowColor == col) 2.5.dp else 1.dp,
+                                    if (config.ambientDeskGlowColor == col) Color.White else Color.Black.copy(alpha = 0.4f),
+                                    CircleShape
+                                )
+                                .clickable { onUpdate(config.copy(ambientDeskGlowColor = col)) }
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
             Text("Key-Tap Ripple Glow", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
             Text(
                 "A glowing ring or splash bursts out right where your thumb taps — looks extra slick over a live GIF or split art.",

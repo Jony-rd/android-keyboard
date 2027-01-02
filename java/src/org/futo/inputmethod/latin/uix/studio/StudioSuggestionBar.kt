@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -508,29 +509,40 @@ object StudioSuggestionBar {
             return
         }
         val op = cfg.suggestionBarOpacity.coerceIn(0.25f, 1.0f)
-        val tilt = cfg.suggestionBarTiltDeg.coerceIn(0f, 38f)
+        val tilt = cfg.suggestionBarTiltDeg.coerceIn(-38f, 38f)
+        val absTilt = kotlin.math.abs(tilt)
         val (baseScr, phosphor) = screenColors(cfg.suggestionBarScreenTint)
         val bright = cfg.suggestionBarScreenBrightness.coerceIn(0.25f, 1.4f)
         val litScr = brighten(baseScr, bright)
         val accent = accentColor(cfg)
         val addon = resolveTopAddon(cfg)
 
-        // Real 3D angled desk-monitor tilt perspective + unclipped protruding hardware!
+        // Real 3D desk-monitor tilt: negative swings the TOP forward toward your eyes; positive leans back!
         val tiltModifier = Modifier
             .graphicsLayer {
                 clip = false
+                transformOrigin = if (tilt < 0f) TransformOrigin(0.5f, 0.88f) else TransformOrigin(0.5f, 0.5f)
                 rotationX = tilt
-                cameraDistance = 11f * density
+                cameraDistance = if (tilt < 0f) 9.5f * density else 11f * density
             }
             .drawBehind {
-                if (tilt > 2f) {
-                    val shadowH = (3.5f + tilt * 0.16f).dp.toPx()
+                if (absTilt > 2f) {
+                    val shadowH = (3.5f + absTilt * 0.18f).dp.toPx()
                     drawRoundRect(
-                        color = Color.Black.copy(alpha = 0.62f),
+                        color = Color.Black.copy(alpha = if (tilt < 0f) 0.70f else 0.62f),
                         topLeft = Offset(3.dp.toPx(), size.height - shadowH * 0.55f),
                         size = Size((size.width - 6.dp.toPx()).coerceAtLeast(8f), shadowH),
                         cornerRadius = CornerRadius(4.dp.toPx())
                     )
+                    if (tilt < -4f) {
+                        val rimAlpha = ((absTilt / 38f) * 0.30f).coerceIn(0f, 0.30f)
+                        drawLine(
+                            color = Color.White.copy(alpha = rimAlpha),
+                            start = Offset(6.dp.toPx(), 1.dp.toPx()),
+                            end = Offset((size.width - 6.dp.toPx()).coerceAtLeast(8f), 1.dp.toPx()),
+                            strokeWidth = 1.4.dp.toPx()
+                        )
+                    }
                 }
                 drawRigChromeBehind(style, cfg, phosphor, accent, op)
             }

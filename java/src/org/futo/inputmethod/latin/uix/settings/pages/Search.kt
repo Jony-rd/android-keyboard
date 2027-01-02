@@ -43,6 +43,7 @@ import org.futo.inputmethod.latin.uix.settings.SettingsMenus
 import org.futo.inputmethod.latin.uix.settings.UserSetting
 import org.futo.inputmethod.latin.uix.settings.UserSettingsMenu
 import org.futo.inputmethod.latin.uix.settings.userSettingDecorationOnly
+import org.futo.inputmethod.latin.uix.studio.StudioSearchIndex
 import org.futo.inputmethod.latin.uix.theme.Typography
 
 private val LATIN_ASCII = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -125,6 +126,7 @@ fun SearchScreen(navController: NavHostController = rememberNavController()) {
 
     val query = normalizeString(textFieldValue.value)
     val results = searchResults(query)
+    val studioResults = remember(query) { StudioSearchIndex.search(query) }
 
     LazyColumn {
         item {
@@ -150,7 +152,7 @@ fun SearchScreen(navController: NavHostController = rememberNavController()) {
                         .fillMaxWidth()
                 )
             }
-        } else if(results.isEmpty()) {
+        } else if(results.isEmpty() && studioResults.isEmpty()) {
             item {
                 Text(
                     stringResource(R.string.settings_search_no_options_found),
@@ -163,6 +165,37 @@ fun SearchScreen(navController: NavHostController = rememberNavController()) {
                 )
             }
         } else {
+            if (studioResults.isNotEmpty()) {
+                item {
+                    val nav = LocalNavController.current
+                    Row(Modifier
+                        .clickable { nav?.navigate("studioDesigner") }
+                        .padding(16.dp)) {
+                        Text(
+                            "Studio Designer",
+                            style = Typography.Heading.Medium,
+                            modifier = Modifier
+                                .align(CenterVertically)
+                                .weight(1.0f)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Icon(Icons.Default.ArrowForward, contentDescription = null)
+                    }
+                }
+                items(studioResults) { entry ->
+                    val nav = LocalNavController.current
+                    NavigationItem(
+                        title = entry.title,
+                        subtitle = entry.subtitle,
+                        style = NavigationItemStyle.Misc,
+                        navigate = { nav?.navigate("studioDesigner/${entry.tab}") }
+                    )
+                }
+                item {
+                    Spacer(Modifier.height(8.dp))
+                    HorizontalDivider()
+                }
+            }
             results.forEach {
                 val menu = it.first
                 val settings = it.second

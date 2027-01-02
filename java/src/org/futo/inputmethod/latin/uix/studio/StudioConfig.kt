@@ -126,6 +126,7 @@ data class StudioDesignConfig(
     val verticalGapScale: Float = 1.0f,
     val rowHeightScale: Float = 1.0f,
     val arrowRowHeightScale: Float = 1.0f,
+    val arrowRowTopGapDp: Float = 0.0f,
     // Keep every letter key full-width and push Delete right into outer screen margin instead of squishing letters
     val neverSquishLettersForDelete: Boolean = true,
 
@@ -428,6 +429,9 @@ data class StudioDesignConfig(
     // Speed-reactive hardware lighting (Amp Jewel Lamps, Warm VU Meters, Vacuum Tubes & Nixie Row!)
     val lightsReactToTyping: Boolean = true,
     val lightsReactiveStrength: Float = 0.85f,
+    val ambientDeskGlowEnabled: Boolean = false,
+    val ambientDeskGlowColor: Int = 0xFFFF7A18.toInt(),
+    val ambientDeskGlowStrength: Float = 0.45f,
 
     // Small unique tactile typing feedback features
     val activeRowHighlightEnabled: Boolean = true,
@@ -446,7 +450,8 @@ data class StudioDesignConfig(
         horizontalGapScale = horizontalGapScale.coerceIn(0.4f, 2.5f),
         verticalGapScale = verticalGapScale.coerceIn(0.4f, 2.5f),
         rowHeightScale = rowHeightScale.coerceIn(0.8f, 1.45f),
-        arrowRowHeightScale = arrowRowHeightScale.coerceIn(0.6f, 1.7f),
+        arrowRowHeightScale = arrowRowHeightScale.coerceIn(0.35f, 1.7f),
+        arrowRowTopGapDp = arrowRowTopGapDp.coerceIn(0f, 28f),
         glassTintStrength = glassTintStrength.coerceIn(0f, 0.50f),
         glassHighlightStrength = glassHighlightStrength.coerceIn(0f, 1.0f),
         glassRimBrightness = glassRimBrightness.coerceIn(0f, 1.0f),
@@ -515,7 +520,7 @@ data class StudioDesignConfig(
         topBarTrayOpacity = topBarTrayOpacity.coerceIn(0f, 1f),
         suggestionBarGapDp = suggestionBarGapDp.coerceIn(0f, 10f),
         suggestionBarHeightDp = suggestionBarHeightDp.coerceIn(34f, 68f),
-        suggestionBarTiltDeg = suggestionBarTiltDeg.coerceIn(0f, 38f),
+        suggestionBarTiltDeg = suggestionBarTiltDeg.coerceIn(-38f, 38f),
         suggestionBarScreenBrightness = suggestionBarScreenBrightness.coerceIn(0.25f, 1.4f),
         suggestionBarScreenGlow = suggestionBarScreenGlow.coerceIn(0f, 1f),
         suggestionBarHeadroomDp = suggestionBarHeadroomDp.coerceIn(0f, 18f),
@@ -546,6 +551,7 @@ data class StudioDesignConfig(
         nixieGlow = nixieGlow.coerceIn(0f, 1f),
         nixieBaseSpill = nixieBaseSpill.coerceIn(0f, 1f),
         lightsReactiveStrength = lightsReactiveStrength.coerceIn(0f, 1.2f),
+        ambientDeskGlowStrength = ambientDeskGlowStrength.coerceIn(0f, 1f),
         soundVolume = soundVolume.coerceIn(0f, 1.0f)
     )
 
@@ -559,6 +565,7 @@ data class StudioDesignConfig(
                 verticalGapScale = this.verticalGapScale,
                 rowHeightScale = this.rowHeightScale,
                 arrowRowHeightScale = this.arrowRowHeightScale,
+                arrowRowTopGapDp = this.arrowRowTopGapDp,
                 neverSquishLettersForDelete = this.neverSquishLettersForDelete,
                 splitDuplicateY = this.splitDuplicateY,
                 splitFullEdge = this.splitFullEdge,

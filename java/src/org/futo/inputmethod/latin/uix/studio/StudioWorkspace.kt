@@ -77,7 +77,16 @@ private enum class DockTab(val label: String) {
     Edit("Edit"),
     Nixie("Nixie"),
     Displays("Displays"),
-    Shells("Shells")
+    Shells("Shells"),
+    Spacing("Spacing"),
+    Keycaps("Keycaps"),
+    Effects("Effects"),
+    Arrows("Arrows"),
+    Divider("Divider"),
+    Photos("Photos"),
+    Coding("Coding"),
+    Sounds("Sounds"),
+    Presets("Presets")
 }
 
 private data class WsSnapPort(val x: Float, val y: Float, val dir: String)
@@ -118,6 +127,7 @@ fun StudioWorkspaceScreen(
     onRemoveCablePhoto: () -> Unit,
     onPickTrackpadPhoto: () -> Unit,
     onRemoveTrackpadPhoto: () -> Unit,
+    extraTabContent: @Composable (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -676,9 +686,11 @@ fun StudioWorkspaceScreen(
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 pair.forEach { (id, label) ->
                                     val defCol = when (id) {
-                                        "amp_lamp", "vu_meter" -> 0xFFF59E0B.toInt()
-                                        "vacuum_tube" -> 0xFFFF6A00.toInt()
-                                        "fan", "dual_fan", "usb_hub" -> 0xFF22D3EE.toInt()
+                                        "amp_lamp", "vu_meter", "desk_clock", "campfire_lamp" -> 0xFFF59E0B.toInt()
+                                        "vacuum_tube", "nixie_wpm", "rotary_knob" -> 0xFFFF6A00.toInt()
+                                        "led_ladder", "oscilloscope" -> 0xFF22C55E.toInt()
+                                        "cassette_reel" -> 0xFFFB923C.toInt()
+                                        "fan", "dual_fan", "usb_hub", "oled_meter" -> 0xFF22D3EE.toInt()
                                         else -> 0xFFF97316.toInt()
                                     }
                                     OutlinedButton(onClick = { addModule(id, defCol) }, modifier = Modifier.weight(1f)) {
@@ -980,6 +992,18 @@ fun StudioWorkspaceScreen(
                             onPickTrackpadPhoto = onPickTrackpadPhoto,
                             onRemoveTrackpadPhoto = onRemoveTrackpadPhoto
                         )
+                    }
+
+                    DockTab.Spacing,
+                    DockTab.Keycaps,
+                    DockTab.Effects,
+                    DockTab.Arrows,
+                    DockTab.Divider,
+                    DockTab.Photos,
+                    DockTab.Coding,
+                    DockTab.Sounds,
+                    DockTab.Presets -> {
+                        extraTabContent(dockTab.name)
                     }
                 }
             }

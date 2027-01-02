@@ -144,6 +144,7 @@ data class LayoutEngine(
     private val density = context.resources.displayMetrics.density
     private val deleteLeftGapPx = studioCfg.deleteLeftGapDp * density
     private val spacebarTopGapPx = studioCfg.spacebarTopGapDp * density
+    private val arrowRowTopGapPx = if (rows.any { it === ArrowRow }) studioCfg.arrowRowTopGapDp * density else 0.0f
     private val hasNumberRowActive = rows.any { it.isNumberRow }
     private val numberRowBottomGapPx = if (layoutParams.size is SplitKeyboardSize && hasNumberRowActive && studioCfg.splitNumberRowMode != "split_halves") {
         studioCfg.numberRowBottomGapDp * density
@@ -157,7 +158,7 @@ data class LayoutEngine(
     private val rowWeightSum = rows.filter { !it.isBottomRow }.sumOf {
         if (it === ArrowRow) it.rowHeight * studioCfg.arrowRowHeightScale else it.rowHeight
     }
-    private val effectiveTotalRowHeight = (totalRowHeight - spacebarTopGapPx - numberRowBottomGapPx).coerceAtLeast(100.0f)
+    private val effectiveTotalRowHeight = (totalRowHeight - spacebarTopGapPx - arrowRowTopGapPx - numberRowBottomGapPx).coerceAtLeast(100.0f)
     private fun computeRowHeight(): Double {
         val normalKeyboardHeight = effectiveTotalRowHeight
         return when(keyboard.bottomRowHeightMode) {
@@ -1100,6 +1101,9 @@ data class LayoutEngine(
         rows.forEachIndexed { i, row ->
             if (this.rows.getOrNull(i)?.isBottomRow == true && spacebarTopGapPx > 0.5f) {
                 currentY += spacebarTopGapPx
+            }
+            if (this.rows.getOrNull(i) === ArrowRow && arrowRowTopGapPx > 0.5f) {
+                currentY += arrowRowTopGapPx
             }
             addRow(i, row, currentY.toInt())
             currentY += row.height
